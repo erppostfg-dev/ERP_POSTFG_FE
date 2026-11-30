@@ -373,6 +373,15 @@ export const BULK_TEXT = {
   ERR_REMARKS: 'Required for Fast-track: say why it is urgent',
   REVIEW_FIX: 'Fix these before you submit:',
   ERR_FIELD: (label: string, why: string) => `${label}: ${why}`,
+  /** 2026-11-30 (user: "proper warnings, user readable; make it smooth"): step 1 says what is missing. */
+  ITEMS_FIX: 'Fix the items in red, then press Next.',
+  ERR_PICK_BRAND: 'Pick a brand first',
+  ERR_PICK_SKU: 'Pick a SKU',
+  ERR_QTY: 'Enter a whole number, 1 or more',
+  ERR_LINE: (n: number, why: string) => `Line ${n}: ${why}`,
+  /** The server refused the order (its problems listed under it, in people's words: lib/bulkErrors). */
+  SERVER_FIX: 'The order was not saved. Please fix:',
+  REQUIRED_MARK: 'Required',
   REVIEW_TITLE: 'Review & submit',
   REVIEW_SUB: 'Check the order before you submit it.',
   /** v2 1c: what happens on Submit (from the approval rules of the type). */
