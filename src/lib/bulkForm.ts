@@ -18,9 +18,9 @@ export interface BulkFormFields {
 export const formProblems = (f: BulkFormFields, today: string): Partial<Record<keyof BulkFormFields, string>> => {
   const out: Partial<Record<keyof BulkFormFields, string>> = {}
   const fastTrack = f.priority === BULK_FAST_TRACK
-  if (!f.orderedBy.trim()) out.orderedBy = BULK_TEXT.ERR_REQUIRED
-  if (!f.receiverName.trim()) out.receiverName = BULK_TEXT.ERR_REQUIRED
-  if (!f.receiverPhone.trim()) out.receiverPhone = BULK_TEXT.ERR_REQUIRED
+  if (!f.orderedBy.trim()) out.orderedBy = BULK_TEXT.NEED.ORDERED_BY
+  if (!f.receiverName.trim()) out.receiverName = BULK_TEXT.NEED.RECEIVER_NAME
+  if (!f.receiverPhone.trim()) out.receiverPhone = BULK_TEXT.NEED.PHONE
   else if (!normalPhone(f.receiverPhone)) out.receiverPhone = BULK_TEXT.ERR_PHONE
   if (!f.neededBy) {
     if (fastTrack) out.neededBy = BULK_TEXT.ERR_NEEDED_BY_FAST

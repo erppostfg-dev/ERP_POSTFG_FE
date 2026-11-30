@@ -95,6 +95,9 @@ body {
   to { opacity: 1; transform: none; }
 }
 .pf-fade-in { animation: pf-fade-in 300ms ease-out; }
+/* A field the person is typing in shows no red yet (bulk order form, 2026-11-30). */
+.pf-calm .border-crit { border-color: var(--color-line); }
+.pf-calm .border-crit:focus { border-color: var(--color-primary); }
 
 /* Smooth tab switch: the tab that becomes visible fades in and settles (an animation restarts each time an element
    goes from hidden to shown, so the incoming tab animates on every switch). */
