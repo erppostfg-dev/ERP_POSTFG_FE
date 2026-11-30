@@ -101,6 +101,8 @@ export type PoReviewLine = {
   pepCode: string
   /** The code the sale order is punched with: the _S code of a combo when our master has it, else pepCode. */
   punchCode: string
+  /** A freebie (_F code, 2026-11-30): pepCode keeps _F (PO Overview), punched as punchCode at the PO's own token price. */
+  freebie?: boolean
   skuName: string
   ourMrp: Num
   ourRate: Num
