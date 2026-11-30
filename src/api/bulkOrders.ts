@@ -170,6 +170,8 @@ export interface BulkOrderInput {
   /** One receiver (as before): these + `lines`. Several: `receivers` instead (Marketing / Head office). */
   receiverName?: string
   receiverPhone?: string
+  /** 2026-11-30: Head office orders: the picked head office address (the server takes the address from it). */
+  headOfficeId?: string
   locationId?: string
   address?: BulkAddress
   saveLocationAs?: string
@@ -210,9 +212,10 @@ const qs = (o: Record<string, string | number | undefined>) => {
 /** v2 1c: the approval rules of a type (list meta): more units than overUnits (null = never) or one of the modes. */
 export interface BulkApprovalRule { overUnits: number | null; modes: string[] }
 /** 2026-11-25: the head office address (admin setting; the default of Head office orders). */
-export interface BulkHeadOffice { receiverName: string; receiverPhone: string; line: string; city: string; state: string; pincode: string }
+/** 2026-11-30: one head office address of the admin list (Head office orders pick one by id). */
+export interface BulkHeadOffice { id: string; label: string; receiverName: string; receiverPhone: string; line: string; city: string; state: string; pincode: string }
 export const listBulkOrders = (q: BulkListQuery) =>
-  apiWithMeta<BulkOrder[], { total: number; page: number; pageSize: number; approvalRules: Partial<Record<BulkType, BulkApprovalRule>>; brands: string[]; headOffice?: BulkHeadOffice | null }>(
+  apiWithMeta<BulkOrder[], { total: number; page: number; pageSize: number; approvalRules: Partial<Record<BulkType, BulkApprovalRule>>; brands: string[]; headOffices?: BulkHeadOffice[] }>(
     `${BULK_ENDPOINT.ORDERS}${qs({ type: q.type, status: q.status, q: q.q, page: q.page, pageSize: q.pageSize ?? BULK_LIMIT.PAGE_SIZE, archived: q.archived ? 1 : undefined })}`,
   )
 
@@ -244,9 +247,10 @@ export const getBulkOrderStock = (id: string, team = false) => api<BulkOrderStoc
 
 /** 2026-11-24: a buyer organisation (admin, POST_FG Settings). */
 export interface BulkBuyerOrg { id: string; name: string; active: boolean; members: { userId: number; email: string; name: string | null }[]; createdAt: string; updatedAt: string }
-export const getHeadOffice = () => api<BulkHeadOffice | null>(BULK_ENDPOINT.HEAD_OFFICE)
-export const saveHeadOffice = (b: { receiverName: string; receiverPhone: string; address: BulkAddress }) =>
-  api<BulkHeadOffice | null>(BULK_ENDPOINT.HEAD_OFFICE, { method: 'PUT', body: JSON.stringify(b) })
+export const getHeadOffice = () => api<{ addresses: BulkHeadOffice[] }>(BULK_ENDPOINT.HEAD_OFFICE)
+/** The whole list (replaced); an id sent = the same address kept. */
+export const saveHeadOffice = (b: { addresses: { id?: string; label: string; receiverName: string; receiverPhone: string; address: BulkAddress }[] }) =>
+  api<{ addresses: BulkHeadOffice[] }>(BULK_ENDPOINT.HEAD_OFFICE, { method: 'PUT', body: JSON.stringify(b) })
 export const listBuyerOrgs = () => api<BulkBuyerOrg[]>(BULK_ENDPOINT.ORGS)
 export const addBuyerOrg = (name: string, emails: string[]) => api<BulkBuyerOrg>(BULK_ENDPOINT.ORGS, { method: 'POST', body: JSON.stringify({ name, emails }) })
 export const updateBuyerOrg = (id: string, change: { name?: string; active?: boolean; emails?: string[] }) =>

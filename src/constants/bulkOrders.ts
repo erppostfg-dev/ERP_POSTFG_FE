@@ -165,6 +165,8 @@ export const BULK_LIMIT = {
   MOTHER_WARN_UNITS: 100,
   /** v2 piece 2 (backend BULK_ORDERS.RECEIVERS_MAX / RECEIVER_LINES_MAX). */
   RECEIVERS_MAX: 50,
+  /** Head office addresses an admin may keep (backend BULK_HEAD_OFFICE.MAX). */
+  HEAD_OFFICES_MAX: 20,
   RECEIVER_LINES_MAX: 500,
 } as const
 
@@ -385,6 +387,7 @@ export const BULK_TEXT = {
     INSTITUTION: "Enter the institution's name",
     BILLING_ADDRESS: 'Enter the billing address',
     LOCATION: 'Pick a saved address or type a new one',
+    HEAD_OFFICE: 'Pick a head office address',
   },
   /** The top note after Next: how many are left (people know when they are done). */
   FIX_COUNT: (n: number) => `${n} ${n === 1 ? 'thing' : 'things'} to fix (in red), then press Next.`,
@@ -407,13 +410,20 @@ export const BULK_TEXT = {
   WHY_UNITS: (units: number, over: number) => `${units} units (over ${over})`,
   WHY_MODE: (mode: string) => `${mode} delivery`,
   /** 2026-11-25 (user): Head office orders go to the head office; any other address needs approval (backend approvalNeed). */
-  WHY_NOT_HEAD_OFFICE: (city: string) => `delivery to an address other than the head office (${city})`,
-  HO_USE: 'Use the head office address',
-  HO_OFF_NOTE: (city: string) => `Not the head office address (${city}): this order will need approval by the bulk approvers.`,
-  HO_TITLE: 'Head office address',
-  HO_SUB: 'Head office orders are delivered here by default (filled in on the order form). Any other address on a Head office order needs approval by the bulk approvers.',
-  HO_NOT_SET: 'Not set yet: Head office orders have no default address and no extra approval.',
-  HO_SAVE: 'Save address',
+  /** 2026-11-30 (user): Head office orders go only to an address of this admin list (picked on the order, never typed). */
+  HO_TITLE: 'Head office addresses',
+  HO_SUB: 'Head office orders can only go to these addresses: the person placing the order picks one (they cannot type another). Add every office that receives Head office orders.',
+  HO_NOT_SET: 'None yet: Head office orders cannot be placed until an address is added here.',
+  HO_ADDRESS_N: (n: number) => `Address ${n}`,
+  HO_LABEL: 'Name (what people pick, e.g. Mumbai HO)',
+  HO_ADD: 'Add another address',
+  HO_REMOVE: 'Remove this address',
+  HO_SAVE: 'Save addresses',
+  HO_SAVING: 'Saving…',
+  HO_PICK: 'Head office address',
+  HO_PICK_PLACEHOLDER: 'Pick a head office address',
+  HO_PICK_HINT: 'Head office orders go only to the addresses set by the admin.',
+  HO_NONE: 'No head office address yet: ask an admin to add one (Users & Roles > Settings > Bulk Orders).',
   HO_SAVED: 'Saved',
   STEP_NO_APPROVAL: 'No approval needed',
   TEAM_READY: 'To process',
