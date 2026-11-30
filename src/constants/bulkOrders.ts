@@ -128,10 +128,16 @@ export const BULK_PAYMENT_PROOFS_MAX = 3
 export type BulkPaymentAction = (typeof BULK_PAYMENT_ACTION)[keyof typeof BULK_PAYMENT_ACTION]
 
 /** Documents on an order (backend BULK_DOC_KIND); PDF / PNG / JPG up to 10 MB. */
-export const BULK_DOC_KIND = { PROFORMA: 'proforma_invoice', INVOICE: 'invoice', PAYMENT_PROOF: 'payment_proof', PAYMENT_QR: 'payment_qr' } as const
+export const BULK_DOC_KIND = {
+  PROFORMA: 'proforma_invoice', INVOICE: 'invoice', PAYMENT_PROOF: 'payment_proof', PAYMENT_QR: 'payment_qr',
+  /** 2026-11-30 (PM): an Institutional buyer's documents (BULK_KYC_KINDS), Institutional orders only. */
+  GST_CERTIFICATE: 'gst_certificate', PAN_CARD: 'pan_card', CANCELLED_CHEQUE: 'cancelled_cheque',
+} as const
+/** Asked of every Institutional order; never blocking (backend BULK_KYC_KINDS). */
+export const BULK_KYC_KINDS: readonly string[] = [BULK_DOC_KIND.GST_CERTIFICATE, BULK_DOC_KIND.PAN_CARD, BULK_DOC_KIND.CANCELLED_CHEQUE]
 /** A document's content type -> the file viewer's type (the name may have no extension). */
 export const BULK_DOC_EXT: Record<string, string> = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/jpeg': 'jpg' }
-export const BULK_DOC_KIND_LABEL: Record<string, string> = { proforma_invoice: 'Proforma invoice', invoice: 'Invoice', payment_proof: 'Proof of payment', payment_qr: 'Payment QR' }
+export const BULK_DOC_KIND_LABEL: Record<string, string> = { proforma_invoice: 'Proforma invoice', invoice: 'Invoice', payment_proof: 'Proof of payment', gst_certificate: 'GST certificate', pan_card: 'PAN card', cancelled_cheque: 'Cancelled cheque', payment_qr: 'Payment QR' }
 export const BULK_DOC_ACCEPT = '.pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg'
 export const BULK_DOC_MAX_BYTES = 10 * 1024 * 1024
 
@@ -504,6 +510,8 @@ export const BULK_TEXT = {
   DOCUMENTS: 'Payments & documents',
   DOCUMENTS_SUB: 'Proforma, invoice and proof of payment: PDF, PNG or JPG up to 10 MB. A new file of the same kind replaces the old one (kept).',
   NO_DOCUMENTS: 'No documents uploaded yet.',
+  KYC_TITLE: 'Buyer documents',
+  KYC_MISSING: (n: number) => (n ? `${n} still to upload` : 'All uploaded'),
   UPLOAD: 'Upload file',
   UPLOADING: 'Uploading…',
   UPLOADED: (name: string) => `${name} uploaded`,
