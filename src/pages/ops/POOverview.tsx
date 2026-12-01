@@ -5,7 +5,7 @@ import { Drawer, Button, PageTitle } from '../../components/ui'
 import { DataGrid, Field, FilterPanel, SectionToolbar, exportRows, countActive, Cell, type FilterDef, type FilterValues } from '../../components/kit'
 import { PO_LINE_COLS, type ColKind, type POLineRow } from '../../lib/ops'
 import { getColumns, getFilterOptions, listLines, listShipments, type ColumnDef, type FilterOptions, type LineItem, type ListParams, type PoOverviewColumns, type ShipmentItem, type TeamColumns } from '../../api/poOverview'
-import { COLUMN_GROUP_LABEL, FACILITY_SCOPE_NOTE, NOT_ASSIGNED_DATES, OVERVIEW_TAB, PO_OVERVIEW_ROWS, SEARCH_DELAY_MS, STATUS_POPUP } from '../../constants/poOverview'
+import { COLUMN_GROUP_LABEL, FACILITY_SCOPE_NOTE, NOT_ASSIGNED_DATES, OVERVIEW_TAB, UNIWARE_TAB, PO_OVERVIEW_ROWS, SEARCH_DELAY_MS, STATUS_POPUP } from '../../constants/poOverview'
 import { StatusCell } from './StatusPopup'
 import { UniwareSyncButton } from '../../components/UniwareSyncButton'
 import { TABLE_HEIGHT } from '../../constants/ui'
@@ -42,7 +42,7 @@ const lineRow = (l: LineItem): LineRow => ({
 /** Filter keys = the API's query names, so the panel's values go to the server as they are. */
 const multi = (key: string, label: string, options: readonly string[]): FilterDef => ({ key, label, type: 'multi', options, placeholder: `Select ${label.toLowerCase()}` })
 const commonFilters = (o: FilterOptions | null): FilterDef[] => {
-  const opt = (k: keyof Omit<FilterOptions, 'notAssigned'>) => (o ? [...o[k], o.notAssigned] : [])
+  const opt = (k: keyof Omit<FilterOptions, 'notAssigned' | 'uwDiffers' | 'uwStep'>) => (o ? [...o[k], o.notAssigned] : [])
   return [
     multi('brand', 'Brand', opt('brand')), multi('channel', 'Channel', opt('channel')), multi('poGroup', 'Group', o ? o.poGroup : []),
     multi('facility', 'Facility', opt('facility')),
@@ -59,6 +59,9 @@ const shipFilters = (o: FilterOptions | null): FilterDef[] => [
   { key: 'appointmentDateFrom', label: 'Current Appt From', type: 'date' }, { key: 'appointmentDateTo', label: 'Current Appt To', type: 'date' },
   ...commonFilters(o),
   multi('transporter', 'Transporter Name', o ? [...o.transporter, o.notAssigned] : []),
+  // what Uniware says (2026-12-01): work on any tab
+  multi('uwDiffers', 'Differs from Uniware', o?.uwDiffers ?? []),
+  multi('uwStep', 'Uniware Step', o?.uwStep ?? []),
   { key: 'docketNo', label: 'Search Docket No', type: 'text', placeholder: 'e.g. DL48213…' },
 ]
 const lineFilters = (o: FilterOptions | null): FilterDef[] => [
@@ -203,6 +206,13 @@ const orderedTeams = (teams: TeamColumns[]) => [...teams.filter((t) => t.access 
 
 /** The column groups a tab shows: Overview = all of them; a team tab = only that team's columns. */
 const partsOf = (cfg: PoOverviewColumns, tab: string): Part[] => {
+  // the Uniware tab (2026-12-01): the fixed PO key columns, then ONLY what Uniware says (read-only)
+  if (tab === UNIWARE_TAB.KEY && cfg.uniwareColumns?.length) {
+    return [
+      { label: COLUMN_GROUP_LABEL.KEY, cols: cfg.keyColumns, edit: false },
+      { label: COLUMN_GROUP_LABEL.UNIWARE, cols: cfg.uniwareColumns, edit: false },
+    ]
+  }
   const team = cfg.teams.find((t) => t.key === tab)
   const keyFields = new Set(cfg.keyColumns.map((c) => c.field))
   // Key columns a team owns (planning: PO number, channel, location) stay editable for that team in the fixed part.
@@ -212,8 +222,6 @@ const partsOf = (cfg: PoOverviewColumns, tab: string): Part[] => {
     return [
       { label: COLUMN_GROUP_LABEL.KEY, cols: cfg.keyColumns, edit: false, editFields: editableKeys(cfg.teams) },
       { label: COLUMN_GROUP_LABEL.SHIPMENT, cols: cfg.systemColumns, edit: false },
-      // what Uniware says (2026-12-01): read-only, never copied into the team's columns
-      ...(cfg.uniwareColumns?.length ? [{ label: COLUMN_GROUP_LABEL.UNIWARE, cols: cfg.uniwareColumns, edit: false }] : []),
       ...cfg.teams.map((t) => ({ label: `${t.step}. ${t.label}`, cols: t.columns.filter((c) => !keyFields.has(c.field)), edit: t.access === 'edit' })),
     ]
   }
@@ -253,7 +261,7 @@ function FacilityNote({ mine, filters, setFilters, editHere }: { mine: string[];
 /** Most width (px) of the fixed key columns: PO Number, Channel, Location, Final Status (stickyFit narrows them to their values). */
 const KEY_FIXED_WIDTHS = [150, 116, 160, 140]
 
-function TeamTabs({ teams, value, onChange }: { teams: TeamColumns[]; value: string; onChange: (k: string) => void }) {
+function TeamTabs({ teams, value, onChange, uniware }: { teams: TeamColumns[]; value: string; onChange: (k: string) => void; uniware: boolean }) {
   const tab = (key: string, label: string, step?: number, edit?: boolean) => {
     const on = value === key
     // One look for every tab (no colour, user 2026-10-14); the pencil marks the teams the person can edit.
@@ -272,6 +280,9 @@ function TeamTabs({ teams, value, onChange }: { teams: TeamColumns[]; value: str
     <div className="flex gap-2.5 overflow-x-auto pb-1 pl-1.5 pt-2">
       {tab(OVERVIEW_TAB.KEY, OVERVIEW_TAB.LABEL)}
       {teams.map((t) => tab(t.key, t.label, t.step, t.access === 'edit'))}
+      {/* what Uniware says, read-only (2026-12-01): last, apart from the PEPIMS team tabs */}
+      {uniware && <span className="mx-1 w-px shrink-0 self-stretch bg-line" aria-hidden />}
+      {uniware && tab(UNIWARE_TAB.KEY, UNIWARE_TAB.LABEL)}
     </div>
   )
 }
@@ -284,7 +295,7 @@ function ShipmentTab({ options, columns, onTotal, tableHeight, flash, active }: 
   const [historyOf, setHistoryOf] = useState<Row | null>(null)
   const teams = useMemo(() => (columns ? orderedTeams(columns.teams) : []), [columns])
   // a team from the address counts once the person's teams are loaded (an unknown one shows Overview)
-  const [tab, setTab] = useUrlParam<string>(PATHS.PO_OVERVIEW, URL_PARAM.TEAM, (v) => !columns || v === OVERVIEW_TAB.KEY || teams.some((t) => t.key === v), OVERVIEW_TAB.KEY)
+  const [tab, setTab] = useUrlParam<string>(PATHS.PO_OVERVIEW, URL_PARAM.TEAM, (v) => !columns || v === OVERVIEW_TAB.KEY || (v === UNIWARE_TAB.KEY && !!columns.uniwareColumns?.length) || teams.some((t) => t.key === v), OVERVIEW_TAB.KEY)
   const defs = useMemo(() => shipFilters(options), [options])
   const parts = useMemo(() => (columns ? partsOf(columns, tab) : []), [columns, tab])
   const cols = useMemo(() => parts.flatMap((p) => asCols(p.cols)), [parts])
@@ -308,7 +319,7 @@ function ShipmentTab({ options, columns, onTotal, tableHeight, flash, active }: 
       {/* Uniware sale order status (2026-11-06): synced every 30 min; Sync now for people who edit a team's columns */}
       <UniwareSyncButton canSync={!!columns?.teams.some((t) => t.access === 'edit')} />
       <Reveal open={s.open}><FilterPanel defs={defs} value={s.filters} onApply={(f) => { s.setFilters(f); s.setOpen(false) }} onClose={() => s.setOpen(false)} /></Reveal>
-      {columns && <TeamTabs teams={teams} value={tab} onChange={setTab} />}
+      {columns && <TeamTabs teams={teams} value={tab} onChange={setTab} uniware={!!columns.uniwareColumns?.length} />}
       {columns?.facilityScoped && <FacilityNote mine={columns.facilities} filters={s.filters} setFilters={s.setFilters} editHere={editable.size > 0} />}
       <ListStatus s={s} entity="shipments" />
       {/* key = the team tab: the grid fades in with the new columns on every team switch */}

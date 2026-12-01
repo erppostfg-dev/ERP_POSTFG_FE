@@ -75,6 +75,9 @@ export type FilterOptions = {
   statusFinal: string[]
   transporter: string[]
   notAssigned: string
+  /** Uniware filters (2026-12-01); older servers may not send them. */
+  uwDiffers?: string[]
+  uwStep?: string[]
 }
 
 /** Query parameters: a list repeats the parameter (?channel=a&channel=b); empty values are left out. */

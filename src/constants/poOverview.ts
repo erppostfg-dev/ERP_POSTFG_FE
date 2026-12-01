@@ -39,6 +39,11 @@ export const NOT_ASSIGNED_DATES = ['workingDate', 'dispatchDate', 'appointmentDa
 
 /** The first tab of the Shipment Status: every column, view only. */
 export const OVERVIEW_TAB = { KEY: 'overview', LABEL: 'Overview' } as const
+/**
+ * What Uniware says (2026-12-01, user: "PEPIMS structure unchanged; Uniware only by a tab / filter"): its own tab at the
+ * end (the PO key columns + the read-only Uniware columns); Overview and the team tabs show no Uniware columns.
+ */
+export const UNIWARE_TAB = { KEY: 'uniware', LABEL: 'Uniware' } as const
 
 /** Shown under the team tabs for a facility-limited person (warehouse / logistics). */
 export const FACILITY_SCOPE_NOTE = {
