@@ -8,7 +8,7 @@ import { DatePicker, DateRangePicker, Pop, SelectBox, usePopover } from './picke
 import { fmtDate, statusTone, type ColKind } from '../lib/ops'
 import { NOT_IN_DB } from '../constants/masters'
 import { copyText } from '../lib/clipboard'
-import { COPIED_MS, COPYABLE_COLUMNS, GRID_HINT, GRID_PAGE_SIZE } from '../constants/ui'
+import { COPIED_MS, COPYABLE_COLUMNS, GRID_HINT, GRID_PAGE_SIZE, GRID_TEXT } from '../constants/ui'
 import { readPageSize, savePageSize } from '../lib/pageSize'
 import { downloadExcel } from '../lib/excelExport'
 import { DATE_SORT_KEY, dateSortOf, isOrderKey, type DateSortDir } from '../lib/listOrder'
@@ -421,8 +421,16 @@ const cellText = (kind: ColKind, v: unknown): string => {
 
 export function DataGrid<T>({
   cols, rows, rowKey, sticky = 1, onRowClick, rowMenu, pageSize = 15, trailing, rowClass, groups, editable, rowEditable, onRowHistory, stickyWidths, stickyFit, maxHeight, onScrolledChange,
-  selected, onSelectedChange, headFilter, pageSizeKey, maxPageSize = GRID_PAGE_SIZE.MAX, onPageSizeChange,
+  selected, onSelectedChange, headFilter, pageSizeKey, maxPageSize = GRID_PAGE_SIZE.MAX, onPageSizeChange, totalRows, onNeedRows,
 }: {
+  /**
+   * A server list (2026-12-01, user: PO Overview showed 2 pages, Next dead): `rows` are only the pages loaded so far,
+   * `totalRows` is the server's total. The pager counts by the total, Next asks `onNeedRows(n)` for the rows the next
+   * page needs (loaded one page ahead), and loading more never sends the person back to page 1.
+   */
+  totalRows?: number
+  onNeedRows?: (count: number) => void
+
   /** A control shown after a column's name in its header (e.g. ColumnSort); null = none (2026-10-29). */
   headFilter?: (key: keyof T) => ReactNode
   /** Every table: the person picks the rows per page (footer box, any number 1..maxPageSize), kept in this browser under this key. */
@@ -516,8 +524,24 @@ export function DataGrid<T>({
     setSort((s) => (s?.label !== label ? { label, dir: 'desc' } : s.dir === 'desc' ? { label, dir: 'asc' } : null))
     setPage(0)
   }
-  const pages = Math.max(1, Math.ceil(rows.length / size))
-  useEffect(() => setPage(0), [rows.length])
+  const server = totalRows !== undefined
+  const total = server ? Math.max(totalRows, rows.length) : rows.length
+  const pages = Math.max(1, Math.ceil(total / size))
+  // A plain list: any change of rows = back to page 1. A server list: only when the rows shrink (new search / filters);
+  // more rows loading keeps the page.
+  const prevLen = useRef(rows.length)
+  useEffect(() => {
+    if (!server || rows.length < prevLen.current) setPage(0)
+    prevLen.current = rows.length
+  }, [rows.length, server])
+  // The rows this page and the next one need: asked for until loaded (one page ahead, so Next opens at once).
+  useEffect(() => {
+    if (!server || !onNeedRows) return
+    const want = Math.min(total, (page + 2) * size)
+    if (rows.length < want) onNeedRows(want)
+  }, [server, onNeedRows, total, page, size, rows.length])
+  // Server list: page buttons only up to one page past what is loaded (no jump to page 6,000 = loading every page before it).
+  const reachable = server ? Math.min(pages, Math.ceil(rows.length / size) + 1) : pages
   const view = sortedRows.slice(page * size, page * size + size)
   const scrolledRef = useRef(false)
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
@@ -606,7 +630,7 @@ export function DataGrid<T>({
           </thead>
           <tbody>
             {view.length === 0 && (
-              <tr><td colSpan={cols.length + 3} className="px-4 py-14 text-center text-[13px] text-ink-400">No records match the current search & filters.</td></tr>
+              <tr><td colSpan={cols.length + 3} className="px-4 py-14 text-center text-[13px] text-ink-400">{server && rows.length < total ? GRID_TEXT.LOADING_PAGE : GRID_TEXT.NO_ROWS}</td></tr>
             )}
             {view.map((r) => {
               const k = rowKey(r)
@@ -659,7 +683,7 @@ export function DataGrid<T>({
       <div className="flex items-center justify-between border-t border-line px-4 py-2.5 text-[12px] text-ink-600">
         <span>
           <span className="mr-3 hidden text-ink-400 md:inline">{onRowClick ? GRID_HINT.OPEN_AND_COPY : GRID_HINT.COPY}</span>
-          <span className="tnum">{rows.length ? page * size + 1 : 0}–{Math.min(rows.length, (page + 1) * size)}</span> of <span className="tnum">{rows.length}</span> records
+          <span className="tnum">{total ? page * size + 1 : 0}–{Math.min(total, (page + 1) * size)}</span> of <span className="tnum">{total}</span> records
           <label className="ml-3 inline-flex items-center gap-1.5">
               {GRID_PAGE_SIZE.LABEL}
               <input type="number" min={1} max={maxPageSize} list={`${storeKey}-sizes`} value={sizeDraft}
@@ -672,7 +696,7 @@ export function DataGrid<T>({
         </span>
         <div className="flex items-center gap-1">
           <button disabled={page === 0} onClick={() => setPage(page - 1)} className="rounded-md p-1.5 hover:bg-alt disabled:opacity-30"><ChevronLeft className="size-4" /></button>
-          {Array.from({ length: pages }, (_, i) => i).filter((i) => i < 2 || i === pages - 1 || Math.abs(i - page) <= 1).map((i, idx, arr) => (
+          {Array.from({ length: reachable }, (_, i) => i).filter((i) => i < 2 || i === reachable - 1 || Math.abs(i - page) <= 1).map((i, idx, arr) => (
             <span key={i} className="flex items-center">
               {idx > 0 && arr[idx - 1] !== i - 1 && <span className="px-1 text-ink-400">…</span>}
               <button onClick={() => setPage(i)} className={`tnum size-7 rounded-md text-[12px] font-medium ${page === i ? 'border border-line bg-surface text-ink-900 shadow-sm' : 'hover:bg-alt'}`}>{i + 1}</button>

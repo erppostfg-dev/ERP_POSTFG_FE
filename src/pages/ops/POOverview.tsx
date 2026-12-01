@@ -110,11 +110,16 @@ function useServerList<I, R>(
   }, [active, loadedPages, hasNextPage, isFetching, fetchNextPage])
   const rows = useMemo(() => (query.data?.pages ?? []).flatMap((pg) => pg.data.map(toRow)), [query.data, toRow])
   const total = query.data?.pages.at(-1)?.meta.total ?? 0
+  // The grid asks for the rows its page needs (2026-12-01): one more server page at a time, until it has them.
+  const needRows = useCallback((count: number) => {
+    if (rows.length < count && hasNextPage && !isFetching) void fetchNextPage()
+  }, [rows.length, hasNextPage, isFetching, fetchNextPage])
   const err = query.error
   return {
     key, setPerPage, q, setQ, filters, setFilters, open, setOpen, rows, total, active: countActive(filters),
     state: { loading: query.isPending || query.isFetchingNextPage, error: err ? errorText(err) : undefined },
     more: query.hasNextPage, loadMore: () => void query.fetchNextPage(), retry: () => void query.refetch(),
+    needRows,
   }
 }
 
@@ -308,7 +313,7 @@ function ShipmentTab({ options, columns, onTotal, tableHeight, flash, active }: 
       <div key={tab} className="pf-tab-in">
       <DataGrid
         cols={cols} rows={s.rows} rowKey={(r) => String(r.uid)} sticky={fixedCols} stickyWidths={KEY_FIXED_WIDTHS} stickyFit onRowClick={setSel} groups={groups} editable={editable} rowEditable={(r) => r.canEdit === true} onRowHistory={setHistoryOf} rowClass={(r) => (flash[String(r.uid)] ? 'pf-row-flash' : '')} maxHeight={tableHeight}
-        pageSize={PO_OVERVIEW_ROWS.DEFAULT} pageSizeKey={s.key} maxPageSize={PO_OVERVIEW_ROWS.MAX} onPageSizeChange={s.setPerPage}
+        pageSize={PO_OVERVIEW_ROWS.DEFAULT} pageSizeKey={s.key} maxPageSize={PO_OVERVIEW_ROWS.MAX} onPageSizeChange={s.setPerPage} totalRows={s.total} onNeedRows={s.needRows}
         trailing={[{ label: STATUS_POPUP.COLUMN, render: (r) => <StatusCell row={r} /> }]}
         rowMenu={(r) => [{ label: 'View details', onClick: () => setSel(r) }, { label: 'History', onClick: () => setHistoryOf(r) }]}
       />
@@ -342,7 +347,7 @@ function LinesTab({ options, columns, onTotal, tableHeight, active }: { options:
       <ListStatus s={s} entity="PO lines" />
       <DataGrid
         cols={PO_LINE_COLS} rows={s.rows} rowKey={(r) => `${r.shipmentUid}-${r.srNo}`} sticky={LINE_FIXED_COLS} stickyWidths={LINE_FIXED_WIDTHS} stickyFit maxHeight={tableHeight} onRowClick={setSel}
-        pageSize={PO_OVERVIEW_ROWS.DEFAULT} pageSizeKey={s.key} maxPageSize={PO_OVERVIEW_ROWS.MAX} onPageSizeChange={s.setPerPage}
+        pageSize={PO_OVERVIEW_ROWS.DEFAULT} pageSizeKey={s.key} maxPageSize={PO_OVERVIEW_ROWS.MAX} onPageSizeChange={s.setPerPage} totalRows={s.total} onNeedRows={s.needRows}
         trailing={[{ label: STATUS_POPUP.COLUMN, render: (r) => <StatusCell row={{ ...r, statusFinal: r.status }} /> }]}
         rowMenu={(r) => [{ label: 'View details', onClick: () => setSel(r) }]}
       />
