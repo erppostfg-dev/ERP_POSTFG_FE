@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { notifySignedOut } from './session'
 import { useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query'
 import { apiUrl } from '../api/client'
 import { getChanges, getShipment, type ShipmentChange, type ShipmentItem } from '../api/poOverview'
@@ -102,7 +103,8 @@ export function useLiveShipments(onScreen = true) {
         for (const c of changes) await apply(c)
         seen(lastId)
       } catch (e) {
-        if ((e as { status?: number }).status === 401) window.location.reload()
+        // signed out (2026-12-01): the banner, never a reload (open work stays)
+        if ((e as { status?: number }).status === 401) notifySignedOut()
       }
     }
     const startPolling = () => {

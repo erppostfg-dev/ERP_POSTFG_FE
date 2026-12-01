@@ -33,6 +33,13 @@ export const LOGIN_ERROR_MESSAGES: Record<string, string> = {
 export const LOGIN_ERROR_FALLBACK = 'Sign-in failed. Please try again.'
 
 export const UI_TEXT = {
+  // the sign-in ended while working (2026-12-01, components/SessionExpiredBanner.tsx)
+  SESSION_ENDED: 'Your sign-in has ended.',
+  SESSION_KEPT: 'This page and your work on it stay as they are.',
+  SESSION_SIGN_IN: 'Sign in again (new tab)',
+  SESSION_DONE: "I've signed in",
+  SESSION_CHECKING: 'Checking…',
+  SESSION_STILL_OUT: 'Still signed out: sign in in the other tab, then click again.',
   // error screens (2026-11-24, components/ErrorBoundary.tsx)
   CRASH_TITLE: 'Something went wrong on this page',
   CRASH_SUB: 'The rest of the app still works. Reload the page; if it happens again, use Report a problem.',

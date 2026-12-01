@@ -1,7 +1,8 @@
-import { API_BASE_URL, ERROR_CODE } from '../constants/auth'
+import { API_BASE_URL, AUTH_ENDPOINTS, ERROR_CODE } from '../constants/auth'
 import { rememberError } from '../lib/lastError'
 import { messageForStatus, plainMessage } from '../lib/friendlyError'
 import { flushClientErrors, reportClientError } from '../lib/clientErrors'
+import { notifySignedOut } from '../lib/session'
 
 /*
  * Every backend call goes through here: the session cookie is sent (credentials: 'include'), success bodies are
@@ -36,6 +37,8 @@ const failure = (res: Response, body: unknown, path: string): ApiError => {
   const requestId = err?.requestId ?? res.headers.get('X-Request-Id') ?? undefined
   // kept for "Report a problem" (lib/lastError.ts); a signed-out check is not an error the person saw
   if (res.status !== 401) rememberError({ status: res.status, code, message: raw, requestId, path })
+  // signed out while working (2026-12-01): the banner offers sign-in again (the start-up 'who am I' check is not it)
+  else if (!path.startsWith(AUTH_ENDPOINTS.ME)) notifySignedOut()
   // no JSON error body = not our backend's answer (a proxy / gateway page): only the sentence of its kind
   return new ApiError(res.status, code, err ? raw : '', err?.details, requestId)
 }

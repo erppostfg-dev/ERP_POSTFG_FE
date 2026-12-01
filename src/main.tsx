@@ -11,6 +11,7 @@ import { QUERY_CACHE } from './constants/ui'
 import './index.css'
 import { blockNumberStepping } from './lib/numberInputs'
 import { ErrorBoundary } from './components/ErrorBoundary'
+import { SessionExpiredBanner } from './components/SessionExpiredBanner'
 import { reloadOnStaleChunks } from './lib/staleChunks'
 import { initTheme } from './lib/theme'
 
@@ -32,6 +33,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ErrorBoundary scope="app">
     <QueryClientProvider client={queryClient}>
+      <SessionExpiredBanner />
       {/* BASE_URL is Vite's `base`: /postfg/ in builds, / in dev. */}
       <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '') || '/'}>
         <AuthProvider>
