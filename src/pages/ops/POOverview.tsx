@@ -212,6 +212,8 @@ const partsOf = (cfg: PoOverviewColumns, tab: string): Part[] => {
     return [
       { label: COLUMN_GROUP_LABEL.KEY, cols: cfg.keyColumns, edit: false, editFields: editableKeys(cfg.teams) },
       { label: COLUMN_GROUP_LABEL.SHIPMENT, cols: cfg.systemColumns, edit: false },
+      // what Uniware says (2026-12-01): read-only, never copied into the team's columns
+      ...(cfg.uniwareColumns?.length ? [{ label: COLUMN_GROUP_LABEL.UNIWARE, cols: cfg.uniwareColumns, edit: false }] : []),
       ...cfg.teams.map((t) => ({ label: `${t.step}. ${t.label}`, cols: t.columns.filter((c) => !keyFields.has(c.field)), edit: t.access === 'edit' })),
     ]
   }
@@ -292,7 +294,7 @@ function ShipmentTab({ options, columns, onTotal, tableHeight, flash, active }: 
   // The row drawer follows the tab: a team tab shows only that team's columns, Overview shows every group.
   const drawerParts = parts
   // History names every field it logs, whatever the tab: labels from all the column groups.
-  const labels = useMemo(() => new Map((columns ? [...columns.keyColumns, ...columns.systemColumns, ...columns.teams.flatMap((t) => t.columns)] : []).map((c) => [c.field, c.label])), [columns])
+  const labels = useMemo(() => new Map((columns ? [...columns.keyColumns, ...columns.systemColumns, ...(columns.uniwareColumns ?? []), ...columns.teams.flatMap((t) => t.columns)] : []).map((c) => [c.field, c.label])), [columns])
   const fieldLabel = useCallback((f: string) => labels.get(f) ?? f, [labels])
   useEffect(() => { if (!s.state.loading && !s.state.error) onTotal(s.total) }, [s.total, s.state, onTotal])
   useFacilityPreset(columns, s)

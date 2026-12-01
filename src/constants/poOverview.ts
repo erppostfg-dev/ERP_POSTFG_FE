@@ -12,6 +12,8 @@ export const PO_OVERVIEW_ENDPOINT = {
   CHANGES: '/po-overview/changes',
   /** Uniware sale order status (2026-11-06): GET last run, POST Sync now. */
   UNIWARE_SYNC: '/po-overview/uniware-sync',
+  /** The sync's ON / OFF switch (2026-12-01): GET state, PUT { enabled } (admin / developer). */
+  UNIWARE_SYNC_SETTINGS: '/po-overview/uniware-sync/settings',
   /** PEPIMS -> POST_FG sync (2026-11-16): GET last run; POST start (admin / developer). */
 } as const
 
@@ -81,7 +83,13 @@ export const UNIWARE_SYNC_TEXT = {
   AGO: (min: number) => `Uniware · synced ${min === 0 ? 'just now' : `${min} min ago`}`,
   STARTED: 'Reading the sale orders from Uniware: rows update as it goes.',
   FAILED: (why: string) => `Uniware sync: ${why}`,
-  HINT: 'Reads the sale order of each PO from Uniware (read-only): Warehouse status forward, RTS / dispatch dates and invoice when empty.',
+  HINT: 'Reads the sale order of each PO from Uniware (read-only) into the Uniware columns. Your team\'s columns are never changed by it: fix them yourself where "Differs from Uniware" says so.',
+  /** The switch (2026-12-01, admin / developer). */
+  OFF: 'Uniware sync is OFF',
+  OFF_BY: (by: string | null, at: string | null) => `Switched off${by ? ` by ${by}` : ''}${at ? ` at ${at}` : ''}. Nothing is read from Uniware; the Uniware columns keep their last values.`,
+  TURN_OFF: 'Turn off',
+  TURN_ON: 'Turn on',
+  CONFIRM_OFF: 'Turn off the Uniware sync for everyone? Nothing will be read from Uniware until it is turned on again. Your team\'s columns are not affected.',
   /** The button is shared by the whole team: once per 30 min (2026-11-09). */
   WAIT: (min: number) => `Next sync in ${min} min`,
   WAIT_HINT: (by: string | null, at: string) => `Synced from this button${by ? ` by ${by}` : ''} at ${at}. The button works once every 30 minutes for the whole team; the server also syncs every 30 minutes by itself.`,
@@ -90,7 +98,9 @@ export const UNIWARE_SYNC_REFRESH_MS = 30_000
 
 
 /** Group header labels of the grid. */
-export const COLUMN_GROUP_LABEL = { KEY: 'PO', SHIPMENT: 'Shipment' } as const
+export const COLUMN_GROUP_LABEL = { KEY: 'PO', SHIPMENT: 'Shipment', UNIWARE: 'Uniware (read only)' } as const
+/** Who may switch the Uniware sync on / off (as the server: USER_ADMIN_ROLES). */
+export const UNIWARE_SYNC_SWITCH_ROLES: readonly string[] = ['admin', 'developer']
 
 /*
  * Live updates (self-healing): SSE first; when no message (not even the server's 25 s ping) arrives for
