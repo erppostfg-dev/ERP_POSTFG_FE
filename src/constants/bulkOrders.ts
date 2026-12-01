@@ -128,10 +128,16 @@ export const BULK_PAYMENT_PROOFS_MAX = 3
 export type BulkPaymentAction = (typeof BULK_PAYMENT_ACTION)[keyof typeof BULK_PAYMENT_ACTION]
 
 /** Documents on an order (backend BULK_DOC_KIND); PDF / PNG / JPG up to 10 MB. */
-export const BULK_DOC_KIND = { PROFORMA: 'proforma_invoice', INVOICE: 'invoice', PAYMENT_PROOF: 'payment_proof', PAYMENT_QR: 'payment_qr' } as const
+export const BULK_DOC_KIND = {
+  PROFORMA: 'proforma_invoice', INVOICE: 'invoice', PAYMENT_PROOF: 'payment_proof', PAYMENT_QR: 'payment_qr',
+  /** 2026-11-30 (PM): an Institutional buyer's documents (BULK_KYC_KINDS), Institutional orders only. */
+  GST_CERTIFICATE: 'gst_certificate', PAN_CARD: 'pan_card', CANCELLED_CHEQUE: 'cancelled_cheque',
+} as const
+/** Asked of every Institutional order; never blocking (backend BULK_KYC_KINDS). */
+export const BULK_KYC_KINDS: readonly string[] = [BULK_DOC_KIND.GST_CERTIFICATE, BULK_DOC_KIND.PAN_CARD, BULK_DOC_KIND.CANCELLED_CHEQUE]
 /** A document's content type -> the file viewer's type (the name may have no extension). */
 export const BULK_DOC_EXT: Record<string, string> = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/jpeg': 'jpg' }
-export const BULK_DOC_KIND_LABEL: Record<string, string> = { proforma_invoice: 'Proforma invoice', invoice: 'Invoice', payment_proof: 'Proof of payment', payment_qr: 'Payment QR' }
+export const BULK_DOC_KIND_LABEL: Record<string, string> = { proforma_invoice: 'Proforma invoice', invoice: 'Invoice', payment_proof: 'Proof of payment', gst_certificate: 'GST certificate', pan_card: 'PAN card', cancelled_cheque: 'Cancelled cheque', payment_qr: 'Payment QR' }
 export const BULK_DOC_ACCEPT = '.pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg'
 export const BULK_DOC_MAX_BYTES = 10 * 1024 * 1024
 
@@ -165,6 +171,8 @@ export const BULK_LIMIT = {
   MOTHER_WARN_UNITS: 100,
   /** v2 piece 2 (backend BULK_ORDERS.RECEIVERS_MAX / RECEIVER_LINES_MAX). */
   RECEIVERS_MAX: 50,
+  /** Head office addresses an admin may keep (backend BULK_HEAD_OFFICE.MAX). */
+  HEAD_OFFICES_MAX: 20,
   RECEIVER_LINES_MAX: 500,
 } as const
 
@@ -325,6 +333,8 @@ export const BULK_TEXT = {
   COPY_QTY_ALL: 'Copy the step 1 quantities to every receiver',
   RECEIVER_QTY_HINT: 'Leave a SKU empty or 0 if this receiver does not get it.',
   ERR_RECEIVER_NO_SKU: 'Give this receiver at least one SKU',
+  RECEIVER_INCOMPLETE: 'fill in the name, phone and address',
+  INSTITUTION_INCOMPLETE: 'fill in the name and billing address (GSTIN / email in the right format, if given)',
   ERR_QTY_WHOLE: 'Whole numbers only',
   UPLOAD_RECEIVERS: 'Upload receivers (Excel / CSV)',
   UPLOAD_TEMPLATE: 'Download the template',
@@ -366,13 +376,38 @@ export const BULK_TEXT = {
   PURPOSE: 'Purpose (optional)',
   PURPOSE_HINT: 'e.g. influencer seeding, an event name',
   ERR_REQUIRED: 'Required',
-  ERR_PHONE: 'A 10-digit phone number (+91, 0, spaces are fine)',
-  ERR_PIN: 'A 6-digit pincode',
-  ERR_DATE_PAST: 'Today or later',
-  ERR_NEEDED_BY_FAST: 'Required for Fast-track',
-  ERR_REMARKS: 'Required for Fast-track: say why it is urgent',
+  ERR_PHONE: 'Enter a 10-digit phone number (+91, 0 and spaces are fine)',
+  ERR_PIN: 'The pincode should be 6 digits (not starting with 0)',
+  ERR_DATE_PAST: 'Pick today or a later date',
+  ERR_NEEDED_BY_FAST: 'Pick the date it is needed by (Fast-track)',
+  ERR_REMARKS: 'Say why it is urgent (Fast-track)',
+  /** 2026-11-30 (user): each empty field says what to enter (was only 'Required'). */
+  NEED: {
+    ORDERED_BY: 'Enter who is placing the order',
+    RECEIVER_NAME: "Enter the receiver's name",
+    PHONE: 'Enter a 10-digit phone number',
+    ADDRESS: 'Enter the address (house / building, street)',
+    CITY: 'Enter the city',
+    STATE: 'Enter the state',
+    PIN: 'Enter the 6-digit pincode',
+    INSTITUTION: "Enter the institution's name",
+    BILLING_ADDRESS: 'Enter the billing address',
+    LOCATION: 'Pick a saved address or type a new one',
+    HEAD_OFFICE: 'Pick a head office address',
+  },
+  /** The top note after Next: how many are left (people know when they are done). */
+  FIX_COUNT: (n: number) => `${n} ${n === 1 ? 'thing' : 'things'} to fix (in red), then press Next.`,
   REVIEW_FIX: 'Fix these before you submit:',
   ERR_FIELD: (label: string, why: string) => `${label}: ${why}`,
+  /** 2026-11-30 (user: "proper warnings, user readable; make it smooth"): step 1 says what is missing. */
+  ITEMS_FIX: (n: number) => `${n} ${n === 1 ? 'thing' : 'things'} to fix, then press Next:`,
+  ERR_PICK_BRAND: 'Pick a brand first',
+  ERR_PICK_SKU: 'Pick a SKU',
+  ERR_QTY: 'Enter a whole number, 1 or more',
+  ERR_LINE: (n: number, why: string) => `Line ${n}: ${why}`,
+  /** The server refused the order (its problems listed under it, in people's words: lib/bulkErrors). */
+  SERVER_FIX: 'The order was not saved. Please fix:',
+  REQUIRED_MARK: 'Required',
   REVIEW_TITLE: 'Review & submit',
   REVIEW_SUB: 'Check the order before you submit it.',
   /** v2 1c: what happens on Submit (from the approval rules of the type). */
@@ -381,13 +416,20 @@ export const BULK_TEXT = {
   WHY_UNITS: (units: number, over: number) => `${units} units (over ${over})`,
   WHY_MODE: (mode: string) => `${mode} delivery`,
   /** 2026-11-25 (user): Head office orders go to the head office; any other address needs approval (backend approvalNeed). */
-  WHY_NOT_HEAD_OFFICE: (city: string) => `delivery to an address other than the head office (${city})`,
-  HO_USE: 'Use the head office address',
-  HO_OFF_NOTE: (city: string) => `Not the head office address (${city}): this order will need approval by the bulk approvers.`,
-  HO_TITLE: 'Head office address',
-  HO_SUB: 'Head office orders are delivered here by default (filled in on the order form). Any other address on a Head office order needs approval by the bulk approvers.',
-  HO_NOT_SET: 'Not set yet: Head office orders have no default address and no extra approval.',
-  HO_SAVE: 'Save address',
+  /** 2026-11-30 (user): Head office orders go only to an address of this admin list (picked on the order, never typed). */
+  HO_TITLE: 'Head office addresses',
+  HO_SUB: 'Head office orders can only go to these addresses: the person placing the order picks one (they cannot type another). Add every office that receives Head office orders.',
+  HO_NOT_SET: 'None yet: Head office orders cannot be placed until an address is added here.',
+  HO_ADDRESS_N: (n: number) => `Address ${n}`,
+  HO_LABEL: 'Name (what people pick, e.g. Mumbai HO)',
+  HO_ADD: 'Add another address',
+  HO_REMOVE: 'Remove this address',
+  HO_SAVE: 'Save addresses',
+  HO_SAVING: 'Saving…',
+  HO_PICK: 'Head office address',
+  HO_PICK_PLACEHOLDER: 'Pick a head office address',
+  HO_PICK_HINT: 'Head office orders go only to the addresses set by the admin.',
+  HO_NONE: 'No head office address yet: ask an admin to add one (Users & Roles > Settings > Bulk Orders).',
   HO_SAVED: 'Saved',
   STEP_NO_APPROVAL: 'No approval needed',
   TEAM_READY: 'To process',
@@ -468,6 +510,8 @@ export const BULK_TEXT = {
   DOCUMENTS: 'Payments & documents',
   DOCUMENTS_SUB: 'Proforma, invoice and proof of payment: PDF, PNG or JPG up to 10 MB. A new file of the same kind replaces the old one (kept).',
   NO_DOCUMENTS: 'No documents uploaded yet.',
+  KYC_TITLE: 'Buyer documents',
+  KYC_MISSING: (n: number) => (n ? `${n} still to upload` : 'All uploaded'),
   UPLOAD: 'Upload file',
   UPLOADING: 'Uploading…',
   UPLOADED: (name: string) => `${name} uploaded`,

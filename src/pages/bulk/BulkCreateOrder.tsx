@@ -11,6 +11,7 @@ import { formProblems } from '../../lib/bulkForm'
 import { readGrid, receiverErrorsCsv, receiverQty, receiverTemplateCsv, rowsFromGrid } from '../../lib/bulkReceivers'
 import { approvalWhy, lineTooSmall, sameAddress, lineTotal, normalPhone, priceAfterDiscount, round2, rupees, validDiscount } from '../../lib/bulkPrice'
 import { errorText } from '../../lib/friendlyError'
+import { readableProblem, readableProblems } from '../../lib/bulkErrors'
 import { ErrorNote } from '../../components/ErrorNote'
 
 /*
@@ -47,18 +48,21 @@ function Pick({ value, options, onChange, placeholder, emptyLabel }: { value: st
   return <GroupedSelect value={value} groups={[{ label: '', items: options }]} onChange={onChange} placeholder={placeholder} emptyLabel={emptyLabel} />
 }
 
-/** v2 1d: field names for the Review step's list of problems. */
-const FIELD_LABEL = {
-  orderedBy: BULK_TEXT.ORDERED_BY, receiverName: BULK_TEXT.RECEIVER_NAME, receiverPhone: BULK_TEXT.RECEIVER_PHONE,
-  neededBy: BULK_TEXT.NEEDED_BY, priority: BULK_TEXT.PRIORITY, fastTrackRemarks: BULK_TEXT.FAST_TRACK_REMARKS,
-}
-
-function Field({ label, children, wide = false, hint, error }: { label: string; children: React.ReactNode; wide?: boolean; hint?: string; error?: string }) {
+/** 2026-11-30: required fields carry a red * (people know before they miss one); a problem fades in under the field. */
+/*
+ * 2026-11-30 (user): red only for a real problem: never while the person is typing in that field (a pincode was red
+ * from its first digit); shown once the field is left or Next is pressed, gone as soon as it is right. The * of a
+ * required field is grey (a red star on every label made the whole form look wrong).
+ */
+function Field({ label, children, wide = false, hint, error, required = false }: { label: string; children: React.ReactNode; wide?: boolean; hint?: string; error?: string; required?: boolean }) {
+  const [typing, setTyping] = useState(false)
+  const calm = typing && !!error
   return (
-    <label className={`flex flex-col gap-1 ${wide ? 'md:col-span-2' : ''}`}>
-      <span className="text-[12px] font-medium text-ink-600">{label}</span>
+    <label className={`flex flex-col gap-1 ${wide ? 'md:col-span-2' : ''} ${calm ? 'pf-calm' : ''}`}
+      onFocus={() => setTyping(false)} onInput={() => setTyping(true)} onBlur={() => setTyping(false)}>
+      <span className="text-[12px] font-medium text-ink-600">{label}{required && <span className="ml-0.5 text-ink-400" title={BULK_TEXT.REQUIRED_MARK}>*</span>}</span>
       {children}
-      {error ? <span className="text-[11px] text-crit">{error}</span> : hint && <span className="text-[11px] text-ink-400">{hint}</span>}
+      {error && !calm ? <span key={error} className="pf-fade-in text-[11px] text-crit">{error}</span> : hint && <span className="text-[11px] text-ink-400">{hint}</span>}
     </label>
   )
 }
@@ -97,10 +101,19 @@ function ReceiverQty({ skus, qty, onChange }: { skus: BulkSku[]; qty: Record<str
 }
 
 /** v2 piece 2: receiver 2.. card: name, number, saved location or a new address, its quantities. */
-function ReceiverCard({ n, r, skus, locations, hoCity, onUseHo, onChange, onRemove }: {
-  n: number; r: Receiver; skus: BulkSku[]; locations: BulkLocation[] | undefined; hoCity: string | null; onUseHo: () => void; onChange: (patch: Partial<Receiver>) => void; onRemove: () => void
+function ReceiverCard({ n, r, skus, locations, show, onChange, onRemove }: {
+  n: number; r: Receiver; skus: BulkSku[]; locations: BulkLocation[] | undefined; show: boolean; onChange: (patch: Partial<Receiver>) => void; onRemove: () => void
 }) {
+  // 2026-11-30: as every other field: red once it was left, or all after Next (a new receiver starts calm)
+  const [left, setLeft] = useState<Set<string>>(new Set())
+  const leave = (k: string) => () => setLeft((t) => (t.has(k) ? t : new Set(t).add(k)))
+  const seen = (k: string) => show || left.has(k)
+  const need = (k: string, v: string, msg: string) => (seen(k) && !v.trim() ? msg : undefined)
   const phoneBad = !!r.phone.trim() && !normalPhone(r.phone)
+  const nameErr = need('name', r.name, BULK_TEXT.NEED.RECEIVER_NAME)
+  const phoneErr = need('phone', r.phone, BULK_TEXT.NEED.PHONE) ?? (phoneBad && seen('phone') ? BULK_TEXT.ERR_PHONE : undefined)
+  const pinErr = r.address.pincode ? (seen('pin') && !PIN_RE.test(r.address.pincode) ? BULK_TEXT.ERR_PIN : undefined) : need('pin', r.address.pincode, BULK_TEXT.NEED.PIN)
+  const cls = (e: string | undefined) => `${input} ${e ? 'border-crit' : ''}`
   const units = skus.reduce((t, s) => t + (receiverQty(r.qty[s.pepCode] ?? '') ?? 0), 0)
   return (
     <div className="mt-3 rounded-md border border-line p-3">
@@ -110,23 +123,17 @@ function ReceiverCard({ n, r, skus, locations, hoCity, onUseHo, onChange, onRemo
         <button type="button" onClick={onRemove} title={BULK_TEXT.REMOVE_RECEIVER} className="ml-auto rounded p-1 text-ink-400 hover:text-crit"><Trash2 className="size-4" /></button>
       </div>
       <div className="grid gap-3 md:grid-cols-2">
-        <Field label={BULK_TEXT.RECEIVER_NAME} error={r.name.trim() ? undefined : BULK_TEXT.ERR_REQUIRED}><input className={input} value={r.name} onChange={(e) => onChange({ name: e.target.value })} /></Field>
-        <Field label={BULK_TEXT.RECEIVER_PHONE} error={!r.phone.trim() ? BULK_TEXT.ERR_REQUIRED : phoneBad ? BULK_TEXT.ERR_PHONE : undefined}><input className={`${input} ${phoneBad ? 'border-crit' : ''}`} placeholder="+91 98765 43210" value={r.phone} onChange={(e) => onChange({ phone: e.target.value })} /></Field>
-        <Field label={BULK_TEXT.LOCATION} wide>
+        <Field label={BULK_TEXT.RECEIVER_NAME} required error={nameErr}><input className={cls(nameErr)} value={r.name} onBlur={leave('name')} onChange={(e) => onChange({ name: e.target.value })} /></Field>
+        <Field label={BULK_TEXT.RECEIVER_PHONE} required error={phoneErr}><input className={cls(phoneErr)} placeholder="+91 98765 43210" value={r.phone} onBlur={leave('phone')} onChange={(e) => onChange({ phone: e.target.value })} /></Field>
+        <Field label={BULK_TEXT.LOCATION} wide required>
           <Pick value={r.where} onChange={(v) => onChange({ where: v || 'new' })} options={[{ value: 'new', label: BULK_TEXT.NEW_ADDRESS }, ...(locations ?? []).map((l) => ({ value: l.id, label: `${l.label} · ${l.address.city} ${l.address.pincode}` }))]} />
         </Field>
-        {hoCity && (
-          <div className="md:col-span-2 -mt-1 flex flex-wrap items-center gap-2">
-            <p className="flex-1 rounded-md bg-warn-soft px-3 py-2 text-[12.5px] text-ink-900">{BULK_TEXT.HO_OFF_NOTE(hoCity)}</p>
-            <button type="button" onClick={onUseHo} className="rounded-md border border-line px-3 py-1.5 text-[12.5px] font-medium text-primary hover:bg-primary-soft">{BULK_TEXT.HO_USE}</button>
-          </div>
-        )}
         {r.where === 'new' && (
           <>
-            <Field label={BULK_TEXT.ADDRESS_LINE} wide><input className={input} value={r.address.line} onChange={(e) => onChange({ address: { ...r.address, line: e.target.value } })} /></Field>
-            <Field label={BULK_TEXT.CITY}><input className={input} value={r.address.city} onChange={(e) => onChange({ address: { ...r.address, city: e.target.value } })} /></Field>
-            <Field label={BULK_TEXT.STATE}><input className={input} value={r.address.state} onChange={(e) => onChange({ address: { ...r.address, state: e.target.value } })} /></Field>
-            <Field label={BULK_TEXT.PINCODE} error={r.address.pincode && !PIN_RE.test(r.address.pincode) ? BULK_TEXT.ERR_PIN : undefined}><input inputMode="numeric" maxLength={6} className={input} value={r.address.pincode} onChange={(e) => onChange({ address: { ...r.address, pincode: e.target.value.trim() } })} /></Field>
+            <Field label={BULK_TEXT.ADDRESS_LINE} wide required error={need('line', r.address.line, BULK_TEXT.NEED.ADDRESS)}><input className={cls(need('line', r.address.line, BULK_TEXT.NEED.ADDRESS))} value={r.address.line} onBlur={leave('line')} onChange={(e) => onChange({ address: { ...r.address, line: e.target.value } })} /></Field>
+            <Field label={BULK_TEXT.CITY} required error={need('city', r.address.city, BULK_TEXT.NEED.CITY)}><input className={cls(need('city', r.address.city, BULK_TEXT.NEED.CITY))} value={r.address.city} onBlur={leave('city')} onChange={(e) => onChange({ address: { ...r.address, city: e.target.value } })} /></Field>
+            <Field label={BULK_TEXT.STATE} required error={need('state', r.address.state, BULK_TEXT.NEED.STATE)}><input className={cls(need('state', r.address.state, BULK_TEXT.NEED.STATE))} value={r.address.state} onBlur={leave('state')} onChange={(e) => onChange({ address: { ...r.address, state: e.target.value } })} /></Field>
+            <Field label={BULK_TEXT.PINCODE} required error={pinErr}><input inputMode="numeric" maxLength={6} className={cls(pinErr)} value={r.address.pincode} onBlur={leave('pin')} onChange={(e) => onChange({ address: { ...r.address, pincode: e.target.value.trim() } })} /></Field>
             <Field label={BULK_TEXT.SAVE_AS} hint={BULK_TEXT.SAVE_AS_HINT}><input className={input} value={r.saveAs} onChange={(e) => onChange({ saveAs: e.target.value })} /></Field>
           </>
         )}
@@ -137,7 +144,7 @@ function ReceiverCard({ n, r, skus, locations, hoCity, onUseHo, onChange, onRemo
 }
 
 /** SKU search box with a result list (code / name / EAN; active SKUs with an MRP only). */
-function SkuPicker({ value, taken, onPick, hideMrp = false, brand }: { value: BulkSku | null; taken: Set<string>; onPick: (s: BulkSku) => void; hideMrp?: boolean; brand: string }) {
+function SkuPicker({ value, taken, onPick, hideMrp = false, brand, missing = false }: { value: BulkSku | null; taken: Set<string>; onPick: (s: BulkSku) => void; hideMrp?: boolean; brand: string; missing?: boolean }) {
   const [text, setText] = useState('')
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
@@ -173,14 +180,15 @@ function SkuPicker({ value, taken, onPick, hideMrp = false, brand }: { value: Bu
   }
   const typed = text.trim()
   // v2 1f: no brand chosen yet = no search
-  if (!brand) return <div className="rounded-md border border-dashed border-line px-2.5 py-1.5 text-[12px] text-ink-400">{BULK_TEXT.BRAND_FIRST}</div>
+  if (!brand) return <div className={`rounded-md border border-dashed px-2.5 py-1.5 text-[12px] ${missing ? 'border-crit text-crit' : 'border-line text-ink-400'}`}>{BULK_TEXT.BRAND_FIRST}</div>
   return (
     <div ref={box}>
-      <div className="flex items-center gap-1.5 rounded-md border border-line px-2 py-1.5 focus-within:border-primary">
+      <div className={`flex items-center gap-1.5 rounded-md border px-2 py-1.5 focus-within:border-primary ${missing ? 'border-crit' : 'border-line'}`}>
         <Search className="size-3.5 text-ink-400" />
         <input autoFocus={open} value={text} onChange={(e) => { setText(e.target.value); setOpen(true) }} onFocus={() => setOpen(true)}
           onBlur={() => setTimeout(() => setOpen(false), 150)} placeholder={BULK_TEXT.SKU_SEARCH} className="w-full bg-transparent text-[13px] outline-none" />
       </div>
+      {missing && <div className="pf-fade-in mt-0.5 text-[11px] text-crit">{BULK_TEXT.ERR_PICK_SKU}</div>}
       {/* drawn on the page itself (fixed, under the box): inside the table / form scroll areas it was cut off */}
       {open && typed && at && createPortal(
         <div style={{ position: 'fixed', top: at.top, left: at.left, width: Math.max(at.width, 340) }}
@@ -234,7 +242,17 @@ export default function BulkCreateOrder({ types, initial, onClose, onCreated }: 
   const leave = (k: string) => () => setTouched((t) => (t.has(k) ? t : new Set(t).add(k)))
   // 2026-11-25 (user): errors right at the field (red + message) once it was left, or all of them after Next
   const [tried, setTried] = useState(false)
-  const req = (k: string, v: string) => ((touched.has(k) || tried) && !v.trim() ? BULK_TEXT.ERR_REQUIRED : undefined)
+  // 2026-11-30: step 1 too: Next shows what is missing (it was only greyed out, nobody knew why)
+  const [triedItems, setTriedItems] = useState(false)
+  const body = useRef<HTMLDivElement>(null)
+  const serverBox = useRef<HTMLDivElement>(null)
+  /** After a refused Next: the first field in red comes into view (smoothly), its box gets the cursor. */
+  const showFirstProblem = () => requestAnimationFrame(() => {
+    const el = body.current?.querySelector<HTMLElement>('.border-crit')
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) el.focus({ preventScroll: true })
+  })
+  const req = (k: string, v: string, need: string) => ((touched.has(k) || tried) && !v.trim() ? need : undefined)
   const red = (e: string | undefined) => (e ? 'border-crit' : '')
   const [where, setWhere] = useState<string>(initial?.location.id ?? 'new') // 'new' or a saved location id
   const [address, setAddress] = useState(initial && !initial.location.id ? { ...initial.location.address } : { line: '', city: '', state: '', pincode: '' })
@@ -264,21 +282,28 @@ export default function BulkCreateOrder({ types, initial, onClose, onCreated }: 
   const meta = useQuery({ queryKey: ['bulk', 'form-meta'], queryFn: () => listBulkOrders({ pageSize: 1 }).then((r) => r.meta) })
   const rules = { data: meta.data?.approvalRules }
   // 2026-11-25 (user): Head office orders go to the head office (admin setting); another address needs approval
-  const ho = type === BULK_TYPE.HEAD_OFFICE ? meta.data?.headOffice ?? null : null
-  const hoAddress = ho ? { line: ho.line, city: ho.city, state: ho.state, pincode: ho.pincode } : null
-  const fillHeadOffice = () => {
-    if (!ho || !hoAddress) return
+  // 2026-11-30 (user: "Head office = locked address only, from the setting; they can pick"): a Head office order picks
+  // one address of the admin list (shown read only); no saved / typed address, one receiver
+  const isHo = type === BULK_TYPE.HEAD_OFFICE
+  const hoList = isHo ? meta.data?.headOffices ?? [] : []
+  const [hoId, setHoId] = useState('')
+  const ho = hoList.find((h) => h.id === hoId) ?? (hoList.length === 1 ? hoList[0] : null)
+  const pickHo = (id: string) => {
+    const h = hoList.find((x) => x.id === id)
+    setHoId(id)
+    if (!h) return
     setWhere('new')
-    setAddress({ ...hoAddress })
-    setForm((f) => ({ ...f, receiverName: f.receiverName || ho.receiverName, receiverPhone: f.receiverPhone || ho.receiverPhone }))
+    setAddress({ line: h.line, city: h.city, state: h.state, pincode: h.pincode })
+    // the address's own receiver, unless the person already typed one
+    setForm((f) => ({ ...f, receiverName: f.receiverName || h.receiverName, receiverPhone: f.receiverPhone || h.receiverPhone }))
   }
-  // a new Head office order starts at the head office (an empty address only: nothing typed is overwritten)
+  // an edit: the address of the order = which one; a new order with only one address: that one
   useEffect(() => {
-    if (!initial && ho && where === 'new' && !address.line && !address.pincode) fillHeadOffice()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per head office / type, not on every keystroke
-  }, [ho, type])
-  const addrOf = (w: string, a: Address) => (w === 'new' ? a : locations.data?.find((l) => l.id === w)?.address ?? null)
-  const offHo = (w: string, a: Address) => { const x = addrOf(w, a); return !!hoAddress && (!x || !sameAddress(x, hoAddress)) }
+    if (!isHo || hoId || !hoList.length) return
+    const mine = initial ? hoList.find((h) => sameAddress(h, initial.location.address)) : hoList.length === 1 ? hoList[0] : undefined
+    if (mine) pickHo(mine.id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once the list is there
+  }, [isHo, hoList.length])
   const [brand, setBrand] = useState<string>(initial?.brand ?? '')
   const [brandNote, setBrandNote] = useState(false)
   /** v2 1f: a new brand drops the lines of another brand (one brand per order). */
@@ -299,6 +324,18 @@ export default function BulkCreateOrder({ types, initial, onClose, onCreated }: 
   const tooSmall = (l: (typeof parsed)[number]) => !!l.sku && !bulkHidesMoney(type) && lineTooSmall(lineTotal(l.sku.mrp, l.d, l.q))
   const lineOk = (l: (typeof parsed)[number]) => !!l.sku && Number.isInteger(l.q) && l.q >= 1 && validDiscount(l.d) && !tooSmall(l)
   const itemsOk = !!brand && parsed.length > 0 && parsed.every(lineOk)
+  /** What stops step 1, in words (shown after Next). */
+  const itemProblems = [
+    ...(brand ? [] : [BULK_TEXT.ERR_PICK_BRAND]),
+    ...parsed.flatMap((l, i) => {
+      if (!brand) return []
+      if (!l.sku) return [BULK_TEXT.ERR_LINE(i + 1, BULK_TEXT.ERR_PICK_SKU)]
+      if (!(Number.isInteger(l.q) && l.q >= 1)) return [BULK_TEXT.ERR_LINE(i + 1, BULK_TEXT.ERR_QTY)]
+      if (!validDiscount(l.d)) return [BULK_TEXT.ERR_LINE(i + 1, BULK_TEXT.DISCOUNT_RULE)]
+      if (tooSmall(l)) return [BULK_TEXT.ERR_LINE(i + 1, BULK_TEXT.LINE_UNDER_MIN(rupees(BULK_LINE_TOTAL_MIN)))]
+      return []
+    }),
+  ]
   const totals = parsed.reduce((t, l) => (l.sku && lineOk(l) ? { units: t.units + l.q, mrp: round2(t.mrp + l.sku.mrp * l.q), value: round2(t.value + lineTotal(l.sku.mrp, l.d, l.q)) } : t), { units: 0, mrp: 0, value: 0 })
 
   // v2 piece 2: several receivers (Marketing / Head office): each its own quantities; step 1 = the default for new receivers
@@ -307,14 +344,13 @@ export default function BulkCreateOrder({ types, initial, onClose, onCreated }: 
   const qtyNum = (m: Record<string, string>, code: string) => receiverQty(m[code] ?? '')
   const unitsOf = (m: Record<string, string>) => skuList.reduce((t, s) => t + (qtyNum(m, s.pepCode) ?? 0), 0)
   const qtyOk = (m: Record<string, string>) => skuList.every((s) => qtyNum(m, s.pepCode) !== null) && unitsOf(m) > 0
-  const anyOffHo = !!ho && (offHo(where, address) || extra.some((r) => offHo(r.where, r.address)))
   const allUnits = multi ? unitsOf(qty1) + extra.reduce((t, r) => t + unitsOf(r.qty), 0) : totals.units
   const extraOk = (r: Receiver) => !!r.name.trim() && !!normalPhone(r.phone) && addressFilled(r.where, r.address) && qtyOk(r.qty)
   const receiversOk = !multi || (qtyOk(qty1) && extra.every(extraOk))
   const defaultQty = () => Object.fromEntries(parsed.flatMap((l) => (l.sku ? [[l.sku.pepCode, l.qty]] : [])))
   const addReceiver = () => {
     if (!multi) setQty1(defaultQty())
-    setExtra((xs) => [...xs, { key: nextKey++, name: '', phone: '', where: 'new', address: hoAddress ? { ...hoAddress } : emptyAddress(), saveAs: '', qty: defaultQty() }])
+    setExtra((xs) => [...xs, { key: nextKey++, name: '', phone: '', where: 'new', address: emptyAddress(), saveAs: '', qty: defaultQty() }])
   }
   const copyQtyAll = () => {
     const d = defaultQty()
@@ -381,15 +417,17 @@ export default function BulkCreateOrder({ types, initial, onClose, onCreated }: 
   const problems = formProblems(form, todayIst())
   const pinBad = where === 'new' && !/^[1-9]\d{5}$/.test(address.pincode.trim())
   const err = (k: keyof typeof problems) => (touched.has(k) || tried || step === 3 ? problems[k] : undefined)
-  const pinErr = (pin: string, k: string) => (pin.trim() && !/^[1-9]\d{5}$/.test(pin.trim()) ? BULK_TEXT.ERR_PIN : req(k, pin))
-  const deliveryOk = Object.keys(problems).length === 0 && addressOk && instOk && receiversOk
+  // a wrong pincode is said once the field is left (or after Next), not from its first digit
+  const pinErr = (pin: string, k: string) => (pin.trim() ? ((touched.has(k) || tried) && !/^[1-9]\d{5}$/.test(pin.trim()) ? BULK_TEXT.ERR_PIN : undefined) : req(k, pin, BULK_TEXT.NEED.PIN))
+  const hoOk = !isHo || !!ho
+  const deliveryOk = Object.keys(problems).length === 0 && addressOk && instOk && receiversOk && hoOk
   /** Every remaining problem, for the Review step (labels + why). */
   const allProblems = [
-    ...(Object.entries(problems) as [keyof typeof FIELD_LABEL, string][]).map(([k, why]) => BULK_TEXT.ERR_FIELD(FIELD_LABEL[k], why)),
-    ...(addressOk ? [] : [BULK_TEXT.ERR_FIELD(BULK_TEXT.LOCATION, pinBad ? BULK_TEXT.ERR_PIN : BULK_TEXT.ERR_REQUIRED)]),
+    ...Object.values(problems),
+    ...(isHo ? (ho ? [] : [hoList.length ? BULK_TEXT.NEED.HEAD_OFFICE : BULK_TEXT.HO_NONE]) : addressOk ? [] : [pinBad && address.pincode.trim() ? BULK_TEXT.ERR_PIN : BULK_TEXT.NEED.LOCATION]),
     ...(multi && !qtyOk(qty1) ? [BULK_TEXT.ERR_FIELD(BULK_TEXT.RECEIVER_N(1), BULK_TEXT.ERR_RECEIVER_NO_SKU)] : []),
-    ...extra.flatMap((r, i) => (extraOk(r) ? [] : [BULK_TEXT.ERR_FIELD(BULK_TEXT.RECEIVER_N(i + 2), !qtyOk(r.qty) ? BULK_TEXT.ERR_RECEIVER_NO_SKU : BULK_TEXT.ERR_REQUIRED)])),
-    ...(instOk ? [] : [BULK_TEXT.ERR_FIELD(BULK_TEXT.INSTITUTION_TITLE, BULK_TEXT.ERR_REQUIRED)]),
+    ...extra.flatMap((r, i) => (extraOk(r) ? [] : [BULK_TEXT.ERR_FIELD(BULK_TEXT.RECEIVER_N(i + 2), !qtyOk(r.qty) ? BULK_TEXT.ERR_RECEIVER_NO_SKU : BULK_TEXT.RECEIVER_INCOMPLETE)])),
+    ...(instOk ? [] : [BULK_TEXT.ERR_FIELD(BULK_TEXT.INSTITUTION_TITLE, BULK_TEXT.INSTITUTION_INCOMPLETE)]),
   ]
 
   const save = useMutation({
@@ -399,8 +437,10 @@ export default function BulkCreateOrder({ types, initial, onClose, onCreated }: 
       onCreated(o)
     },
     onError: (e) => {
-      const details = e instanceof ApiError && Array.isArray(e.details) ? (e.details as { message: string }[]).map((d) => d.message) : []
-      setErrors(details.length ? details : [e.message])
+      // in people's words (lib/bulkErrors), and brought into view: the list sits at the top of the window
+      const details = e instanceof ApiError ? readableProblems(e.details) : []
+      setErrors(details.length ? details : [errorText(e)])
+      requestAnimationFrame(() => serverBox.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }))
     },
   })
 
@@ -412,6 +452,7 @@ export default function BulkCreateOrder({ types, initial, onClose, onCreated }: 
     save.mutate({
       draft: true,
       type,
+      ...(isHo && ho ? { headOfficeId: ho.id } : {}),
       ...(brand ? { brand } : {}),
       orderedBy: form.orderedBy.trim(),
       receiverName: form.receiverName.trim(),
@@ -442,6 +483,7 @@ export default function BulkCreateOrder({ types, initial, onClose, onCreated }: 
     save.mutate({
       ...(needsRemark ? { remark: editRemark.trim() } : {}),
       type,
+      ...(isHo && ho ? { headOfficeId: ho.id } : {}),
       brand,
       orderedBy: form.orderedBy.trim(),
       receiverName: form.receiverName.trim(),
@@ -485,7 +527,12 @@ export default function BulkCreateOrder({ types, initial, onClose, onCreated }: 
       {(!initial || isDraft) && <button onClick={saveDraft} disabled={save.isPending} className="rounded-md border border-line px-3 py-1.5 text-[12px] font-semibold disabled:opacity-50">{BULK_TEXT.SAVE_DRAFT}</button>}
       {step < 3 ? (
         // v2 1d: from the delivery step the Review step opens even with errors (it lists them); Submit waits for none
-        <button onClick={() => { if (step === 2 && !deliveryOk) { setTried(true); return } setStep(step + 1) }} disabled={step === 1 && !itemsOk} className="rounded-md bg-primary px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-50">{BULK_TEXT.NEXT}</button>
+        // 2026-11-30: Next is never greyed out: pressed with a problem it says what and shows where
+        <button onClick={() => {
+          if (step === 1 && !itemsOk) { setTriedItems(true); showFirstProblem(); return }
+          if (step === 2 && !deliveryOk) { setTried(true); showFirstProblem(); return }
+          setStep(step + 1)
+        }} className="rounded-md bg-primary px-3 py-1.5 text-[12px] font-semibold text-white transition-opacity hover:opacity-90">{BULK_TEXT.NEXT}</button>
       ) : (
         <button onClick={submit} disabled={save.isPending || !itemsOk || !deliveryOk || (needsRemark && !editRemark.trim())} className="rounded-md bg-primary px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-50">{save.isPending ? BULK_TEXT.SUBMITTING : initial ? BULK_TEXT.SAVE_CHANGES : BULK_TEXT.SUBMIT}</button>
       )}
@@ -508,16 +555,26 @@ export default function BulkCreateOrder({ types, initial, onClose, onCreated }: 
       </div>
 
       {errors.length > 0 && (
-        <ul className="mb-3 list-disc rounded-md bg-crit-soft py-2 pl-7 pr-3 text-[12px] text-crit">{errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
+        <div ref={serverBox} className="pf-fade-in mb-3 rounded-md bg-crit-soft px-3 py-2 text-[12.5px] text-crit">
+          <div className="font-semibold">{BULK_TEXT.SERVER_FIX}</div>
+          <ul className="ml-4 list-disc">{errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
+        </div>
       )}
+      <div ref={body}>
 
       {step === 1 && (
         <div key="step1" className="pf-fade-in">
           <h3 className="text-[14px] font-semibold text-ink-900">{BULK_TEXT.ITEMS_TITLE}</h3>
           <p className="mb-3 text-[12px] text-ink-600">{noMoney ? BULK_TEXT.ITEMS_SUB_QTY_ONLY : BULK_TEXT.ITEMS_SUB}</p>
+          {triedItems && itemProblems.length > 0 && (
+            <div className="pf-fade-in mb-3 rounded-md bg-crit-soft px-3 py-2 text-[12.5px] text-crit">
+              <div className="font-semibold">{BULK_TEXT.ITEMS_FIX(itemProblems.length)}</div>
+              <ul className="ml-4 list-disc">{itemProblems.map((p) => <li key={p}>{p}</li>)}</ul>
+            </div>
+          )}
           <div className="mb-3 flex flex-wrap items-center gap-2 text-[12px]">
-            <span className="font-medium text-ink-600">{BULK_TEXT.BRAND_LABEL}</span>
-            <div className="w-56"><Pick value={brand} onChange={pickBrand} placeholder={BULK_TEXT.BRAND_PICK} options={(meta.data?.brands ?? []).map((b) => ({ value: b, label: b }))} /></div>
+            <span className="font-medium text-ink-600">{BULK_TEXT.BRAND_LABEL}<span className="ml-0.5 text-ink-400" title={BULK_TEXT.REQUIRED_MARK}>*</span></span>
+            <div className={`w-56 rounded-md ${triedItems && !brand ? 'border-crit ring-1 ring-crit' : ''}`}><Pick value={brand} onChange={pickBrand} placeholder={BULK_TEXT.BRAND_PICK} options={(meta.data?.brands ?? []).map((b) => ({ value: b, label: b }))} /></div>
             <span className="text-ink-400">{BULK_TEXT.BRAND_HINT}</span>
             {meta.data && meta.data.brands.length === 0 && <span className="text-crit">{BULK_TEXT.BRAND_NONE}</span>}
             {brandNote && <span className="text-warn">{BULK_TEXT.BRAND_CHANGED}</span>}
@@ -537,9 +594,9 @@ export default function BulkCreateOrder({ types, initial, onClose, onCreated }: 
                   return (
                     <tr key={l.key} className="border-t border-line align-top">
                       <td className="py-2 text-[11px] text-ink-400">{String(i + 1).padStart(2, '0')}</td>
-                      <td className="py-2 pr-2"><SkuPicker value={l.sku} taken={taken} hideMrp={noMoney} brand={brand} onPick={(s) => setLine(l.key, { sku: s })} /></td>
+                      <td className="py-2 pr-2"><SkuPicker value={l.sku} taken={taken} hideMrp={noMoney} brand={brand} missing={triedItems && !l.sku} onPick={(s) => setLine(l.key, { sku: s })} /></td>
                       {!noMoney && <td className="py-2 text-right tnum">{l.sku ? rupees(l.sku.mrp) : '–'}</td>}
-                      <td className="py-2 pl-3"><input type="number" min={1} step={1} value={l.qty} onChange={(e) => setLine(l.key, { qty: e.target.value })} className={`${input} ${badQty ? 'border-crit' : ''}`} /></td>
+                      <td className="py-2 pl-3"><input type="number" min={1} step={1} value={l.qty} onChange={(e) => setLine(l.key, { qty: e.target.value })} className={`${input} ${badQty ? 'border-crit' : ''}`} />{badQty && <div className="pf-fade-in mt-0.5 text-[11px] text-crit">{BULK_TEXT.ERR_QTY}</div>}</td>
                       {!noMoney && <>
                         <td className="py-2 pl-3"><input type="number" min={0} max={99.99} step={0.01} title={BULK_TEXT.DISCOUNT_RULE} value={l.discount} onChange={(e) => setLine(l.key, { discount: e.target.value })} className={`${input} ${badD ? 'border-crit' : ''}`} />{badD && l.discount !== '' && <div className="mt-0.5 text-[11px] text-crit">{BULK_TEXT.DISCOUNT_RULE}</div>}</td>
                         <td className="py-2 text-right tnum">{l.sku && !badD ? rupees(priceAfterDiscount(l.sku.mrp, l.d)) : '–'}</td>
@@ -562,43 +619,48 @@ export default function BulkCreateOrder({ types, initial, onClose, onCreated }: 
       {step === 2 && (
         <div key="step2" className="pf-fade-in">
           <h3 className="text-[14px] font-semibold text-ink-900">{BULK_TEXT.DELIVERY_TITLE}</h3>
-          {tried && !deliveryOk && <p className="pf-fade-in mt-2 rounded-md bg-crit-soft px-3 py-2 text-[12.5px] text-crit">{BULK_TEXT.FIX_RED}</p>}
+          {tried && !deliveryOk && <p className="pf-fade-in mt-2 rounded-md bg-crit-soft px-3 py-2 text-[12.5px] text-crit">{BULK_TEXT.FIX_COUNT(allProblems.length)}</p>}
           <p className="mb-3 text-[12px] text-ink-600">{BULK_TEXT.DELIVERY_SUB}</p>
           <div className="grid gap-3 md:grid-cols-2">
-            <Field label={BULK_TEXT.ORDERED_BY} hint={BULK_TEXT.ORDERED_BY_HINT[type]} error={err('orderedBy')}><input className={`${input} ${err('orderedBy') ? 'border-crit' : ''}`} value={form.orderedBy} onBlur={leave('orderedBy')} onChange={(e) => set({ orderedBy: e.target.value })} /></Field>
+            <Field label={BULK_TEXT.ORDERED_BY} required hint={BULK_TEXT.ORDERED_BY_HINT[type]} error={err('orderedBy')}><input className={`${input} ${err('orderedBy') ? 'border-crit' : ''}`} value={form.orderedBy} onBlur={leave('orderedBy')} onChange={(e) => set({ orderedBy: e.target.value })} /></Field>
             <Field label={BULK_TEXT.PRIORITY}><Choice value={form.priority} options={BULK_PRIORITIES} onChange={(v) => set({ priority: v })} /></Field>
             {form.priority === BULK_FAST_TRACK && (
-              <Field label={BULK_TEXT.FAST_TRACK_REMARKS} wide error={err('fastTrackRemarks')}><textarea rows={2} className={`${input} ${err('fastTrackRemarks') ? 'border-crit' : ''}`} value={form.fastTrackRemarks} onBlur={leave('fastTrackRemarks')} onChange={(e) => set({ fastTrackRemarks: e.target.value })} /></Field>
+              <Field label={BULK_TEXT.FAST_TRACK_REMARKS} wide required error={err('fastTrackRemarks')}><textarea rows={2} className={`${input} ${err('fastTrackRemarks') ? 'border-crit' : ''}`} value={form.fastTrackRemarks} onBlur={leave('fastTrackRemarks')} onChange={(e) => set({ fastTrackRemarks: e.target.value })} /></Field>
             )}
-            <Field label={form.priority === BULK_FAST_TRACK ? BULK_TEXT.NEEDED_BY : BULK_TEXT.NEEDED_BY_OPTIONAL} error={err('neededBy')}><input type="date" min={todayIst()} className={`${input} ${err('neededBy') ? 'border-crit' : ''}`} value={form.neededBy} onBlur={leave('neededBy')} onChange={(e) => set({ neededBy: e.target.value })} /></Field>
-            <Field label={BULK_TEXT.RECEIVER_NAME} error={err('receiverName')}><input className={`${input} ${err('receiverName') ? 'border-crit' : ''}`} value={form.receiverName} onBlur={leave('receiverName')} onChange={(e) => set({ receiverName: e.target.value })} /></Field>
-            <Field label={BULK_TEXT.RECEIVER_PHONE} error={err('receiverPhone')}><input className={`${input} ${err('receiverPhone') ? 'border-crit' : ''}`} placeholder="+91 98765 43210" value={form.receiverPhone} onBlur={leave('receiverPhone')} onChange={(e) => set({ receiverPhone: e.target.value })} /></Field>
-            <Field label={BULK_TEXT.LOCATION} wide>
+            <Field label={form.priority === BULK_FAST_TRACK ? BULK_TEXT.NEEDED_BY : BULK_TEXT.NEEDED_BY_OPTIONAL} required={form.priority === BULK_FAST_TRACK} error={err('neededBy')}><input type="date" min={todayIst()} className={`${input} ${err('neededBy') ? 'border-crit' : ''}`} value={form.neededBy} onBlur={leave('neededBy')} onChange={(e) => set({ neededBy: e.target.value })} /></Field>
+            <Field label={BULK_TEXT.RECEIVER_NAME} required error={err('receiverName')}><input className={`${input} ${err('receiverName') ? 'border-crit' : ''}`} value={form.receiverName} onBlur={leave('receiverName')} onChange={(e) => set({ receiverName: e.target.value })} /></Field>
+            <Field label={BULK_TEXT.RECEIVER_PHONE} required error={err('receiverPhone')}><input className={`${input} ${err('receiverPhone') ? 'border-crit' : ''}`} placeholder="+91 98765 43210" value={form.receiverPhone} onBlur={leave('receiverPhone')} onChange={(e) => set({ receiverPhone: e.target.value })} /></Field>
+            {isHo ? (
+              <Field label={BULK_TEXT.HO_PICK} wide required hint={hoList.length ? BULK_TEXT.HO_PICK_HINT : undefined}
+                error={!hoList.length ? BULK_TEXT.HO_NONE : !ho && tried ? BULK_TEXT.NEED.HEAD_OFFICE : undefined}>
+                <div className={`rounded-md ${!ho && (tried || !hoList.length) ? 'border-crit ring-1 ring-crit' : ''}`}>
+                  <Pick value={ho?.id ?? ''} onChange={pickHo} placeholder={BULK_TEXT.HO_PICK_PLACEHOLDER}
+                    options={hoList.map((h) => ({ value: h.id, label: `${h.label} · ${h.city} ${h.pincode}` }))} />
+                </div>
+                {ho && <p className="pf-fade-in mt-1.5 rounded-md bg-alt px-3 py-2 text-[12.5px] text-ink-600">{ho.line}, {ho.city}, {ho.state} {ho.pincode}</p>}
+              </Field>
+            ) : <>
+            <Field label={BULK_TEXT.LOCATION} wide required>
               <Pick value={where} onChange={(v) => setWhere(v || 'new')} options={[{ value: 'new', label: BULK_TEXT.NEW_ADDRESS }, ...(locations.data ?? []).map((l) => ({ value: l.id, label: `${l.label} · ${l.address.city} ${l.address.pincode}` }))]} />
             </Field>
-            {ho && (
-              <div className="md:col-span-2 -mt-1 flex flex-wrap items-center gap-2">
-                {offHo(where, address) && <p className="flex-1 rounded-md bg-warn-soft px-3 py-2 text-[12.5px] text-ink-900">{BULK_TEXT.HO_OFF_NOTE(ho.city)}</p>}
-                {offHo(where, address) && <button type="button" onClick={fillHeadOffice} className="rounded-md border border-line px-3 py-1.5 text-[12.5px] font-medium text-primary hover:bg-primary-soft">{BULK_TEXT.HO_USE}</button>}
-              </div>
-            )}
             {where === 'new' ? (
               <>
-                <Field label={BULK_TEXT.ADDRESS_LINE} wide error={req('addr.line', address.line)}><input className={`${input} ${red(req('addr.line', address.line))}`} value={address.line} onBlur={leave('addr.line')} onChange={(e) => setAddress({ ...address, line: e.target.value })} /></Field>
-                <Field label={BULK_TEXT.CITY} error={req('addr.city', address.city)}><input className={`${input} ${red(req('addr.city', address.city))}`} value={address.city} onBlur={leave('addr.city')} onChange={(e) => setAddress({ ...address, city: e.target.value })} /></Field>
-                <Field label={BULK_TEXT.STATE} error={req('addr.state', address.state)}><input className={`${input} ${red(req('addr.state', address.state))}`} value={address.state} onBlur={leave('addr.state')} onChange={(e) => setAddress({ ...address, state: e.target.value })} /></Field>
-                <Field label={BULK_TEXT.PINCODE} error={pinErr(address.pincode, 'addr.pin')}><input inputMode="numeric" maxLength={6} className={`${input} ${red(pinErr(address.pincode, 'addr.pin'))}`} value={address.pincode} onBlur={leave('addr.pin')} onChange={(e) => setAddress({ ...address, pincode: e.target.value.trim() })} /></Field>
+                <Field label={BULK_TEXT.ADDRESS_LINE} wide required error={req('addr.line', address.line, BULK_TEXT.NEED.ADDRESS)}><input className={`${input} ${red(req('addr.line', address.line, BULK_TEXT.NEED.ADDRESS))}`} value={address.line} onBlur={leave('addr.line')} onChange={(e) => setAddress({ ...address, line: e.target.value })} /></Field>
+                <Field label={BULK_TEXT.CITY} required error={req('addr.city', address.city, BULK_TEXT.NEED.CITY)}><input className={`${input} ${red(req('addr.city', address.city, BULK_TEXT.NEED.CITY))}`} value={address.city} onBlur={leave('addr.city')} onChange={(e) => setAddress({ ...address, city: e.target.value })} /></Field>
+                <Field label={BULK_TEXT.STATE} required error={req('addr.state', address.state, BULK_TEXT.NEED.STATE)}><input className={`${input} ${red(req('addr.state', address.state, BULK_TEXT.NEED.STATE))}`} value={address.state} onBlur={leave('addr.state')} onChange={(e) => setAddress({ ...address, state: e.target.value })} /></Field>
+                <Field label={BULK_TEXT.PINCODE} required error={pinErr(address.pincode, 'addr.pin')}><input inputMode="numeric" maxLength={6} className={`${input} ${red(pinErr(address.pincode, 'addr.pin'))}`} value={address.pincode} onBlur={leave('addr.pin')} onChange={(e) => setAddress({ ...address, pincode: e.target.value.trim() })} /></Field>
                 <Field label={BULK_TEXT.SAVE_AS} hint={BULK_TEXT.SAVE_AS_HINT}><input className={input} value={saveAs} onChange={(e) => setSaveAs(e.target.value)} /></Field>
               </>
             ) : saved && (
               <p className="rounded-md bg-alt px-3 py-2 text-[12px] text-ink-600 md:col-span-2">{saved.address.line}, {saved.address.city}, {saved.address.state} {saved.address.pincode}</p>
             )}
+            </>}
             {multi && <ReceiverQty skus={skuList} qty={qty1} onChange={(code, v) => setQty1((q) => ({ ...q, [code]: v }))} />}
             {isMarketingLike(type) && <Field label={BULK_TEXT.MODE}><Choice value={form.mode} options={BULK_MODES} onChange={(v) => set({ mode: v })} /></Field>}
             {BULK_PURPOSE_TYPES.includes(type) && <Field label={BULK_TEXT.PURPOSE} hint={BULK_TEXT.PURPOSE_HINT}><input className={input} value={form.purpose} onChange={(e) => set({ purpose: e.target.value })} /></Field>}
             <Field label={BULK_TEXT.NOTE} hint={BULK_TEXT.NOTE_HINT} wide><textarea rows={2} className={input} value={form.note} onChange={(e) => set({ note: e.target.value })} /></Field>
           </div>
-          {isMarketingLike(type) && (
+          {type === BULK_TYPE.MARKETING && (
             <div className="mt-5 border-t border-line pt-4">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-[14px] font-semibold text-ink-900">{BULK_TEXT.RECEIVERS_TITLE} ({extra.length + 1})</h3>
@@ -616,11 +678,11 @@ export default function BulkCreateOrder({ types, initial, onClose, onCreated }: 
                   <div className="flex items-center gap-2 font-semibold">{BULK_TEXT.UPLOAD_BAD(upload.checked.errors.length)}
                     <button type="button" onClick={() => downloadText('bulk-receivers-problems.csv', receiverErrorsCsv(upload.checked!.errors, upload.rows ?? []))} className="ml-auto inline-flex items-center gap-1 underline"><Download className="size-3.5" />{BULK_TEXT.UPLOAD_ERRORS_FILE}</button>
                   </div>
-                  <ul className="ml-4 mt-1 max-h-40 list-disc overflow-y-auto">{upload.checked.errors.map((e, i) => <li key={i}>{BULK_TEXT.UPLOAD_ROW(e.row)}: {e.message}</li>)}</ul>
+                  <ul className="ml-4 mt-1 max-h-40 list-disc overflow-y-auto">{upload.checked.errors.map((e, i) => <li key={i}>{BULK_TEXT.UPLOAD_ROW(e.row)}: {readableProblem(e)}</li>)}</ul>
                 </div>
               )}
               {extra.map((r, i) => (
-                <ReceiverCard key={r.key} n={i + 2} r={r} skus={skuList} locations={locations.data} hoCity={ho && offHo(r.where, r.address) ? ho.city : null} onUseHo={() => hoAddress && setReceiver(r.key, { where: 'new', address: { ...hoAddress } })} onChange={(patch) => setReceiver(r.key, patch)} onRemove={() => setExtra((xs) => xs.filter((x) => x.key !== r.key))} />
+                <ReceiverCard key={r.key} n={i + 2} r={r} skus={skuList} locations={locations.data} show={tried} onChange={(patch) => setReceiver(r.key, patch)} onRemove={() => setExtra((xs) => xs.filter((x) => x.key !== r.key))} />
               ))}
               <div className="mt-3 flex flex-wrap gap-2">
                 <button type="button" disabled={extra.length + 1 >= BULK_LIMIT.RECEIVERS_MAX || !skuList.length} onClick={addReceiver}
@@ -655,18 +717,18 @@ export default function BulkCreateOrder({ types, initial, onClose, onCreated }: 
                 )}
               </div>
               {!customerId && <div className="grid gap-3 md:grid-cols-2">
-                <Field label={BULK_TEXT.INSTITUTION_NAME} wide error={req('inst.name', inst.name)}><input className={`${input} ${red(req('inst.name', inst.name))}`} maxLength={200} value={inst.name} onBlur={leave('inst.name')} onChange={(e) => setI({ name: e.target.value })} /></Field>
-                <Field label={BULK_TEXT.GSTIN} error={gstinBad ? BULK_TEXT.BAD_GSTIN : undefined}><input className={`${input} uppercase ${gstinBad ? 'border-crit' : ''}`} maxLength={15} value={inst.gstin} onChange={(e) => setI({ gstin: e.target.value.trim() })} /></Field>
-                <Field label={BULK_TEXT.CONTACT_EMAIL} error={emailBad ? BULK_TEXT.BAD_EMAIL : undefined}><input type="email" className={`${input} ${emailBad ? 'border-crit' : ''}`} maxLength={150} value={inst.email} onChange={(e) => setI({ email: e.target.value })} /></Field>
+                <Field label={BULK_TEXT.INSTITUTION_NAME} wide required error={req('inst.name', inst.name, BULK_TEXT.NEED.INSTITUTION)}><input className={`${input} ${red(req('inst.name', inst.name, BULK_TEXT.NEED.INSTITUTION))}`} maxLength={200} value={inst.name} onBlur={leave('inst.name')} onChange={(e) => setI({ name: e.target.value })} /></Field>
+                <Field label={BULK_TEXT.GSTIN} error={gstinBad && (touched.has('inst.gstin') || tried) ? BULK_TEXT.BAD_GSTIN : undefined}><input className={`${input} uppercase ${gstinBad && (touched.has('inst.gstin') || tried) ? 'border-crit' : ''}`} maxLength={15} value={inst.gstin} onBlur={leave('inst.gstin')} onChange={(e) => setI({ gstin: e.target.value.trim() })} /></Field>
+                <Field label={BULK_TEXT.CONTACT_EMAIL} error={emailBad && (touched.has('inst.email') || tried) ? BULK_TEXT.BAD_EMAIL : undefined}><input type="email" className={`${input} ${emailBad && (touched.has('inst.email') || tried) ? 'border-crit' : ''}`} maxLength={150} value={inst.email} onBlur={leave('inst.email')} onChange={(e) => setI({ email: e.target.value })} /></Field>
                 <label className="flex items-center gap-2 text-[13px] text-ink-900 md:col-span-2">
                   <input type="checkbox" checked={inst.same} onChange={(e) => setI({ same: e.target.checked })} />{BULK_TEXT.BILLING_SAME}
                 </label>
                 {!inst.same && (
                   <>
-                    <Field label={BULK_TEXT.BILLING_LINE} wide error={req('bill.line', inst.billing.line)}><input className={`${input} ${red(req('bill.line', inst.billing.line))}`} value={inst.billing.line} onBlur={leave('bill.line')} onChange={(e) => setI({ billing: { ...inst.billing, line: e.target.value } })} /></Field>
-                    <Field label={BULK_TEXT.CITY} error={req('bill.city', inst.billing.city)}><input className={`${input} ${red(req('bill.city', inst.billing.city))}`} value={inst.billing.city} onBlur={leave('bill.city')} onChange={(e) => setI({ billing: { ...inst.billing, city: e.target.value } })} /></Field>
-                    <Field label={BULK_TEXT.STATE} error={req('bill.state', inst.billing.state)}><input className={`${input} ${red(req('bill.state', inst.billing.state))}`} value={inst.billing.state} onBlur={leave('bill.state')} onChange={(e) => setI({ billing: { ...inst.billing, state: e.target.value } })} /></Field>
-                    <Field label={BULK_TEXT.PINCODE} error={pinErr(inst.billing.pincode, 'bill.pin')}><input inputMode="numeric" maxLength={6} className={`${input} ${red(pinErr(inst.billing.pincode, 'bill.pin'))}`} value={inst.billing.pincode} onBlur={leave('bill.pin')} onChange={(e) => setI({ billing: { ...inst.billing, pincode: e.target.value.trim() } })} /></Field>
+                    <Field label={BULK_TEXT.BILLING_LINE} wide required error={req('bill.line', inst.billing.line, BULK_TEXT.NEED.BILLING_ADDRESS)}><input className={`${input} ${red(req('bill.line', inst.billing.line, BULK_TEXT.NEED.BILLING_ADDRESS))}`} value={inst.billing.line} onBlur={leave('bill.line')} onChange={(e) => setI({ billing: { ...inst.billing, line: e.target.value } })} /></Field>
+                    <Field label={BULK_TEXT.CITY} required error={req('bill.city', inst.billing.city, BULK_TEXT.NEED.CITY)}><input className={`${input} ${red(req('bill.city', inst.billing.city, BULK_TEXT.NEED.CITY))}`} value={inst.billing.city} onBlur={leave('bill.city')} onChange={(e) => setI({ billing: { ...inst.billing, city: e.target.value } })} /></Field>
+                    <Field label={BULK_TEXT.STATE} required error={req('bill.state', inst.billing.state, BULK_TEXT.NEED.STATE)}><input className={`${input} ${red(req('bill.state', inst.billing.state, BULK_TEXT.NEED.STATE))}`} value={inst.billing.state} onBlur={leave('bill.state')} onChange={(e) => setI({ billing: { ...inst.billing, state: e.target.value } })} /></Field>
+                    <Field label={BULK_TEXT.PINCODE} required error={pinErr(inst.billing.pincode, 'bill.pin')}><input inputMode="numeric" maxLength={6} className={`${input} ${red(pinErr(inst.billing.pincode, 'bill.pin'))}`} value={inst.billing.pincode} onBlur={leave('bill.pin')} onChange={(e) => setI({ billing: { ...inst.billing, pincode: e.target.value.trim() } })} /></Field>
                   </>
                 )}
               </div>}
@@ -695,7 +757,6 @@ export default function BulkCreateOrder({ types, initial, onClose, onCreated }: 
           )}
           {rules.data && (() => {
             const why = approvalWhy(rules.data[type], allUnits, isMarketingLike(type) ? form.mode : null)
-            if (ho && anyOffHo) why.unshift(BULK_TEXT.WHY_NOT_HEAD_OFFICE(ho.city))
             return <p className={`mb-3 rounded-md px-3 py-2 text-[12.5px] ${why.length ? 'bg-warn-soft text-ink-900' : 'bg-ok-soft text-ink-900'}`}>{why.length ? BULK_TEXT.NEEDS_APPROVAL(why.join(', ')) : BULK_TEXT.NO_APPROVAL}</p>
           })()}
           <div className="grid gap-4 text-[13px] md:grid-cols-2">
@@ -756,6 +817,7 @@ export default function BulkCreateOrder({ types, initial, onClose, onCreated }: 
           {multi && <p className="mt-3 text-right text-[14px] font-semibold text-ink-900">{BULK_TEXT.FREE_ORDER} · {allUnits} {BULK_TEXT.TOTAL_UNITS}</p>}
         </div>
       )}
+      </div>
     </Modal>
   )
 }

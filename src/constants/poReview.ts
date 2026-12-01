@@ -216,6 +216,8 @@ export const REVIEW_TEXT = {
   PLUS_GST_TIP: 'The channel prints this price before GST; ours is with GST, so the PO price + GST is what is compared',
   /** Combos / gift kits / M_Tools go to Uniware with their _S code when our master has it (2026-10-30). */
   PUNCHED_AS: (code: string) => `Punched as ${code}`,
+  FREEBIE_PUNCHED_AS: (code: string) => `Freebie · punched as ${code}`,
+  FREEBIE_TIP: 'Free item (_F code): PO Overview shows the _F code so the warehouse stickers it; Uniware gets the code without _F at the PO price',
   PUNCHED_AS_TIP: 'Combos, gift kits and M_Tools are punched in Uniware with their _S code (sale order CSV + PO Overview)',
   REJECT_PROMPT: 'Why is this PO rejected? (required, kept with the PO)',
   REMARK: 'Remark (optional, kept with the PO)',

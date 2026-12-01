@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { CheckCircle2, Clock, Copy, CreditCard, FileCheck2, FileText, MinusCircle, QrCode, Receipt, Upload } from 'lucide-react'
 import { getBulkDocumentBytes, type BulkOrderFull } from '../../api/bulkOrders'
-import { BULK_DOC_ACCEPT, BULK_DOC_KIND, BULK_DOC_KIND_LABEL, BULK_PAYMENT, BULK_PAYMENT_ACTION, BULK_PAYMENT_PROOFS_MAX, BULK_TEXT, type BulkPaymentAction } from '../../constants/bulkOrders'
+import { BULK_DOC_ACCEPT, BULK_DOC_KIND, BULK_DOC_KIND_LABEL, BULK_KYC_KINDS, BULK_PAYMENT, BULK_TYPE, BULK_PAYMENT_ACTION, BULK_PAYMENT_PROOFS_MAX, BULK_TEXT, type BulkPaymentAction } from '../../constants/bulkOrders'
 
 /*
  * Payments & documents of a bulk order (2026-11-13, user: "add smoothness for the proof of payment, it looks odd"; was a
@@ -67,7 +67,12 @@ export function BulkDocumentsSection({ d, canUpload, canPay, canDetails, team, b
   const open = !!p && p.status !== BULK_PAYMENT.VERIFIED && p.status !== BULK_PAYMENT.NOT_NEEDED
   // a proof only where the order has a payment check (not Marketing)
   // a proof / QR only where the order has a payment check; the QR only for people with the payment details permission
-  const kinds = Object.values(BULK_DOC_KIND).filter((k) => (k !== BULK_DOC_KIND.PAYMENT_PROOF || !!p) && (k !== BULK_DOC_KIND.PAYMENT_QR || (!!p && canDetails)))
+  // GST certificate / PAN card / cancelled cheque (2026-11-30): Institutional orders only
+  const institutional = d.type === BULK_TYPE.INSTITUTIONAL
+  const kinds = Object.values(BULK_DOC_KIND).filter((k) => (k !== BULK_DOC_KIND.PAYMENT_PROOF || !!p) && (k !== BULK_DOC_KIND.PAYMENT_QR || (!!p && canDetails))
+    && (institutional || !BULK_KYC_KINDS.includes(k)))
+  const kycHave = new Set(d.documents.filter((x) => !x.replacedAt && BULK_KYC_KINDS.includes(x.kind)).map((x) => x.kind))
+  const kycMissing = BULK_KYC_KINDS.filter((k) => !kycHave.has(k)).length
   const [kindPicked, setKind] = useState('')
   const kind = kinds.includes(kindPicked as (typeof kinds)[number]) ? kindPicked : p && p.status !== BULK_PAYMENT.VERIFIED ? BULK_DOC_KIND.PAYMENT_PROOF : BULK_DOC_KIND.PROFORMA
   const [over, setOver] = useState(false)
@@ -131,6 +136,18 @@ export function BulkDocumentsSection({ d, canUpload, canPay, canDetails, team, b
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {institutional && (
+        <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-line px-3 py-2">
+          <span className="mr-1 text-[12px] font-semibold text-ink-900">{BULK_TEXT.KYC_TITLE}</span>
+          {BULK_KYC_KINDS.map((k) => (
+            <span key={k} className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] transition-colors duration-300 ${kycHave.has(k) ? 'bg-ok-soft text-ok' : 'bg-warn-soft text-warn'}`}>
+              {kycHave.has(k) ? <CheckCircle2 className="size-3.5" /> : <Clock className="size-3.5" />}{BULK_DOC_KIND_LABEL[k]}
+            </span>
+          ))}
+          <span className="ml-auto text-[11px] text-ink-400">{BULK_TEXT.KYC_MISSING(kycMissing)}</span>
         </div>
       )}
 
