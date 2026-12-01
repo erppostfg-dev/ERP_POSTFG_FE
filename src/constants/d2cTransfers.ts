@@ -12,6 +12,8 @@ export const D2C_ENDPOINT = {
   EXPORT: '/d2c-transfers/export',
   OPTIONS: '/d2c-transfers/options',
   SKUS: '/d2c-transfers/skus',
+  /** POST { codes } -> { found, missing }: the form's Upload CSV of SKU lines (2026-12-01). */
+  SKUS_LOOKUP: '/d2c-transfers/skus/lookup',
   NEXT_REFERENCE: '/d2c-transfers/next-reference',
   TEMPLATE: '/d2c-transfers/template',
   EVENTS: '/d2c-transfers/events',
@@ -138,6 +140,8 @@ export const D2C_SO_OUTCOME_LABEL: Record<string, string> = { created: 'SO creat
 export const D2C_PRIORITIES = ['P0', 'P1', 'P2', 'P3'] as const
 export const D2C_PRIORITY_MAX = 20
 export const D2C_DEFAULT_PRIORITY = 'P2'
+/** A reference ID typed on the form (master_purchase_orders.poNumber varchar(255), as the sheet's PO Number). */
+export const D2C_REFERENCE_MAX = 255
 export const D2C_PRIORITY_TONE: Record<string, 'crit' | 'warn' | 'neutral'> = { P0: 'crit', P1: 'crit', P2: 'warn', P3: 'neutral' }
 
 /** Rows per request (backend default 100, at most 500). */

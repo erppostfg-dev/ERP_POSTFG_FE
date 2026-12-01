@@ -1,11 +1,12 @@
-import { useMemo, useState } from 'react'
-import { Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { useMemo, useRef, useState } from 'react'
+import { Download, FileUp, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Drawer, PillToggle } from '../../../components/ui'
 import { DateInput, inputCls, textareaCls } from '../../../components/kit'
 import { SelectBox } from '../../../components/pickers'
-import { createTransfer, editTransfer, getTransfer, nextReference, type D2cDetail, type D2cOptions, type D2cSku } from '../../../api/d2cTransfers'
-import { D2C_DEFAULT_PRIORITY, D2C_ERROR, D2C_PRIORITIES, D2C_PRIORITY_MAX, D2C_REMARKS_MAX, D2C_TEXT } from '../../../constants/d2cTransfers'
+import { createTransfer, editTransfer, getTransfer, lookupSkus, nextReference, type D2cDetail, type D2cOptions, type D2cSku } from '../../../api/d2cTransfers'
+import { D2C_DEFAULT_PRIORITY, D2C_ERROR, D2C_PRIORITIES, D2C_PRIORITY_MAX, D2C_REFERENCE_MAX, D2C_REMARKS_MAX, D2C_TEXT } from '../../../constants/d2cTransfers'
+import { mergeSkuLines, readSkuCsv, SKU_CSV_MAX_BYTES, SKU_CSV_TEMPLATE } from '../../../lib/d2cSkuCsv'
 import { D2C_KEY } from '../../../lib/liveTransfers'
 import { ErrorBox, WarnBox } from './bits'
 import { addDays, errorOf, money, num, todayIst } from './format'
@@ -19,18 +20,33 @@ import { SkuSearch } from './SkuSearch'
  * A sender + location with 2+ active Uniware channels (2026-11-03) shows a "Uniware channel" select; the chosen route
  * id is saved with the transfer.
  * Save draft = POST /d2c-transfers, or PATCH /:id with the edit token (409 D2C_STALE: someone changed it meanwhile).
+ * Reference ID (2026-12-01): may be typed while the transfer is a draft: new = blank for the generated one (shown as
+ * the hint), edit = the current one, sent only when changed (the backend checks it is not on another transfer / PO).
+ * Upload CSV (2026-12-01): SKU Code + Qty rows into the SKU lines (lib/d2cSkuCsv.ts; SKUs looked up exactly, those the
+ * form cannot take listed with why); Template downloads the two-column file.
  */
 
 type Line = { key: number; skuCode: string; skuName: string | null; mrp: number | null; poUnit: number | null; qty: string }
-type Form = { senderId: string; channel: string; locationId: string; routeId: string; type: string; poDate: string; expiry: string; expiryTouched: boolean; priority: string; remarks: string; lines: Line[] }
+type Form = { senderId: string; channel: string; locationId: string; routeId: string; type: string; poDate: string; expiry: string; expiryTouched: boolean; priority: string; remarks: string; reference: string; lines: Line[] }
 
 let lineKey = 1
 const blankLine = (): Line => ({ key: lineKey++, skuCode: '', skuName: null, mrp: null, poUnit: null, qty: '' })
+const skuLine = (s: D2cSku, qty: number): Line => ({ key: lineKey++, skuCode: s.code, skuName: s.name, mrp: s.mrp, poUnit: s.soUnitPrice, qty: String(qty) })
+
+/** What the last Upload CSV did: a summary, then the rows / SKUs it left out. */
+type CsvOutcome = { file: string; done: string | null; left: string[]; error: string | null }
+const saveCsv = (name: string, text: string) => {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8;' }))
+  const a = Object.assign(document.createElement('a'), { href: url, download: name })
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
 const qtyOf = (l: Line) => (/^\d+$/.test(l.qty.trim()) ? Number(l.qty.trim()) : NaN)
 
 const fromDetail = (d: D2cDetail): Form => ({
   senderId: d.sender.id === null ? '' : String(d.sender.id), channel: d.channel ?? '', locationId: d.locationId ?? '', routeId: d.routeId === null ? '' : String(d.routeId), type: d.type ?? '',
   poDate: d.poDate ?? todayIst(), expiry: d.expiryDate ?? '', expiryTouched: true, priority: d.priority ?? D2C_DEFAULT_PRIORITY, remarks: d.remarks ?? '',
+  reference: d.reference ?? '',
   lines: d.lines.filter((l) => !l.removed).map((l) => ({
     key: lineKey++, skuCode: l.skuCode ?? '', skuName: l.skuName, mrp: l.mrp, poUnit: l.qty ? Number(l.poValue ?? 0) / l.qty : null, qty: String(l.updatedQty),
   })),
@@ -38,7 +54,7 @@ const fromDetail = (d: D2cDetail): Form => ({
 const blankForm = (o: D2cOptions): Form => ({
   senderId: '', channel: o.channels[0] ?? '', locationId: '', routeId: '', type: o.defaults.type, poDate: o.defaults.poDate || todayIst(),
   expiry: addDays(o.defaults.poDate || todayIst(), o.defaults.expiryDays), expiryTouched: false, priority: o.defaults.priority || D2C_DEFAULT_PRIORITY, remarks: '',
-  lines: [blankLine()],
+  reference: '', lines: [blankLine()],
 })
 
 export function TransferFormDrawer({ options, detail, onClose, onSaved }: {
@@ -49,6 +65,9 @@ export function TransferFormDrawer({ options, detail, onClose, onSaved }: {
   const [f, setF] = useState<Form>(() => (detail ? fromDetail(detail) : blankForm(options)))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<ReturnType<typeof errorOf> | null>(null)
+  const [csv, setCsv] = useState<CsvOutcome | null>(null)
+  const [csvBusy, setCsvBusy] = useState(false)
+  const fileInput = useRef<HTMLInputElement>(null)
   const set = (patch: Partial<Form>) => setF((x) => ({ ...x, ...patch }))
   const setLine = (key: number, patch: Partial<Line>) => setF((x) => ({ ...x, lines: x.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)) }))
 
@@ -89,6 +108,9 @@ export function TransferFormDrawer({ options, detail, onClose, onSaved }: {
   const poValue = filled.reduce((s, l) => s + (qtyOf(l) > 0 && l.poUnit !== null ? l.poUnit * qtyOf(l) : 0), 0)
   const ready = !!sender && !!f.channel && !!location && !!f.type && !!f.poDate && !!f.expiry && filled.length > 0 && !badQty && !blockers.length
 
+  // a reference typed on the form (2026-12-01): new = any text (blank = generated); edit = sent only when changed
+  const typedRef = f.reference.trim()
+  const refTyped = base ? !!typedRef && typedRef !== base.reference : !!typedRef
   // reference preview: only for a new transfer, or when the edit changes what it is made of
   const refChanges = !base || base.locationId !== f.locationId || base.poDate !== f.poDate || base.type !== f.type
   const ref = useQuery({
@@ -96,6 +118,42 @@ export function TransferFormDrawer({ options, detail, onClose, onSaved }: {
     queryFn: ({ signal }) => nextReference({ locationId: f.locationId, poDate: f.poDate, type: f.type }, signal),
     enabled: !!f.locationId && !!f.poDate && !!f.type && refChanges, retry: false,
   })
+
+  // Upload CSV: read the file, look the SKUs up, put them into the lines (a SKU already there takes the file's qty)
+  const uploadCsv = async (file: File | undefined) => {
+    if (fileInput.current) fileInput.current.value = ''
+    if (!file) return
+    const out: CsvOutcome = { file: file.name, done: null, left: [], error: null }
+    if (!file.name.toLowerCase().endsWith('.csv')) { setCsv({ ...out, error: `${file.name} is not a .csv file: in Excel use Save As > CSV` }); return }
+    if (file.size > SKU_CSV_MAX_BYTES) { setCsv({ ...out, error: `${file.name} is over 2 MB` }); return }
+    setCsvBusy(true)
+    try {
+      const read = readSkuCsv(await file.text())
+      if ('error' in read) { setCsv({ ...out, error: read.error }); return }
+      const { found, missing } = read.lines.length ? await lookupSkus(read.lines.map((l) => l.code)) : { found: [], missing: [] }
+      const sku = new Map(found.map((s) => [s.code.toLowerCase(), s]))
+      const why = new Map(missing.map((m) => [m.code.toLowerCase(), m.why]))
+      const take = read.lines.filter((l) => sku.has(l.code.toLowerCase()))
+      const left = [
+        ...read.problems.map((p) => `Row ${p.row}: ${p.message}`),
+        ...read.lines.filter((l) => !sku.has(l.code.toLowerCase())).map((l) => `Row ${l.rows.join(', ')}: ${why.get(l.code.toLowerCase()) ?? `SKU ${l.code} not found`}`),
+      ]
+      let added = 0
+      let updated = 0
+      setF((x) => {
+        const m = mergeSkuLines(x.lines, take, (code, qty) => skuLine(sku.get(code.toLowerCase()) as D2cSku, qty), blankLine)
+        added = m.added
+        updated = m.updated
+        return { ...x, lines: m.lines }
+      })
+      const n = (k: number, w: string) => `${k} ${w}${k === 1 ? '' : 's'}`
+      setCsv({ ...out, done: take.length ? `${n(take.length, 'SKU')} from ${file.name}: ${n(added, 'line')} added, ${updated} updated` : null, left })
+    } catch (e) {
+      setCsv({ ...out, error: errorOf(e).message })
+    } finally {
+      setCsvBusy(false)
+    }
+  }
 
   const changePoDate = (v: string) => set({ poDate: v, ...(f.expiryTouched || !v ? {} : { expiry: addDays(v, options.defaults.expiryDays) }) })
 
@@ -106,6 +164,7 @@ export function TransferFormDrawer({ options, detail, onClose, onSaved }: {
     const header = {
       senderId: sender.id, channel: f.channel, locationId: location.id, poDate: f.poDate, priority: f.priority.trim() || D2C_DEFAULT_PRIORITY, type: f.type, expiry: f.expiry, remarks: f.remarks.trim(),
       ...(route ? { routeId: route.routeId } : {}),
+      ...(refTyped ? { poNumber: typedRef } : {}),
     }
     const lines = filled.map((l) => ({ skuCode: l.skuCode, qty: qtyOf(l) }))
     try {
@@ -189,14 +248,18 @@ export function TransferFormDrawer({ options, detail, onClose, onSaved }: {
           </div>
           <div>
             <span className={label}>Reference ID</span>
-            <div className="flex h-9 items-center gap-2 rounded-[var(--radius)] border border-dashed border-line bg-canvas px-3 text-[13px]">
-              {!refChanges && base ? <span className="font-mono">{base.reference}</span>
-                : !f.locationId ? <span className="text-ink-400">Pick a location</span>
-                : ref.isFetching ? <span className="text-ink-400">Working it out…</span>
-                : ref.data ? <><span className="min-w-0 truncate font-mono">{ref.data.reference}</span><span className="ml-auto shrink-0 text-[11px] text-ink-400">{D2C_TEXT.REFERENCE_NOTE}</span></>
-                : <span className="truncate text-crit">{ref.error?.message ?? '—'}</span>}
+            {/* editable while a draft (2026-12-01): blank = the generated one shown as the hint */}
+            <input value={f.reference} onChange={(e) => set({ reference: e.target.value })} maxLength={D2C_REFERENCE_MAX}
+              placeholder={!f.locationId ? 'Pick a location, or type one' : ref.isFetching ? 'Working it out…' : ref.data?.reference ?? 'Type a reference ID'}
+              title={f.reference || ref.data?.reference || undefined} className={`${inputCls} font-mono`} />
+            <div className="mt-1 text-[11.5px] text-ink-400">
+              {refTyped ? (base ? `Changed: saved as typed (was ${base.reference})` : 'Saved as typed: it must not be on another transfer or PO')
+                : base ? 'Type to change it while this is a draft'
+                : ref.data ? `Leave blank for ${ref.data.reference} (${D2C_TEXT.REFERENCE_NOTE})`
+                : ref.error ? <span className="text-crit">{ref.error.message}</span>
+                : 'Leave blank for the automatic reference'}
             </div>
-            {base && refChanges && <div className="mt-1 text-[11.5px] text-warn">Location, PO date or type changed: a new reference is taken on save (the old one is not reused)</div>}
+            {base && refChanges && !refTyped && <div className="mt-1 text-[11.5px] text-warn">Location, PO date or type changed: an automatic reference is taken again on save (a typed one stays)</div>}
           </div>
           <div className="sm:col-span-2">
             <span className={label}>Remarks</span>
@@ -231,8 +294,26 @@ export function TransferFormDrawer({ options, detail, onClose, onSaved }: {
               )
             })}
           </div>
-          <button type="button" onClick={() => setF((x) => ({ ...x, lines: [...x.lines, blankLine()] }))}
-            className="mt-2 inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[12.5px] font-semibold text-primary hover:bg-primary-soft/60"><Plus className="size-3.5" /> Add line</button>
+          <div className="mt-2 flex flex-wrap items-center gap-1">
+            <button type="button" onClick={() => setF((x) => ({ ...x, lines: [...x.lines, blankLine()] }))}
+              className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[12.5px] font-semibold text-primary hover:bg-primary-soft/60"><Plus className="size-3.5" /> Add line</button>
+            {/* many SKUs at once: a .csv with SKU Code + Qty (2026-12-01) */}
+            <button type="button" disabled={csvBusy} onClick={() => fileInput.current?.click()} title="Add SKU lines from a .csv with the columns SKU Code and Qty"
+              className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[12.5px] font-semibold text-primary hover:bg-primary-soft/60 disabled:opacity-50">
+              <FileUp className="size-3.5" /> {csvBusy ? 'Reading…' : 'Upload CSV'}</button>
+            <button type="button" onClick={() => saveCsv('transfer-sku-lines-template.csv', SKU_CSV_TEMPLATE)}
+              className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[12.5px] text-ink-600 hover:bg-alt"><Download className="size-3.5" /> Template</button>
+            <input ref={fileInput} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => void uploadCsv(e.target.files?.[0])} />
+          </div>
+          {csv && (
+            <div className="mt-2 space-y-1.5">
+              {csv.error && <ErrorBox text={`${csv.file}: ${csv.error}`} />}
+              {csv.done && <div className="text-[12.5px] text-ok">{csv.done}</div>}
+              {!!csv.left.length && (
+                <WarnBox items={[`Not added (${csv.left.length}):`, ...csv.left.slice(0, 20), ...(csv.left.length > 20 ? [`… and ${csv.left.length - 20} more`] : [])]} />
+              )}
+            </div>
+          )}
           <p className="mt-1 text-[11.5px] text-ink-400">Prices: GMV = MRP x qty; PO value = 15% of MRP x qty (what the sale order sends).</p>
         </div>
 
