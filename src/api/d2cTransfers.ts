@@ -237,6 +237,8 @@ export type D2cHeaderBody = {
   senderId: number; channel: string; locationId: string; poDate: string; priority: string; type: string; expiry: string; remarks: string
   /** The chosen route (needed when the sender + location has 2+ Uniware channels). */
   routeId?: number
+  /** Reference ID typed on the form (2026-12-01): new = blank for the generated one; edit = sent only when changed. */
+  poNumber?: string
 }
 export type D2cLineBody = { skuCode: string; qty: number }
 /** 422 D2C_INVALID details: row = form line number (1 = first). */
@@ -297,6 +299,9 @@ export const getCounts = (params: D2cParams, signal?: AbortSignal) =>
 export const getOptions = (signal?: AbortSignal) => offline()?.options() ?? api<D2cOptions>(D2C_ENDPOINT.OPTIONS, { signal })
 export const searchSkus = (q: string, signal?: AbortSignal) =>
   offline()?.skus(q) ?? api<D2cSku[]>(`${D2C_ENDPOINT.SKUS}?${d2cQuery({ q })}`, { signal })
+/** The form's Upload CSV (2026-12-01): each code exactly (any case) under the picker's rules; missing = with why. */
+export const lookupSkus = (codes: string[]) =>
+  api<{ found: D2cSku[]; missing: { code: string; why: string }[] }>(D2C_ENDPOINT.SKUS_LOOKUP, { method: 'POST', body: JSON.stringify({ codes }) })
 export const nextReference = (p: { locationId: string; poDate: string; type: string }, signal?: AbortSignal) =>
   offline()?.nextReference(p) ?? api<{ reference: string; note: string }>(`${D2C_ENDPOINT.NEXT_REFERENCE}?${d2cQuery(p)}`, { signal })
 export const getTransfer = (id: string, signal?: AbortSignal) => offline()?.get(id) ?? api<D2cDetail>(D2C_ENDPOINT.ONE(id), { signal })
