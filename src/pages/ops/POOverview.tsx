@@ -143,7 +143,7 @@ export default function POOverview() {
   const tableHeight = full ? TABLE_HEIGHT.FULL_SCREEN : TABLE_HEIGHT.PAGE
   return (
     <div className={full ? 'pf-fade-in fixed inset-0 z-50 space-y-4 overflow-auto bg-canvas p-5' : 'space-y-5'}>
-      <PageTitle title="PO Overview" sub="Every PO at shipment level and SKU-line level · bulk edit via CSV, export anytime"
+      <PageTitle title="PO Overview (PEP IMS)" sub="Every PO at shipment level and SKU-line level · bulk edit via CSV, export anytime"
         right={<div className="flex items-center gap-3"><LiveDot mode={live.mode} /><Button icon={full ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />} onClick={() => setFull(!full)}>{full ? 'Exit full screen' : 'Full screen'}</Button></div>} />
       <div className="relative grid grid-cols-2 gap-1 rounded-[var(--radius-card)] bg-alt p-1">
         {/* The white pill slides under the picked tab (trial, 2026-10-15: user keeps or undoes it). */}

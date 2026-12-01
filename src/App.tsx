@@ -15,7 +15,6 @@ import POProcessing from './pages/ops/POProcessing'
 import POWorking from './pages/ops/POWorking'
 import D2cTransfers from './pages/ops/D2cTransfers'
 import AmazonInbound from './pages/ops/AmazonInbound'
-import ShortSkus from './pages/ops/ShortSkus'
 import InventoryCalc from './pages/dp/InventoryCalc'
 import DrrAging from './pages/dp/DrrAging'
 import DPAnalytics from './pages/dp/DPAnalytics'
@@ -29,7 +28,7 @@ import { ACCESS, ROLE_LABEL, TEAM_LABEL, UI_TEXT } from './constants/auth'
 import { ThemeToggle } from './components/ThemeToggle'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { DummyDataStrip } from './components/DummyData'
-import { HOME_PATH, MASTER_TAB_BY_PATH, NAV_GROUPS, PATHS, RAIL_PAGES, isDummyPage, type NavGroup } from './constants/pages'
+import { HOME_PATH, MASTER_TAB_BY_PATH, PO_WORKING_TAB_PARAM, PO_WORKING_TABS, NAV_GROUPS, PATHS, RAIL_PAGES, isDummyPage, type NavGroup } from './constants/pages'
 import { SIDEBAR_COLLAPSED_KEY } from './constants/ui'
 import { isMovedHost } from './lib/moved'
 import { MOVED_TEXT } from './constants/moved'
@@ -110,7 +109,6 @@ export default function App() {
     [PATHS.PO_WORKING, <POWorking prio={prio} setPrio={setPrio} />],
     [PATHS.D2C_TRANSFERS, <D2cTransfers />],
     [PATHS.AMAZON_INBOUND, <AmazonInbound />],
-    [PATHS.SKUS_SHORT, <ShortSkus priority={prio} />],
     [PATHS.OPS_ANALYTICS, <Analytics go={() => navigate(PATHS.INVENTORY)} />],
     [PATHS.INVENTORY, <InventoryCalc />],
     [PATHS.INTRANSIT_STOCK, <IntransitStock />],
@@ -258,6 +256,8 @@ export default function App() {
             {/* Redirects and "not found" only: the pages themselves are rendered above. */}
             <Routes>
               <Route index element={<Navigate to={HOME_PATH} replace />} />
+              {/* SKUs Short moved into Open PO Working (2026-12-01): old links / bookmarks open that tab */}
+              <Route path={PATHS.SKUS_SHORT} element={<Navigate to={`${PATHS.PO_WORKING}?${PO_WORKING_TAB_PARAM}=${PO_WORKING_TABS.SKUS_SHORT}`} replace />} />
               {NAV_GROUPS.filter((g) => g.items.length > 0).map((g) => (
                 <Route key={g.key} path={g.key} element={<Navigate to={g.items[0].path} replace />} />
               ))}
