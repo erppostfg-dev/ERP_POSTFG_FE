@@ -179,10 +179,12 @@ const valueOf = (f: Field, value: string, empty: unknown = undefined): unknown =
   return f.upper ? raw.toUpperCase() : raw
 }
 
-export function MasterAddDrawer({ master, defaultChannelId, edit, onClose, onAdded }: {
+export function MasterAddDrawer({ master, defaultChannelId, edit, viewOnly = false, onClose, onAdded }: {
   master: EditMaster; defaultChannelId?: string
   /** Edit this row (its DB id and its values by form key) instead of adding one. */
   edit?: { id: string; values: Record<string, string> }
+  /** 2026-12-02: the same edit form, every field read only, no save (double-click / View without edit rights). */
+  viewOnly?: boolean
   onClose: () => void; onAdded: (message: string) => void
 }) {
   const isEdit = !!edit
@@ -192,9 +194,11 @@ export function MasterAddDrawer({ master, defaultChannelId, edit, onClose, onAdd
   const testLocked = isEdit && master === 'pepWh' && !!testMode?.testOnly && !testMode.testFacilities.includes(edit?.values.code ?? '')
   const form = useMemo(() => {
     const base = isEdit ? EDIT_FORMS[master] : { ...FORMS[master as AddMaster] }
+    if (viewOnly && isEdit) return { ...base, fields: base.fields.map((f) => ({ ...f, locked: true, lockReason: undefined, hint: undefined })) }
     if (!testLocked) return base
     return { ...base, fields: base.fields.map((f) => (D2C_TEST_LOCKED_KEYS.includes(f.key) ? { ...f, locked: true, lockReason: EDIT_TEXT.D2C_TEST_LOCKED } : f)) }
-  }, [isEdit, master, testLocked])
+  }, [isEdit, master, testLocked, viewOnly])
+  const readOnly = viewOnly && isEdit
   const [initial, setInitial] = useState<Record<string, string>>(() => ({ ...(edit?.values ?? {}) }))
   const [conflicts, setConflicts] = useState<EditConflict[]>([])
   const [v, setV] = useState<Record<string, string>>(() => edit ? { ...edit.values } : ({ ...(defaultChannelId ? { channelId: defaultChannelId } : {}), ...(form.fields.some((f) => f.kind === 'active') ? { isActive: 'true' } : {}) }))
@@ -337,8 +341,8 @@ export function MasterAddDrawer({ master, defaultChannelId, edit, onClose, onAdd
   }
 
   return (
-    <Drawer open onClose={onClose} title={form.title} sub={isEdit ? EDIT_TEXT.LOCKED : ADD_TEXT.ALL_REQUIRED}
-      footer={isEdit ? <>
+    <Drawer open onClose={onClose} title={form.title} sub={readOnly ? EDIT_TEXT.VIEW_ONLY : isEdit ? EDIT_TEXT.LOCKED : ADD_TEXT.ALL_REQUIRED}
+      footer={readOnly ? <Button onClick={onClose}>Close</Button> : isEdit ? <>
         <span className={`mr-auto text-[12px] ${left ? 'text-crit' : changedKeys.length ? 'text-ok' : 'text-ink-400'}`}>{left ? ADD_TEXT.LEFT(left) : changedKeys.length ? EDIT_TEXT.CHANGED(changedKeys.length) : EDIT_TEXT.NO_CHANGES}</span>
         <Button onClick={onClose}>Cancel</Button>
         <Button variant="primary" onClick={() => void save()} disabled={!changedKeys.length || !!left || saving || !!conflicts.length}>{saving ? 'Saving…' : 'Save changes'}</Button>
@@ -361,17 +365,17 @@ export function MasterAddDrawer({ master, defaultChannelId, edit, onClose, onAdd
           const msg = server[f.key] || (touched[f.key] || changedKeys.includes(f.key) ? problems[f.key] : '')
           return (
             <label key={f.key} className={f.wide || f.kind === 'textarea' ? 'col-span-2' : ''}>
-              <div className="mb-1 flex items-center gap-1 text-[12px] font-medium text-ink-600">{f.label}{f.locked ? <Lock className="size-3 text-ink-400" /> : <span className="text-crit"> *</span>}</div>
+              <div className="mb-1 flex items-center gap-1 text-[12px] font-medium text-ink-600">{f.label}{readOnly ? null : f.locked ? <Lock className="size-3 text-ink-400" /> : <span className="text-crit"> *</span>}</div>
               {control(f)}
               {msg ? <div className="mt-1 text-[11px] text-crit">{msg}</div> : f.lockReason ? <div className="mt-1 text-[11px] text-warn">{f.lockReason}</div> : f.hint ? <div className="mt-1 text-[11px] text-ink-400">{f.hint}</div> : null}
             </label>
           )
         })}
-        <label className="col-span-2">
+        {!readOnly && <label className="col-span-2">
           <div className="mb-1 text-[12px] font-medium text-ink-600">{HISTORY_TEXT.REMARK}</div>
           <textarea rows={2} maxLength={1000} value={remark} onChange={(e) => setRemark(e.target.value)} className={inputCls} />
           {server.remark ? <div className="mt-1 text-[11px] text-crit">{server.remark}</div> : <div className="mt-1 text-[11px] text-ink-400">{HISTORY_TEXT.REMARK_HINT}</div>}
-        </label>
+        </label>}
       </div>
     </Drawer>
   )

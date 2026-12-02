@@ -126,6 +126,8 @@ export const SKU_STATUS = { ACTIVE: 'Active', INACTIVE: 'Inactive' } as const
  * switching a row off does to new POs, per master.
  */
 export const EDIT_TEXT = {
+  /** 2026-12-02: double-click / View open the same form as Edit; read only without edit rights. */
+  VIEW_ONLY: 'View only: you can see this row; ask an admin for Editor on this page to change it.',
   LOCKED: 'Key: cannot be edited. To fix a wrong key, switch the row off and add a new one.',
   /** Local D2C test mode (backend D2C_TEST_ONLY). */
   D2C_TEST_LOCKED: 'Local test mode – only TEST_FACILITY: D2C transfer settings can be changed only on test warehouses from this machine.',
