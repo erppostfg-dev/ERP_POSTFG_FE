@@ -28,6 +28,8 @@ export const COPIED_MS = 1_200
 /** Old-style table toolbar (Columns / Filters / Density): shown on a button the page has not wired up. */
 export const TOOLBAR_TEXT = { NOT_HERE: 'Not available on this table' } as const
 
+/** DataGrid body texts (2026-12-01). */
+export const GRID_TEXT = { NO_ROWS: 'No records match the current search & filters.', LOADING_PAGE: 'Loading this page…' } as const
 export const GRID_HINT = { OPEN_AND_COPY: 'Click a code to copy · double-click a row to open', COPY: 'Click a code to copy' } as const
 /**
  * Rows per page chosen by the person (user, 2026-11-02: "give it to the users to add how much they want"; 2026-11-16:

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { AlertTriangle, ArrowRight, Check, Download, ExternalLink, MessageSquareText, Search, X } from 'lucide-react'
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Badge, Button, Drawer, Modal, PageTitle, SubTabs } from '../components/ui'
 import { DataGrid, FilterChips, FilterPanel, countActive, inputCls, type FilterDef, type FilterValues } from '../components/kit'
 import { Reveal } from '../components/shell'
@@ -148,11 +148,23 @@ function PoReviewApprovals({ switcher }: { switcher: ReactNode }) {
       [APPROVAL_FILTER.REOPENED]: reopened ? 'true' : '',
     }
   }, [filters])
-  const list = useQuery({ queryKey: ['approvals', tab, search, query], queryFn: ({ signal }) => listApprovals(tab, search, query, signal), placeholderData: keepPreviousData })
-  const rows = useMemo(() => (list.data?.data ?? []).map(toRow), [list.data])
-  const counts = list.data?.meta.counts ?? {}
-  const canDecide = list.data?.meta.canDecide ?? false
-  const options = list.data?.meta.filterOptions
+  // Every page of the tab (2026-12-01, audit K3: was the newest 200 only): the grid pages by the server's total and
+  // asks for the next server page as the person goes (one ahead), as PO Overview.
+  const list = useInfiniteQuery({
+    queryKey: ['approvals', tab, search, query],
+    queryFn: ({ signal, pageParam }) => listApprovals(tab, search, query, signal, pageParam),
+    initialPageParam: 1,
+    getNextPageParam: (last, all) => (all.reduce((n, pg) => n + pg.data.length, 0) < last.meta.total ? all.length + 1 : undefined),
+    placeholderData: keepPreviousData,
+  })
+  const first = list.data?.pages[0]
+  const rows = useMemo(() => (list.data?.pages ?? []).flatMap((pg) => pg.data).map(toRow), [list.data])
+  const total = list.data?.pages.at(-1)?.meta.total ?? rows.length
+  const { hasNextPage, isFetching, fetchNextPage } = list
+  const needRows = useCallback((n: number) => { if (rows.length < n && hasNextPage && !isFetching) void fetchNextPage() }, [rows.length, hasNextPage, isFetching, fetchNextPage])
+  const counts = first?.meta.counts ?? {}
+  const canDecide = first?.meta.canDecide ?? false
+  const options = first?.meta.filterOptions
   const filterDefs: FilterDef[] = useMemo(() => [
     { key: APPROVAL_FILTER.CHANNEL, label: 'Channel', type: 'multi', options: options?.channels ?? [] },
     { key: APPROVAL_FILTER.KIND, label: 'Approval type', type: 'multi', options: [...Object.values(APPROVAL_KIND).map((k) => APPROVAL_KIND_LABEL[k]), APPROVAL_REOPENED_LABEL] },
@@ -191,7 +203,7 @@ function PoReviewApprovals({ switcher }: { switcher: ReactNode }) {
           className={`inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border px-3 text-[13px] font-medium ${filtersOpen || countActive(filters) ? 'border-primary text-primary' : 'border-line text-ink-900 hover:bg-alt'}`}>
           Filters{countActive(filters) > 0 && <span className="rounded-full bg-primary px-1.5 text-[10.5px] font-semibold text-white">{countActive(filters)}</span>}
         </button>
-        {!canDecide && list.data && <span className="text-[12px] text-ink-600">{APPROVAL_TEXT.VIEW_ONLY}</span>}
+        {!canDecide && first && <span className="text-[12px] text-ink-600">{APPROVAL_TEXT.VIEW_ONLY}</span>}
         {canTick && tickedNow.size > 0 && (
           <div className="ml-auto flex items-center gap-2">
             <button onClick={() => setTicked(new Set())} className="text-[12.5px] text-ink-600 hover:text-ink-900">Clear ({tickedNow.size})</button>
@@ -209,6 +221,7 @@ function PoReviewApprovals({ switcher }: { switcher: ReactNode }) {
       ) : (
         <div key={tab} className="pf-tab-in">
           <DataGrid pageSizeKey="approvals" cols={COLS[tab]} rows={list.isPending ? [] : rows} rowKey={(r) => r.id} onRowClick={(r) => setSel(r.id)} pageSize={25}
+            totalRows={list.isPending ? undefined : total} onNeedRows={needRows}
             rowMenu={(r) => [{ label: 'Open', onClick: () => setSel(r.id) }]}
             rowClass={(r) => (r.item.kind === APPROVAL_KIND.MASTER_UPDATE ? 'bg-warn-soft/40' : '')}
             selected={canTick ? tickedNow : undefined} onSelectedChange={canTick ? setTicked : undefined} />

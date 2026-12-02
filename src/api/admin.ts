@@ -137,5 +137,25 @@ export type MonitorErrors = {
 }
 export type RequestLine = { t: string; level: string; code: string; source: string; msg: string; reason: string; fix: string; fields: Record<string, unknown> }
 export const getMonitorErrors = (window: string, signal?: AbortSignal) => api<MonitorErrors>(ADMIN_ENDPOINT.MONITOR_ERRORS(window), { signal })
+
+/* People & Errors (2026-12-01): per person, from CloudWatch. */
+export type PersonRow = {
+  userId: number; name: string | null; email: string | null
+  requests: number; errors: number; serverErrors: number; browserErrors: number; slow: number; lastSeen: string
+  lastError: { at: string; code: string; path: string; page: string; error: string; requestId: string } | null
+}
+export type MonitorPeople = { onServer: boolean; window: string; from: string; to: string; env: MonitorEnv; people: MonitorPart<PersonRow[]> }
+export type TimelineLine = {
+  t: string; code: string; level: string; kind: 'request' | 'browser' | 'other'; ok: boolean
+  method: string; path: string; page: string; status: number | null; ms: number | null; errorCode: string; error: string; msg: string; requestId: string
+}
+export type MonitorPerson = {
+  onServer: boolean; window: string; from: string; to: string
+  user: { id: number; name: string | null; email: string | null } | null
+  quiet: boolean; errorsOnly: boolean; lines: MonitorPart<TimelineLine[]>
+}
+export const getMonitorPeople = (window: string, signal?: AbortSignal) => api<MonitorPeople>(ADMIN_ENDPOINT.MONITOR_PEOPLE(window), { signal })
+export const getMonitorPerson = (id: number, window: string, o: { errorsOnly: boolean; quiet: boolean }, signal?: AbortSignal) =>
+  api<MonitorPerson>(ADMIN_ENDPOINT.MONITOR_PERSON(id, window, o.errorsOnly, o.quiet), { signal })
 export const getMonitorErrorCount = (signal?: AbortSignal) => api<{ onServer: boolean; lastHour: number | null }>(ADMIN_ENDPOINT.MONITOR_ERRORS_COUNT, { signal })
 export const getRequestLines = (id: string, signal?: AbortSignal) => api<{ onServer: boolean; requestId: string; lines: RequestLine[] }>(ADMIN_ENDPOINT.MONITOR_ERROR_REQUEST(id), { signal })

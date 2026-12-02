@@ -75,6 +75,9 @@ export type FilterOptions = {
   statusFinal: string[]
   transporter: string[]
   notAssigned: string
+  /** Uniware filters (2026-12-01); older servers may not send them. */
+  uwDiffers?: string[]
+  uwStep?: string[]
 }
 
 /** Query parameters: a list repeats the parameter (?channel=a&channel=b); empty values are left out. */
@@ -108,6 +111,8 @@ export type TeamColumns = { key: string; label: string; step: number; access: 'v
 export type PoOverviewColumns = {
   keyColumns: ColumnDef[]
   systemColumns: ColumnDef[]
+  /** What Uniware says, read-only (2026-12-01); older servers may not send it. */
+  uniwareColumns?: ColumnDef[]
   /** Workflow order; teams whose columns the person can't see are left out. */
   teams: TeamColumns[]
   team: string | null
@@ -177,7 +182,12 @@ export interface UniwareSyncStatus {
   timerOn: boolean; nextRunAt: string | null; everyMinutes: number; minutesAgo: number | null
   /** The Sync button (2026-11-09): one click per everyMinutes for the whole team; nextAt null = clickable now. */
   button?: { lastAt: string | null; lastBy: string | null; everyMinutes: number; nextAt: string | null }
+  /** The ON / OFF switch (2026-12-01). */
+  settings?: UniwareSyncSettings
 }
+export interface UniwareSyncSettings { enabled: boolean; changedBy: string | null; changedAt: string | null }
+export const setUniwareSyncEnabled = (enabled: boolean) =>
+  api<UniwareSyncSettings>(PO_OVERVIEW_ENDPOINT.UNIWARE_SYNC_SETTINGS, { method: 'PUT', body: JSON.stringify({ enabled }) })
 export const getUniwareSync = (signal?: AbortSignal) => api<UniwareSyncStatus>(PO_OVERVIEW_ENDPOINT.UNIWARE_SYNC, { signal })
 export const startUniwareSync = (uids?: string[]) =>
   api<UniwareSyncStatus & { state: 'started' | 'queued' }>(PO_OVERVIEW_ENDPOINT.UNIWARE_SYNC, { method: 'POST', body: JSON.stringify(uids?.length ? { uids } : {}) })

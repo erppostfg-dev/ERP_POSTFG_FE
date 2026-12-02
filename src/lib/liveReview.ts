@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { notifySignedOut } from './session'
 import { api, apiUrl } from '../api/client'
 import { LIVE_EVENT, LIVE_POLL_MS, LIVE_SILENT_MS, LIVE_WATCHDOG_MS } from '../constants/poOverview'
 import { REVIEW_LIVE } from '../constants/poReview'
@@ -33,7 +34,8 @@ export function useLiveReview(base: string, onChange: () => void): LiveMode {
       try {
         seen((await api<{ version: string }>(`${base}${REVIEW_LIVE.STATE}`)).version)
       } catch (e) {
-        if ((e as { status?: number }).status === 401) window.location.reload()
+        // signed out (2026-12-01): the banner, never a reload (open work stays)
+        if ((e as { status?: number }).status === 401) notifySignedOut()
       }
     }
     const startPolling = () => {

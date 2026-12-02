@@ -17,6 +17,10 @@ export const ADMIN_ENDPOINT = {
   MONITOR_PEAK: (at: string) => `/admin/monitor/peak?at=${encodeURIComponent(at)}`,
   MONITOR_ERRORS: (window: string) => `/admin/monitor/errors?window=${encodeURIComponent(window)}`,
   MONITOR_ERRORS_COUNT: '/admin/monitor/errors/count',
+  /** People & Errors (2026-12-01). */
+  MONITOR_PEOPLE: (window: string) => `/admin/monitor/people?window=${encodeURIComponent(window)}`,
+  MONITOR_PERSON: (id: number, window: string, errorsOnly: boolean, quiet: boolean) =>
+    `/admin/monitor/people/${id}?window=${encodeURIComponent(window)}&errorsOnly=${errorsOnly}&quiet=${quiet}`,
   MONITOR_ERROR_REQUEST: (id: string) => `/admin/monitor/errors/request/${encodeURIComponent(id)}`,
   CLIENT_ERRORS: '/client-errors',
   // Users & Roles -> Email (2026-10-30; POST_FG routes/mail-lists.routes.ts)
@@ -116,7 +120,8 @@ export const SERVER_TEXT = {
 } as const
 
 /** Admin > Monitor (2026-11-05; developers only): the server's CloudWatch logs + metrics, read with the EC2's own role. */
-export const MONITOR_WINDOWS = ['1h', '24h', '7d'] as const
+// 30d (2026-12-01): prod logs are kept 30 days
+export const MONITOR_WINDOWS = ['1h', '24h', '7d', '30d'] as const
 export type MonitorWindow = (typeof MONITOR_WINDOWS)[number]
 /** Admin > Data sync (2026-11-17, user: "nightly ~1 AM IST until I say; one way only; a tab for developers"). */
 export const DATA_SYNC_TEXT = {
@@ -145,12 +150,32 @@ export const DATA_SYNC_TEXT = {
 } as const
 export const DATA_SYNC_REFRESH_MS = 10_000
 
+/** Admin > Monitor > People & Errors (2026-12-01): per person, from CloudWatch. */
+export const PEOPLE_TEXT = {
+  TITLE: 'People & Errors',
+  SUB: 'Everyone active in this window: what they did and the errors they hit. Click a person for their timeline; click a line for every log line of that request.',
+  SEARCH: 'Name, email, error code or page…',
+  WITH_ERRORS: 'Only people with errors',
+  COLS: ['Person', 'Requests', 'Errors seen', 'Server errors', 'Browser errors', 'Slow', 'Last error', 'Last seen'],
+  LINE_COLS: ['Time (IST)', '', 'Page', 'What', 'Status', 'ms', 'Error'],
+  ERRORS_ONLY: 'Errors only',
+  SHOW_POLLING: 'Show background refreshes',
+  POLLING_HINT: 'Screens re-read notifications, notices and sync status every few seconds; they are hidden unless they failed.',
+  COPY: 'Copy for Claude',
+  COPIED: 'Copied',
+  COPY_HINT: 'Copies who, when, the failing lines and their request ids: paste it into the chat.',
+  OK: 'OK', ERROR: 'Error', BROWSER: 'Browser',
+  LOADING: 'Reading CloudWatch…',
+  NONE: 'Nobody matches.',
+  NO_LINES: 'Nothing in this window.',
+} as const
+
 export const MONITOR_TEXT = {
   TAB: 'Monitor',
   SUB: "This POST_FG only: the errors people saw, what failed in the background, browser errors, and the app's own health. From CloudWatch, developers only.",
   APP: 'POST_FG',
   ENV: (db: string) => (/prod/i.test(db) ? 'PROD' : /dev/i.test(db) ? 'DEV' : /test/i.test(db) ? 'TEST' : db),
-  WINDOW: { '1h': 'Last hour', '24h': 'Last 24 hours', '7d': 'Last 7 days' } as Record<MonitorWindow, string>,
+  WINDOW: { '1h': 'Last hour', '24h': 'Last 24 hours', '7d': 'Last 7 days', '30d': 'Last 30 days' } as Record<MonitorWindow, string>,
   REFRESH: 'Refresh',
   UPDATED: (t: string) => `Updated ${t}`,
   NOT_ON_SERVER: 'Not on the server. The Monitor reads CloudWatch only with the server role (never laptop keys): open it on dev or prod.',

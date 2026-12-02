@@ -7,14 +7,14 @@ import { DataGrid, DownloadMenu, FilterChips, FilterPanel, ColumnSort, SectionTo
 import { Reveal } from '../../components/shell'
 import type { ColKind } from '../../lib/ops'
 import {
-  getPoFile, getPoReview, listPoReview, recheckReview, rejectPo, submitPo,
+  getPoFile, getPoReview, listAllPoReview, recheckReview, rejectPo, submitPo,
   type LineCorrection, type Num, type PoReviewDetail, type PoReviewIssue, type PoReviewItem, type PoReviewLine, type ResubmitBody, type StillOpen,
 getReviewLineItems, bulkRereadUploads, } from '../../api/poReview'
 import { ApiError } from '../../api/client'
 import { downloadExcel } from '../../lib/excelExport'
 import { downloadReviewLineItems } from '../../lib/lineItemsExport'
 import {
-  ADDRESS_REMARK, BULK_ENDED_TEXT, ENDED_TEXT, LINE_ITEMS, ISSUE_FIELD, ISSUE_LABELS, ISSUE_STATUS, LINE_ITEMS_TEXT, LIST_FILTER, LIST_PAGE_SIZE, LIST_SORT, PO_REVIEW_MAX_PAGE_SIZE, PO_STATUS, FILE_VIEWER_TEXT, RECHECK_TEXT, REJECT_ONLY_ISSUES, REVIEW_ERROR, REVIEW_TEXT, SOURCE_LABELS, SUBMISSION_RETURNED, PRICE_ISSUES,
+  ADDRESS_REMARK, BULK_ENDED_TEXT, ENDED_TEXT, LINE_ITEMS, ISSUE_FIELD, ISSUE_LABELS, ISSUE_STATUS, LINE_ITEMS_TEXT, LIST_FILTER, LIST_PAGE_SIZE, LIST_SORT, PO_STATUS, FILE_VIEWER_TEXT, RECHECK_TEXT, REJECT_ONLY_ISSUES, REVIEW_ERROR, REVIEW_TEXT, SOURCE_LABELS, SUBMISSION_RETURNED, PRICE_ISSUES,
 } from '../../constants/poReview'
 import { gstOnPo } from '../../lib/gstOnPo'
 import { LINE_TOLERANCE, PRICE_CHECK_TEXT, PRICE_CHOICE, TOTAL_TOLERANCE, type PriceChoice } from '../../constants/priceDifferences'
@@ -105,7 +105,8 @@ export function InReview({ srcIcon, onCount, liveTick = 0 }: { srcIcon: Record<s
   useEffect(() => {
     const ctrl = new AbortController()
     if (!loaded.current) setState({ loading: true })
-    listPoReview({ status: PO_STATUS.NEEDS_REVIEW, pageSize: PO_REVIEW_MAX_PAGE_SIZE }, ctrl.signal)
+    // every page (2026-12-01, audit K2): was one page of 500 -> POs past it missing, the count stuck at 500
+    listAllPoReview({ status: PO_STATUS.NEEDS_REVIEW }, ctrl.signal)
       .then((items) => {
         const next = items.map(toRow)
         setRows(next)

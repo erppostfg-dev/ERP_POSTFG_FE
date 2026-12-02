@@ -1,11 +1,14 @@
 import { useMemo, useState } from 'react'
 import { SlidersHorizontal, Truck } from 'lucide-react'
-import { Badge, Button, Drawer, PageTitle } from '../../components/ui'
+import { Badge, Button, Drawer, PageTitle, SubTabs } from '../../components/ui'
 import { DataGrid, FilterPanel, PrimaryBtn, SectionToolbar, exportRows, inputCls, useSection, type FilterDef } from '../../components/kit'
 import { Reveal } from '../../components/shell'
 import {
   CITIES, FACILITIES, OPS_CHANNELS, SHIPMENTS, ST_WAREHOUSE, TRANSPORTERS, daysUntil, fmtDate, shipmentCriticality, type ColKind, type Shipment,
 } from '../../lib/ops'
+import { useUrlParam } from '../../lib/urlState'
+import { PATHS, PO_WORKING_TAB_LABEL, PO_WORKING_TAB_PARAM, PO_WORKING_TABS, type PoWorkingTab } from '../../constants/pages'
+import ShortSkus from './ShortSkus'
 
 type Row = Shipment & { priority: number; crit: 'Critical' | 'High' | 'Medium' | 'Low'; score: number; dLeft: number | null }
 const CRIT_TONE = { Critical: 'crit', High: 'warn', Medium: 'info', Low: 'neutral' } as const
@@ -17,7 +20,19 @@ const COLS: [string, keyof Row, ColKind][] = [
   ['Rates/kg', 'ratePerKg', 'money'], ['Remarks (Planning)', 'remarksPlanning', 'text'],
 ]
 
+/** Open PO Working (renamed 2026-12-01) with SKUs Short as its second tab (was its own page; layout to be designed later, user). */
 export default function POWorking({ prio, setPrio }: { prio: Record<string, number>; setPrio: (p: Record<string, number>) => void }) {
+  const tabs = Object.values(PO_WORKING_TABS)
+  const [tab, setTab] = useUrlParam<PoWorkingTab>(PATHS.PO_WORKING, PO_WORKING_TAB_PARAM, (v) => (tabs as string[]).includes(v), PO_WORKING_TABS.POS)
+  return (
+    <div className="space-y-5">
+      <SubTabs value={tab} onChange={setTab} tabs={tabs.map((k) => ({ key: k, label: PO_WORKING_TAB_LABEL[k] }))} />
+      {tab === PO_WORKING_TABS.SKUS_SHORT ? <ShortSkus priority={prio} /> : <OpenPos prio={prio} setPrio={setPrio} />}
+    </div>
+  )
+}
+
+function OpenPos({ prio, setPrio }: { prio: Record<string, number>; setPrio: (p: Record<string, number>) => void }) {
   const [edits, setEdits] = useState<Record<string, Partial<Shipment>>>({})
   const [prioOpen, setPrioOpen] = useState(false)
   const [sel, setSel] = useState<Row | null>(null)
@@ -44,7 +59,7 @@ export default function POWorking({ prio, setPrio }: { prio: Record<string, numb
 
   return (
     <div className="space-y-5">
-      <PageTitle title="PO Working" sub={<>All active POs until delivered · ranked by appointment urgency × channel priority · <span className="text-crit">{counts.Critical} critical</span>, {counts.High} high</>} />
+      <PageTitle title="Open PO Working" sub={<>All active POs until delivered · ranked by appointment urgency × channel priority · <span className="text-crit">{counts.Critical} critical</span>, {counts.High} high</>} />
 
       <SectionToolbar q={s.q} setQ={s.setQ} placeholder="Search PO number, UID, channel…" filtersOpen={s.open} onToggleFilters={() => s.setOpen(!s.open)} activeFilters={s.active}
         entity="PO Working updates" onExport={(e) => exportRows('po_working', e, COLS, s.filtered)}

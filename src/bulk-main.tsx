@@ -6,6 +6,8 @@ import { QUERY_CACHE } from './constants/ui'
 import './index.css'
 import { blockNumberStepping } from './lib/numberInputs'
 import { ErrorBoundary } from './components/ErrorBoundary'
+import { SessionExpiredBanner } from './components/SessionExpiredBanner'
+import { BULK_ENDPOINT } from './constants/bulkOrders'
 import { reloadOnStaleChunks } from './lib/staleChunks'
 import { initTheme } from './lib/theme'
 
@@ -30,6 +32,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ErrorBoundary scope="app">
       <QueryClientProvider client={queryClient}>
+        <SessionExpiredBanner signInPath={BULK_ENDPOINT.GOOGLE} />
         <BulkApp />
       </QueryClientProvider>
     </ErrorBoundary>

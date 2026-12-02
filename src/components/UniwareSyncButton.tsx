@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from './ui'
-import { getUniwareSync, startUniwareSync } from '../api/poOverview'
-import { UNIWARE_SYNC_REFRESH_MS, UNIWARE_SYNC_TEXT as T } from '../constants/poOverview'
+import { getUniwareSync, setUniwareSyncEnabled, startUniwareSync } from '../api/poOverview'
+import { UNIWARE_SYNC_REFRESH_MS, UNIWARE_SYNC_SWITCH_ROLES, UNIWARE_SYNC_TEXT as T } from '../constants/poOverview'
+import { useAuth } from '../auth/AuthContext'
 import { istDateTime } from '../lib/time'
 import { errorText, outsideErrorText } from '../lib/friendlyError'
 import { OUTSIDE_SERVICE } from '../constants/errors'
@@ -14,6 +15,8 @@ import { OUTSIDE_SERVICE } from '../constants/errors'
  */
 export function UniwareSyncButton({ canSync }: { canSync: boolean }) {
   const qc = useQueryClient()
+  const auth = useAuth()
+  const canSwitch = auth.status === 'signedIn' && auth.user.roles.some((r) => UNIWARE_SYNC_SWITCH_ROLES.includes(r))
   const [note, setNote] = useState('')
   const status = useQuery({ queryKey: ['po-overview', 'uniware-sync'], queryFn: ({ signal }) => getUniwareSync(signal), refetchInterval: UNIWARE_SYNC_REFRESH_MS })
   const s = status.data
@@ -37,6 +40,28 @@ export function UniwareSyncButton({ canSync }: { canSync: boolean }) {
       void status.refetch()
     }
   }
+  // ON / OFF (2026-12-01): admin / developer; OFF = nothing read from Uniware, the Uniware columns keep their last values
+  const enabled = s?.settings?.enabled !== false
+  const flip = async () => {
+    if (enabled && !window.confirm(T.CONFIRM_OFF)) return
+    setNote('')
+    try {
+      await setUniwareSyncEnabled(!enabled)
+      await status.refetch()
+    } catch (e) {
+      setNote(T.FAILED(errorText(e)))
+    }
+  }
+  const switchBtn = canSwitch && s && <Button onClick={() => void flip()}>{enabled ? T.TURN_OFF : T.TURN_ON}</Button>
+  if (s && !enabled) {
+    return (
+      <div className="flex flex-wrap items-center gap-2 text-[12px]">
+        <span className="font-medium text-warn" title={T.OFF_BY(s.settings?.changedBy ?? null, s.settings?.changedAt ? istDateTime(s.settings.changedAt) : null)}>{T.OFF}</span>
+        {switchBtn}
+        {note && <span className="text-ink-600">{note}</span>}
+      </div>
+    )
+  }
   return (
     <div className="flex flex-wrap items-center gap-2 text-[12px] text-ink-600" title={T.HINT}>
       <span className={s?.lastError ? 'text-warn' : ''}>
@@ -49,6 +74,7 @@ export function UniwareSyncButton({ canSync }: { canSync: boolean }) {
           </Button>
         </span>
       )}
+      {switchBtn}
       {note && <span>{note}</span>}
     </div>
   )

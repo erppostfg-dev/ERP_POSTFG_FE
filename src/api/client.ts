@@ -1,7 +1,8 @@
-import { API_BASE_URL, ERROR_CODE } from '../constants/auth'
+import { API_BASE_URL, AUTH_ENDPOINTS, ERROR_CODE } from '../constants/auth'
 import { rememberError } from '../lib/lastError'
 import { messageForStatus, plainMessage } from '../lib/friendlyError'
 import { flushClientErrors, reportClientError } from '../lib/clientErrors'
+import { notifySignedOut } from '../lib/session'
 
 /*
  * Every backend call goes through here: the session cookie is sent (credentials: 'include'), success bodies are
@@ -36,6 +37,8 @@ const failure = (res: Response, body: unknown, path: string): ApiError => {
   const requestId = err?.requestId ?? res.headers.get('X-Request-Id') ?? undefined
   // kept for "Report a problem" (lib/lastError.ts); a signed-out check is not an error the person saw
   if (res.status !== 401) rememberError({ status: res.status, code, message: raw, requestId, path })
+  // signed out while working (2026-12-01): the banner offers sign-in again (the start-up 'who am I' check is not it)
+  else if (!path.startsWith(AUTH_ENDPOINTS.ME)) notifySignedOut()
   // no JSON error body = not our backend's answer (a proxy / gateway page): only the sentence of its kind
   return new ApiError(res.status, code, err ? raw : '', err?.details, requestId)
 }
@@ -49,6 +52,13 @@ const networkFailure = () => {
 }
 
 export const apiUrl = (path: string) => `${API_BASE_URL}${path}`
+/**
+ * The screen the person is on, logged with each call (2026-12-01: Admin > Monitor > People & Errors timelines). Only
+ * when the API is on this page's own address (prod / dev): a custom header to another address would add a CORS check
+ * to every call (the Bulk portal, a laptop).
+ */
+const sameOrigin = (() => { try { return new URL(API_BASE_URL, window.location.href).origin === window.location.origin } catch { return false } })()
+const pageHeader = (): Record<string, string> => (sameOrigin ? { 'X-Page': window.location.pathname.slice(0, 200) } : {})
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   let res: Response
@@ -56,7 +66,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     res = await fetch(apiUrl(path), {
       ...init,
       credentials: 'include',
-      headers: { Accept: 'application/json', ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...init.headers },
+      headers: { Accept: 'application/json', ...pageHeader(), ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...init.headers },
     })
   } catch (e) {
     if (isCancelled(e)) throw e // the page stopped this request (left / reloaded): not a connection problem

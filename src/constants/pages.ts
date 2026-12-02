@@ -79,6 +79,12 @@ export const isDummyPage = (path: string) => SHOW_DUMMY_MARK && !LIVE_PAGES.has(
  */
 export const RAIL_PAGES: ReadonlySet<string> = new Set<string>([PATHS.PO_OVERVIEW, PATHS.D2C_TRANSFERS])
 
+/** Open PO Working's tabs (2026-12-01): ?tab=skus-short = SKUs Short (was its own page). */
+export const PO_WORKING_TAB_PARAM = 'tab'
+export const PO_WORKING_TABS = { POS: 'pos', SKUS_SHORT: 'skus-short' } as const
+export type PoWorkingTab = (typeof PO_WORKING_TABS)[keyof typeof PO_WORKING_TABS]
+export const PO_WORKING_TAB_LABEL: Record<PoWorkingTab, string> = { pos: 'Open POs', 'skus-short': 'SKUs Short' }
+
 /** Where the app opens after sign-in. */
 export const HOME_PATH = PATHS.PO_OVERVIEW
 
@@ -111,11 +117,12 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       // PO Processing & Review first, then PO Overview (user, 2026-10-26).
       { path: PATHS.PO_REVIEW, label: 'PO Processing & Review' },
-      { path: PATHS.PO_OVERVIEW, label: 'PO Overview' },
-      { path: PATHS.PO_WORKING, label: 'PO Working' },
+      // Renamed 2026-12-01 (user); addresses unchanged.
+      { path: PATHS.PO_OVERVIEW, label: 'PO Overview (PEP IMS)' },
+      { path: PATHS.PO_WORKING, label: 'Open PO Working' },
       { path: PATHS.D2C_TRANSFERS, label: 'D2C Internal Transfers' },
       { path: PATHS.AMAZON_INBOUND, label: 'Channel Pulls' },
-      { path: PATHS.SKUS_SHORT, label: 'SKUs Short' },
+      // SKUs Short: a tab of Open PO Working since 2026-12-01 (user); its old address opens that tab.
       { path: PATHS.OPS_ANALYTICS, label: 'Analytics' },
     ],
   },

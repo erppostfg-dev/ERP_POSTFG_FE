@@ -52,8 +52,9 @@ export type ApprovalListMeta = {
 /** The list's filters as query values (APPROVAL_FILTER keys; lists are sent comma-separated = any of them). */
 export type ApprovalFilters = Partial<Record<string, string | string[]>>
 
-export const listApprovals = (status: ApprovalStatus, q: string, filters: ApprovalFilters = {}, signal?: AbortSignal) => {
-  const p = new URLSearchParams({ status, pageSize: String(APPROVALS_PAGE_SIZE) })
+export const listApprovals = (status: ApprovalStatus, q: string, filters: ApprovalFilters = {}, signal?: AbortSignal, page = 1) => {
+  // page (2026-12-01, audit K3): the tabs page through the server's total (was the newest APPROVALS_PAGE_SIZE only)
+  const p = new URLSearchParams({ status, pageSize: String(APPROVALS_PAGE_SIZE), page: String(page) })
   if (q.trim()) p.set('q', q.trim())
   for (const [k, v] of Object.entries(filters)) {
     const s = Array.isArray(v) ? v.join(',') : v
