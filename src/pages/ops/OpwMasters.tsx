@@ -266,14 +266,21 @@ function BulkDialog({ def, canEdit, options, current, onClose, onSaved }: {
     try {
       const XLSX = await import('xlsx')
       const book = XLSX.read(new Uint8Array(await f.arrayBuffer()), { type: 'array' })
-      const ws = book.Sheets['Fill here'] ?? book.Sheets[book.SheetNames[0]]
-      const grid = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: true, defval: '' })
-      const head = (grid[0] ?? []).map((h) => str(h).replace(/\s*\*\s*$/, '').trim().toLowerCase())
       // a column is found by its label or its key (a CSV written by hand)
-      const at = cols.map((c) => { const i = head.indexOf(c.label.toLowerCase()); return i >= 0 ? i : head.indexOf(c.key.toLowerCase()) })
-      if (!at.some((i) => i >= 0)) throw new Error(T.BULK_NO_HEADER(cols.map((c) => c.label)))
+      const columnsOf = (grid: unknown[][]) => {
+        const head = (grid[0] ?? []).map((h) => str(h).replace(/\s*\*\s*$/, '').trim().toLowerCase())
+        return cols.map((c) => { const i = head.indexOf(c.label.toLowerCase()); return i >= 0 ? i : head.indexOf(c.key.toLowerCase()) })
+      }
+      // 'Fill here' first, else the first sheet whose row 1 has a known column (a file with a 'How to fill' sheet in front)
+      const names = ['Fill here', ...book.SheetNames.filter((n) => n !== 'Fill here')].filter((n) => book.Sheets[n])
+      const sheets = names.map((n) => XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[n], { header: 1, raw: true, defval: '' }))
+      const grid = sheets.find((g) => columnsOf(g).some((i) => i >= 0))
+      if (!grid) throw new Error(T.BULK_NO_HEADER(cols.map((c) => c.label)))
+      const at = columnsOf(grid)
+      const fieldKeys = def.fields.map((f) => f.key)
+      // a row with only its key and every field empty changes nothing: left out (an empty cell keeps the value)
       const rows = grid.slice(1).map((cells) => Object.fromEntries(cols.map((c, j) => [c.key, at[j] >= 0 ? str(cells[at[j]]).trim() : ''])))
-        .filter((r) => Object.values(r).some(Boolean))
+        .filter((r) => fieldKeys.some((k) => r[k]))
       if (!rows.length) throw new Error(T.BULK_NO_ROWS)
       setFile({ name: f.name, rows })
       setPlan(await checkOpwBulk(def.type, rows, remark || undefined))
