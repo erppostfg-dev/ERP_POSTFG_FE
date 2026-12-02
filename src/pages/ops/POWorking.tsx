@@ -9,6 +9,7 @@ import {
 import { useUrlParam } from '../../lib/urlState'
 import { PATHS, PO_WORKING_TAB_LABEL, PO_WORKING_TAB_PARAM, PO_WORKING_TABS, type PoWorkingTab } from '../../constants/pages'
 import ShortSkus from './ShortSkus'
+import OpwMasters from './OpwMasters'
 
 type Row = Shipment & { priority: number; crit: 'Critical' | 'High' | 'Medium' | 'Low'; score: number; dLeft: number | null }
 const CRIT_TONE = { Critical: 'crit', High: 'warn', Medium: 'info', Low: 'neutral' } as const
@@ -27,7 +28,7 @@ export default function POWorking({ prio, setPrio }: { prio: Record<string, numb
   return (
     <div className="space-y-5">
       <SubTabs value={tab} onChange={setTab} tabs={tabs.map((k) => ({ key: k, label: PO_WORKING_TAB_LABEL[k] }))} />
-      {tab === PO_WORKING_TABS.SKUS_SHORT ? <ShortSkus priority={prio} /> : <OpenPos prio={prio} setPrio={setPrio} />}
+      {tab === PO_WORKING_TABS.SKUS_SHORT ? <ShortSkus priority={prio} /> : tab === PO_WORKING_TABS.MASTERS ? <OpwMasters /> : <OpenPos prio={prio} setPrio={setPrio} />}
     </div>
   )
 }
