@@ -50,7 +50,13 @@ export const ADMIN_TEXT = {
   SUB: 'Add people, give them a role (which pages they can open, view or edit), a PO Overview team and facilities. They get a welcome email and sign in with Google.',
   ADD_USER: 'Add user',
   FIXED_ROLES: 'Roles are a fixed list. To add a new role, ask the developer (it is added with a migration).',
-  SYSTEM_ROLE: 'Built-in role: full access to every page. It cannot be changed here.',
+  SYSTEM_ROLE: 'Built-in role: Edit on every page, new pages included. It cannot be changed here.',
+  /** Admin / developer have every special permission whatever is saved (2026-12-02: Admin's pages became editable). */
+  CAPABILITY_ALWAYS_ON: 'Always on',
+  /** A new page starts Hidden for every role except Developer (2026-12-02, user). */
+  NEW_PAGE_HIDDEN: 'A new page starts Hidden for every role (Developer always has Edit).',
+  /** Developers only: a sidebar page the backend's page list does not have = hidden for everyone. */
+  PAGES_MISSING: (labels: string) => `Not in the backend page list, so hidden for everyone: ${labels}. Add it to PAGES in POST_FG src/constants/auth.ts.`,
   NO_ADMIN_PAGE: 'Users & Roles stays with admins and developers; it cannot be given to a role.',
   EMAIL_NOT_SENT: 'Not sent',
   ADDED: (email: string, emailed: boolean) => `${email} added.${emailed ? ' The welcome email is on its way.' : ''}`,
