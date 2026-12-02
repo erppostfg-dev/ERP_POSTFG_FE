@@ -109,7 +109,8 @@ export interface WhSummaryRow {
 
 export interface IntransitRun {
   id: string
-  kind: 'report' | Source
+  /** qc_report: a build of the quick-commerce / B2B report (2026-12-02). */
+  kind: 'report' | 'qc_report' | Source
   status: RunStatus
   asOf: string | null
   /** Report: { fetchFirst, toFetch, step: 'fetching <source>' | 'building' | 'done', progress: last log line }. Fetch: { date, only }. */
@@ -218,15 +219,20 @@ export const getDay = (date: string, signal?: AbortSignal) => pv() ? P.previewDa
  */
 export function uploadInput(name: string, file: File, date: string, onProgress?: (p: number) => void): Promise<SavedInput> {
   if (pv()) return P.previewUpload(name, file, date, onProgress)
+  return xhrUpload<SavedInput>(`${E}/inputs/${enc(name)}?date=${date}`, file, onProgress)
+}
+
+/** A multipart upload ("file") with progress (0..1); the answer's data, or an ApiError with the server's details. */
+function xhrUpload<T>(path: string, file: File, onProgress?: (p: number) => void): Promise<T> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
-    xhr.open('POST', apiUrl(`${E}/inputs/${enc(name)}?date=${date}`))
+    xhr.open('POST', apiUrl(path))
     xhr.withCredentials = true
     xhr.setRequestHeader('Accept', 'application/json')
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total)
     xhr.onerror = () => reject(new ApiError(0, ERROR_CODE.NETWORK, 'Cannot reach the server'))
     xhr.onload = () => {
-      let body: { data?: SavedInput; error?: { code: string; message: string; details?: unknown } } | null = null
+      let body: { data?: T; error?: { code: string; message: string; details?: unknown } } | null = null
       try { body = JSON.parse(xhr.responseText) } catch { /* not JSON */ }
       if (xhr.status >= 200 && xhr.status < 300 && body?.data) return resolve(body.data)
       const err = body?.error
@@ -397,6 +403,63 @@ async function saveFrom(path: string, fallbackName: string): Promise<void> {
 }
 
 export const downloadReport = (id: string) => saveFrom(`${E}/runs/${id}/report`, `Intransit_Stock_Report_run${id}.xlsx`)
+
+// ---- the quick-commerce / B2B report (POST_FG 2026-12-02, /intransit/qc/...) ----------------------------------------
+
+/** One QC file for a day (GET /intransit/qc/day). */
+export interface QcFile {
+  name: string
+  channel: string
+  /** soh = the portal's stock on hand (a copy per day); grn = the GRN history (merged from every file / mail). */
+  kind: 'soh' | 'grn'
+  /** soh: date = the day's own copy, earlier = an earlier day's (day), missing; grn: history | missing. */
+  state: 'date' | 'earlier' | 'history' | 'missing'
+  day: string | null
+  at: string | null
+  byName: string | null
+  /** upload | mail | build ... */
+  source: string | null
+  /** grn: rows in the history. */
+  rows: number | null
+  /** grn: the subject of the mail it comes by (read at each build for today), null = uploaded by hand. */
+  mail: string | null
+  required: string[]
+}
+
+export interface QcDay {
+  date: string
+  today: string
+  files: QcFile[]
+  days: { date: string; run: { id: string; status: RunStatus } | null }[]
+  latestRun: IntransitRun | null
+  running: IntransitRun[]
+}
+
+/** A channel of a QC build (result.channels). */
+export interface QcChannelRow {
+  channel: string
+  sohUnits: number
+  intransitUnits: number
+  units: number
+  gmv: number
+  cogs: number
+  cogsSplit: number
+  unpricedUnits: number
+}
+
+/** What a QC build used (result.inputsUsed). */
+export interface QcInputUsed { name: string; from: 'date' | 'earlier' | 'history' | 'pepims' | 'missing'; day: string | null; at: string | null }
+
+const NO_QC_DAY = (date: string): QcDay => ({ date, today: date, files: [], days: [], latestRun: null, running: [] })
+
+export const getQcDay = (date: string, signal?: AbortSignal) => pv() ? Promise.resolve(NO_QC_DAY(date)) : api<QcDay>(`${E}/qc/day?date=${date}`, { signal })
+/** POST /intransit/qc/inputs/:name?date=: CSV or xlsx; a GRN file is merged into its history. */
+export const uploadQcInput = (name: string, file: File, date: string, onProgress?: (p: number) => void) =>
+  xhrUpload<{ name: string; rows: number; historyRows: number | null }>(`${E}/qc/inputs/${enc(name)}?date=${date}`, file, onProgress)
+export const startQcReport = (asOf: string) => api<IntransitRun>(`${E}/qc/runs`, { method: 'POST', body: JSON.stringify({ asOf }) })
+export const listQcRuns = (signal?: AbortSignal) => pv() ? Promise.resolve([] as IntransitRun[]) : api<IntransitRun[]>(`${E}/qc/runs`, { signal })
+export const downloadQcReport = (id: string, asOf: string | null) =>
+  saveFrom(`${E}/runs/${id}/report`, `QC_InTransit_SOH_Report_${(asOf ?? '').replace(/-/g, '')}_run${id}.xlsx`)
 /** GET /intransit/runs/:id/mail: the build's in-transit mail as it will be sent (opened in a new tab). */
 export const runMailUrl = (id: string) => apiUrl(`${E}/runs/${id}/mail`)
 /** POST /intransit/runs/:id/mail/send: that mail, with the build's Stock / B2C workbooks, to the "In-transit daily report" list. */
