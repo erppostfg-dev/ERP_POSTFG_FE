@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download, Plus, Search, Trash2, Upload } from 'lucide-react'
 import { ApiError } from '../../api/client'
-import { bulkDuplicateCheck, checkBulkReceivers, createBulkOrder, listBulkDepartments, listBulkLocations, listInstCustomers, listBulkOrders, updateBulkOrder, searchBulkSkus, type BulkLocation, type BulkOrderFull, type BulkOrderInput, type BulkReceiverInput, type BulkReceiverRow, type BulkReceiversChecked, type BulkSku } from '../../api/bulkOrders'
+import { bulkDuplicateCheck, checkBulkReceivers, createBulkOrder, listBulkLocations, listInstCustomers, listBulkOrders, updateBulkOrder, searchBulkSkus, type BulkLocation, type BulkOrderFull, type BulkOrderInput, type BulkReceiverInput, type BulkReceiverRow, type BulkReceiversChecked, type BulkSku } from '../../api/bulkOrders'
 import { Modal } from '../../components/ui'
 import { GroupedSelect } from '../../components/pickers'
 import { BULK_INSTITUTION_RE, BULK_STATUS, bulkHidesMoney, isMarketingLike, BULK_LINE_TOTAL_MIN, BULK_LIMIT, BULK_MODES, BULK_PRIORITIES, BULK_TEXT, BULK_TYPE, BULK_TYPE_LABEL, BULK_FAST_TRACK, BULK_PURPOSE_TYPES, type BulkType } from '../../constants/bulkOrders'
@@ -235,12 +235,6 @@ export default function BulkCreateOrder({ types, initial, onClose, onCreated }: 
       mode: initial.mode ?? BULK_MODES[1], priority: initial.priority, note: initial.note ?? '', fastTrackRemarks: initial.fastTrackRemarks ?? '', purpose: initial.purpose ?? '',
     }
     : { orderedBy: '', neededBy: '', receiverName: '', receiverPhone: '', mode: BULK_MODES[1], priority: BULK_PRIORITIES[0], note: '', fastTrackRemarks: '', purpose: '' })
-  // 2026-12-02: Marketing / Head office department + use (pick the Uniware channel for our team)
-  const [department, setDepartment] = useState(initial?.department ?? '')
-  const [channelUse, setChannelUse] = useState(initial?.channelUse ?? 'marketing')
-  const departments = useQuery({ queryKey: ['bulk', 'departments'], queryFn: listBulkDepartments, enabled: isMarketingLike(type), staleTime: 300_000 })
-  const depUses = departments.data?.find((x) => x.code === department)?.uses ?? []
-  const depBody = isMarketingLike(type) && department ? { department, channelUse: depUses.includes(channelUse) ? channelUse : depUses[0] ?? channelUse } : {}
   // v2 1d: a field's error shows once it was left (blur), and every error on the Review step
   const [touched, setTouched] = useState<Set<string>>(new Set())
   // v2 1e: an edit says why (required, kept in the history)
@@ -471,7 +465,6 @@ export default function BulkCreateOrder({ types, initial, onClose, onCreated }: 
       priority: form.priority,
       ...(form.priority === BULK_FAST_TRACK && form.fastTrackRemarks.trim() ? { fastTrackRemarks: form.fastTrackRemarks.trim() } : {}),
       ...(BULK_PURPOSE_TYPES.includes(type) && form.purpose.trim() ? { purpose: form.purpose.trim() } : {}),
-      ...depBody,
       ...(form.note.trim() ? { note: form.note.trim() } : {}),
       // only the lines already complete (a SKU + a whole qty)
       lines: parsed.filter((l) => l.sku && Number.isInteger(l.q) && l.q >= 1).map((l) => (noMoney ? { pepCode: l.sku!.pepCode, qty: l.q } : { pepCode: l.sku!.pepCode, qty: l.q, discountPct: l.d })),
@@ -503,7 +496,6 @@ export default function BulkCreateOrder({ types, initial, onClose, onCreated }: 
       priority: form.priority,
       ...(form.priority === BULK_FAST_TRACK ? { fastTrackRemarks: form.fastTrackRemarks.trim() } : {}),
       ...(BULK_PURPOSE_TYPES.includes(type) && form.purpose.trim() ? { purpose: form.purpose.trim() } : {}),
-      ...depBody,
       ...(form.note.trim() ? { note: form.note.trim() } : {}),
       lines: parsed.map((l) => (noMoney ? { pepCode: l.sku!.pepCode, qty: l.q } : { pepCode: l.sku!.pepCode, qty: l.q, discountPct: l.d })),
       ...receiverParts(false),
@@ -665,21 +657,6 @@ export default function BulkCreateOrder({ types, initial, onClose, onCreated }: 
             </>}
             {multi && <ReceiverQty skus={skuList} qty={qty1} onChange={(code, v) => setQty1((q) => ({ ...q, [code]: v }))} />}
             {isMarketingLike(type) && <Field label={BULK_TEXT.MODE}><Choice value={form.mode} options={BULK_MODES} onChange={(v) => set({ mode: v })} /></Field>}
-            {isMarketingLike(type) && (
-              <Field label={BULK_TEXT.DEPARTMENT} hint={BULK_TEXT.DEPARTMENT_HINT}>
-                <div className="flex flex-wrap gap-2">
-                  <select className={`${input} min-w-0 flex-1`} value={department} onChange={(e) => setDepartment(e.target.value)}>
-                    <option value="">{BULK_TEXT.DEPARTMENT_PICK}</option>
-                    {(departments.data ?? []).map((x) => <option key={x.code} value={x.code}>{x.name} ({x.code})</option>)}
-                  </select>
-                  {depUses.length > 1 && (
-                    <select aria-label={BULK_TEXT.CHANNEL_USE} className={`${input} w-auto`} value={depUses.includes(channelUse) ? channelUse : depUses[0]} onChange={(e) => setChannelUse(e.target.value)}>
-                      {depUses.map((u) => <option key={u} value={u}>{BULK_TEXT.CHANNEL_USE_LABEL[u] ?? u}</option>)}
-                    </select>
-                  )}
-                </div>
-              </Field>
-            )}
             {BULK_PURPOSE_TYPES.includes(type) && <Field label={BULK_TEXT.PURPOSE} hint={BULK_TEXT.PURPOSE_HINT}><input className={input} value={form.purpose} onChange={(e) => set({ purpose: e.target.value })} /></Field>}
             <Field label={BULK_TEXT.NOTE} hint={BULK_TEXT.NOTE_HINT} wide><textarea rows={2} className={input} value={form.note} onChange={(e) => set({ note: e.target.value })} /></Field>
           </div>
@@ -788,7 +765,6 @@ export default function BulkCreateOrder({ types, initial, onClose, onCreated }: 
               <div className="text-ink-600">{BULK_TYPE_LABEL[type]} · {brand} · {form.priority}{isMarketingLike(type) ? ` · ${form.mode}` : ''}</div>
               <div className="mt-2 text-ink-600">{BULK_TEXT.NEEDED_BY}: <span className="text-ink-900">{form.neededBy || '–'}</span></div>
               {form.priority === BULK_FAST_TRACK && form.fastTrackRemarks.trim() && <div className="text-ink-600">“{form.fastTrackRemarks.trim()}”</div>}
-              {isMarketingLike(type) && department && <div className="text-ink-600">{BULK_TEXT.DEPARTMENT}: <span className="text-ink-900">{departments.data?.find((x) => x.code === department)?.name ?? department}{depUses.length > 1 ? ` · ${BULK_TEXT.CHANNEL_USE_LABEL[depBody.channelUse ?? ''] ?? ''}` : ''}</span></div>}
               {BULK_PURPOSE_TYPES.includes(type) && form.purpose.trim() && <div className="text-ink-600">{BULK_TEXT.PURPOSE}: <span className="text-ink-900">{form.purpose.trim()}</span></div>}
             </div>
             {multi ? (

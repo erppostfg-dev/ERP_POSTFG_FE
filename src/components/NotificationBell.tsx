@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, Megaphone, Send } from 'lucide-react'
+import { Bell, ExternalLink, Megaphone, Reply, Send } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import {
   feedbackNotifications, feedbackNotificationsKey, readFeedbackNotifications, type FeedbackNotification, type FeedbackNotifications,
 } from '../api/feedback'
 import { FEEDBACK_BELL_REFRESH_MS, FEEDBACK_BELL_TEXT as T } from '../constants/feedback'
 import { markNoticesSeen, myNotices, noticesKey, type MyNotices } from '../api/notices'
-import { NOTICE_BELL_OUT_MS, NOTICE_REVEAL_OUT_MS, NOTICE_TOAST_MS, NOTICES_REFRESH_MS, NOTICES_TEXT as NT } from '../constants/notices'
+import { NOTICE_BELL_OUT_MS, NOTICE_REVEAL_OUT_MS, NOTICES_REFRESH_MS, NOTICES_TEXT as NT } from '../constants/notices'
 import { NoticeRow, NoticeSendForm } from './NoticesPanel'
 import { useLeaving } from '../lib/useLeaving'
 import { PATHS, URL_PARAM } from '../constants/pages'
@@ -20,7 +20,10 @@ import { istDateTime } from '../lib/time'
  * and when the tab comes back into focus.
  * Notices (2026-11-10): short one-way notes people send (kept 2 days) sit ABOVE Feedback's in the same panel, with
  * "Send notice" on top. Opening the bell marks every notice read (no read receipts); the ones new at that moment stay
- * tinted while the panel is open. A new notice while the panel is closed pops up under the bell for a few seconds.
+ * tinted while the panel is open.
+ * 2026-12-02 (user: "they see only the number, nobody opens it"): unread notices show as a CARD in the bottom-right
+ * corner (all of the text, sender, time, link), oldest first ("1 of 3", Next); it stays until OK (= read, like opening
+ * the bell), comes back after a reload until then, never blocks the screen. Reply opens the bell.
  */
 
 const line = (n: FeedbackNotification) =>
@@ -52,27 +55,22 @@ export function NotificationBell() {
   const toggle = () => {
     if (open) return setOpen(false)
     setOpen(true)
-    setToast(null)
     if (nb?.unread) {
       setFresh(new Set(nb.items.filter((n) => !n.read).map((n) => n.id)))
       markNoticesSeen().then(saveNotices).catch(() => undefined)
     } else setFresh(new Set())
   }
 
-  // a new unread notice while the panel is closed: show it under the bell for a few seconds (not on first load)
-  const [toast, setToast] = useState<{ from: string; text: string } | null>(null)
-  const newest = useRef<string | null | undefined>(undefined)
-  useEffect(() => {
-    if (!nb) return
-    const top = nb.items.find((n) => !n.sent && !n.read)
-    if (newest.current !== undefined && top && top.id !== newest.current && !open) setToast({ from: top.from.name, text: top.text })
-    newest.current = top?.id ?? newest.current ?? null
-  }, [nb, open])
-  useEffect(() => {
-    if (!toast) return
-    const t = setTimeout(() => setToast(null), NOTICE_TOAST_MS)
-    return () => clearTimeout(t)
-  }, [toast])
+  // the corner card: unread notices received (oldest first) until OK; hidden while the bell panel is open
+  const pending = nb?.enabled ? nb.items.filter((n) => !n.sent && !n.read).reverse() : []
+  const [cardAt, setCardAt] = useState(0)
+  const card = pending[Math.min(cardAt, pending.length - 1)]
+  const okCard = () => {
+    setCardAt(0)
+    // shown read at once; a failed call brings it back on the next ask (every 30 s)
+    if (nb) saveNotices({ ...nb, unread: 0, items: nb.items.map((n) => (n.sent ? n : { ...n, read: true })) })
+    markNoticesSeen().then(saveNotices).catch(() => undefined)
+  }
 
   // outside click / Esc closes it (re-attached each render, as usePopover does, so it always sees the current state)
   useEffect(() => {
@@ -102,12 +100,35 @@ export function NotificationBell() {
           </span>
         )}
       </button>
-      {toast && !open && (
-        <button type="button" onClick={toggle}
-          className="pf-tab-in absolute right-0 top-10 z-50 w-72 max-w-[calc(100vw-2rem)] rounded-[var(--radius-card)] border border-primary/30 bg-surface px-3 py-2 text-left shadow-lg">
-          <span className="flex items-center gap-1.5 text-[12px] font-semibold text-primary"><Megaphone className="size-3.5" />{NT.NEW_FROM(toast.from)}</span>
-          <span className="mt-0.5 line-clamp-2 block text-[12.5px] text-ink-900">{toast.text}</span>
-        </button>
+      {card && !panel.shown && (
+        <div role="status" aria-live="polite"
+          className="pf-pop-in fixed bottom-4 right-4 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-[var(--radius-card)] border border-primary/30 bg-surface p-3 text-left shadow-lg">
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex min-w-0 items-center gap-1.5 text-[12px] font-semibold text-primary">
+              <Megaphone className="size-3.5 shrink-0" /><span className="truncate">{NT.NEW_FROM(card.from.name)}{card.to === 'everyone' ? ` ${NT.CARD_TO_ALL}` : ''}</span>
+            </span>
+            {pending.length > 1 && <span className="shrink-0 text-[11px] text-ink-400 tabular-nums">{NT.CARD_COUNT(Math.min(cardAt, pending.length - 1) + 1, pending.length)}</span>}
+          </div>
+          <div className="mt-0.5 text-[11px] text-ink-400">{istDateTime(card.createdAt)}</div>
+          {card.replyQuote && <div className="mt-1 truncate text-[11.5px] text-ink-400">{NT.RE(card.replyQuote)}</div>}
+          <p className="mt-1.5 max-h-48 overflow-y-auto whitespace-pre-wrap break-words text-[13px] text-ink-900">{card.text}</p>
+          <div className="mt-2.5 flex items-center gap-2">
+            {card.link && (
+              <button type="button" onClick={() => void navigate(card.link!)} className="inline-flex items-center gap-1 text-[12px] font-semibold text-primary hover:underline">
+                <ExternalLink className="size-3" />{NT.OPEN_LINK}
+              </button>
+            )}
+            {card.canReply && (
+              <button type="button" onClick={toggle} className="inline-flex items-center gap-1 text-[12px] font-semibold text-ink-600 hover:text-ink-900">
+                <Reply className="size-3" />{NT.REPLY}
+              </button>
+            )}
+            <span className="flex-1" />
+            {cardAt < pending.length - 1
+              ? <button type="button" onClick={() => setCardAt((i) => i + 1)} className="pf-press rounded-md border border-line px-3 py-1 text-[12px] font-semibold text-ink-900 hover:bg-alt">{NT.NEXT}</button>
+              : <button type="button" onClick={okCard} className="pf-press rounded-md bg-primary px-4 py-1 text-[12px] font-semibold text-white hover:opacity-90">{NT.OK}</button>}
+          </div>
+        </div>
       )}
       {panel.shown && (
         <div className={`${panel.leaving ? 'pf-bell-out' : 'pf-bell-in'} absolute right-0 top-10 z-50 w-96 max-w-[calc(100vw-2rem)] rounded-[var(--radius-card)] border border-line bg-surface shadow-lg`}>
