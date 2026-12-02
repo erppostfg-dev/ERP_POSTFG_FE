@@ -134,6 +134,8 @@ export interface IntransitRun {
     warnings?: string[]
     /** Report: GMV / Units / COGS per warehouse row, the in-transit mail's table (POST_FG stages/wh-summary.ts). */
     whSummary?: WhSummaryRow[]
+    /** Report: the same table of the Inventory Snapshot's unsynced (quarantined) stock, left out of the first (2026-12-02). */
+    whSummaryUnsynced?: WhSummaryRow[]
     /** Report: SKUs whose missing MRP / COGS / name the build filled (product master, Uniware, 20% of MRP). */
     skuFills?: number
     /** Report: S3 keys of the files it saved (Inputs.xlsx among them when the input files workbook was made). */
