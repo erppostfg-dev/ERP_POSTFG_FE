@@ -57,19 +57,25 @@ export function BulkOrdersTab({ onCount, canEdit }: { onCount: (n: number) => vo
     ...(view === VIEWS.ALL ? [{ key: 'status', label: BULK_TEXT.F_STATUS, type: 'multi' as const, options: STATUS_FILTER.map((x) => BULK_STATUS_LABEL[x] ?? x), placeholder: BULK_TEXT.F_ANY }] : []),
     { key: 'payment', label: BULK_TEXT.F_PAYMENT, type: 'multi', options: Object.values(BULK_PAYMENT_LABEL), placeholder: BULK_TEXT.F_ANY },
     { key: 'waiting', label: BULK_TEXT.F_WAITING, type: 'text', placeholder: BULK_TEXT.F_WAITING_HINT },
+    { key: 'unitsMin', label: BULK_TEXT.F_UNITS_MIN, type: 'text', placeholder: BULK_TEXT.F_UNITS_HINT },
+    { key: 'unitsMax', label: BULK_TEXT.F_UNITS_MAX, type: 'text', placeholder: BULK_TEXT.F_UNITS_HINT },
   ], [view])
   const typeLabels = Object.fromEntries(BULK_TYPES.map((t) => [t, BULK_TYPE_LABEL[t]]))
   const waitText = typeof filters.waiting === 'string' ? filters.waiting.trim() : ''
+  // 2026-12-02: total units from / to; anything but a whole number is ignored
+  const unitsOf = (v: unknown) => { const t = typeof v === 'string' ? v.trim() : ''; return /^\d{1,8}$/.test(t) ? Number(t) : undefined }
   const query = {
     type: codeOf(typeLabels, filters.type),
     status: view === VIEWS.PLACE ? BULK_LIST_READY : codeOf(BULK_STATUS_LABEL, filters.status),
     payment: codeOf(BULK_PAYMENT_LABEL, filters.payment),
     waitingDays: /^[1-9]\d{0,2}$/.test(waitText) ? Number(waitText) : undefined,
+    unitsMin: unitsOf(filters.unitsMin),
+    unitsMax: unitsOf(filters.unitsMax),
     q,
   }
 
   const list = useInfiniteQuery({
-    queryKey: ['bulk', 'team-orders', view, query.type, query.status, query.payment, query.waitingDays ?? 0, q],
+    queryKey: ['bulk', 'team-orders', view, query.type, query.status, query.payment, query.waitingDays ?? 0, query.unitsMin ?? '', query.unitsMax ?? '', q],
     queryFn: ({ pageParam }) => listTeamBulkOrders({ ...query, page: pageParam }),
     initialPageParam: 1,
     getNextPageParam: (last) => (last.meta.page * last.meta.pageSize < last.meta.total ? last.meta.page + 1 : undefined),

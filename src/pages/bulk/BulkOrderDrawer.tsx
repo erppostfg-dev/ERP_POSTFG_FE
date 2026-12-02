@@ -89,7 +89,7 @@ function StatusTimeline({ d }: { d: BulkOrderFull }) {
           <span className="font-mono font-semibold">{d.saleOrder.code}</span>
           <span className="text-[12px] text-ink-600">{BULK_TEXT.WAREHOUSE} <span className="font-mono text-ink-900">{d.saleOrder.facilityCode}</span></span>
           <span className="text-[12px] text-ink-600">{BULK_TEXT.UNIWARE_CHANNEL} <span className="font-mono text-ink-900">{d.saleOrder.uniwareChannel}</span></span>
-          <span className="text-[12px] text-ink-600">{BULK_TEXT.CUSTOMER_CODE} <span className="font-mono text-ink-900">{d.saleOrder.customerCode}</span></span>
+          <span className="text-[12px] text-ink-600">{BULK_TEXT.CUSTOMER_CODE} <span className="font-mono text-ink-900">{d.saleOrder.customerCode ?? BULK_TEXT.NO_CUSTOMER_CODE}</span></span>
         </div>
       )}
       {d.payment && (
@@ -331,6 +331,7 @@ export default function BulkOrderDrawer({ id, rights, load, teamCanUpload, teamC
               {row(BULK_TEXT.NEEDED_BY, d.neededBy ? day(d.neededBy) : "–")}
               {d.fastTrackRemarks && row(BULK_TEXT.FAST_TRACK_REMARKS, d.fastTrackRemarks)}
               {d.purpose && row(BULK_TEXT.PURPOSE, d.purpose)}
+              {d.department && row(BULK_TEXT.DEPARTMENT, `${d.department}${d.channelUse ? ` · ${BULK_TEXT.CHANNEL_USE_LABEL[d.channelUse] ?? d.channelUse}` : ''}`)}
               {d.receiverCount > 1 ? row(BULK_TEXT.DRAWER_RECEIVERS, String(d.receiverCount)) : <>
                 {row(BULK_TEXT.RECEIVER_NAME, d.receiverName)}
                 {row(BULK_TEXT.RECEIVER_PHONE, d.receiverPhone)}

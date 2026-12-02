@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle } from 'lucide-react'
 import { GroupedSelect } from '../../components/pickers'
 import { getBulkProcessOptions, hideBulkCustomer, processBulkOrder, type BulkCustomerMatch, type BulkOrderFull } from '../../api/bulkOrders'
-import { BULK_FIXED_PRICE, BULK_LIMIT, BULK_PAYMENT, BULK_TEXT } from '../../constants/bulkOrders'
+import { BULK_CUSTOMER_CODE_REQUIRED, BULK_FIXED_PRICE, BULK_LIMIT, BULK_PAYMENT, BULK_TEXT } from '../../constants/bulkOrders'
 import { rupees } from '../../lib/bulkPrice'
 import { errorText } from '../../lib/friendlyError'
 
@@ -35,7 +35,9 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
   // null = not touched: the newest saved code of the same delivery address is used (filled)
   const [picked, setPicked] = useState<Pick | null>(null)
   const auto = customers[0]?.matchedBy === 'address' ? customers[0] : null
-  const f: Pick = picked ?? (auto ? { uniwareChannel: auto.uniwareChannel, customerCode: auto.customerCode, fromId: auto.id } : { uniwareChannel: '', customerCode: '', fromId: null })
+  // 2026-12-02: no saved address -> the Uniware channel of the order's department + use + brand (still editable)
+  const depChannel = opts.data?.departmentChannel ?? ''
+  const f: Pick = picked ?? (auto ? { uniwareChannel: auto.uniwareChannel, customerCode: auto.customerCode, fromId: auto.id } : { uniwareChannel: depChannel, customerCode: '', fromId: null })
   const from = customers.find((c) => c.id === f.fromId) ?? null
   // still the saved values -> the person must tick that they checked them
   const fromSaved = from !== null && from.uniwareChannel === f.uniwareChannel.trim() && from.customerCode === f.customerCode.trim()
@@ -59,7 +61,9 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
     },
     onError: (e: Error) => setError(errorText(e)),
   })
-  const ready = !!facilityCode && !!f.uniwareChannel.trim() && !!f.customerCode.trim() && (!fromSaved || checked)
+  // the customer code: Institutional only (2026-12-02); Marketing / Head office may leave it empty
+  const needsCode = BULK_CUSTOMER_CODE_REQUIRED.includes(d.type)
+  const ready = !!facilityCode && !!f.uniwareChannel.trim() && (!needsCode || !!f.customerCode.trim()) && (!fromSaved || checked)
   // 2026-11-25: two groups, mother (MWH) and child (D2C / MWH under a mother); search looks through both
   const warehouses = useMemo(() => {
     const item = (w: { code: string; name: string | null; parentCode: string | null }) => ({ value: w.code, label: [w.code, w.name, w.parentCode ? `under ${w.parentCode}` : null].filter(Boolean).join(' · ') })
@@ -122,9 +126,10 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
         <label className="flex flex-col gap-1">
           <span className="text-[12px] font-medium text-ink-600">{BULK_TEXT.UNIWARE_CHANNEL}</span>
           <input className={`${input} font-mono`} maxLength={100} value={f.uniwareChannel} onChange={(e) => type('uniwareChannel', e.target.value)} />
+          {!!depChannel && !f.fromId && f.uniwareChannel === depChannel && d.department && <span className="text-[11px] text-ink-400">{BULK_TEXT.CHANNEL_FROM_DEPARTMENT(d.department)}</span>}
         </label>
         <label className="flex flex-col gap-1">
-          <span className="text-[12px] font-medium text-ink-600">{BULK_TEXT.CUSTOMER_CODE}</span>
+          <span className="text-[12px] font-medium text-ink-600">{BULK_TEXT.CUSTOMER_CODE}{!needsCode && <span className="ml-1 font-normal text-ink-400">{BULK_TEXT.OPTIONAL}</span>}</span>
           <input className={`${input} font-mono`} maxLength={100} value={f.customerCode} onChange={(e) => type('customerCode', e.target.value)} />
         </label>
       </div>
