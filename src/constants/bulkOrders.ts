@@ -34,8 +34,6 @@ export const BULK_ENDPOINT = {
   REMIND: (id: string) => `/bulk-orders/${encodeURIComponent(id)}/remind`,
   SETTING: (type: string) => `/bulk-orders/settings/${encodeURIComponent(type)}`,
   SKUS: '/bulk-orders/skus',
-  /** 2026-12-02: departments + uses (Marketing / Head office form). */
-  DEPARTMENTS: '/bulk-orders/departments',
   LOCATIONS: '/bulk-orders/locations',
   /** Our team's read-only view in POST_FG (PO Processing & Review > Bulk Orders, step 3a). */
   TEAM: '/po-review/bulk-orders',
@@ -384,13 +382,8 @@ export const BULK_TEXT = {
   NEEDED_BY_OPTIONAL: 'Needed by (optional for Normal)',
   FAST_TRACK_REMARKS: 'Why is it urgent?',
   PURPOSE: 'Purpose (optional)',
-  /** 2026-12-02: department + use pick the Uniware channel for our team. */
-  DEPARTMENT: 'Department',
-  DEPARTMENT_PICK: 'Select the department',
-  DEPARTMENT_HINT: 'Who the order is for; with the brand it decides the Uniware channel',
-  CHANNEL_USE: 'Use',
-  CHANNEL_USE_LABEL: { marketing: 'Marketing', compensation: 'Compensation' } as Record<string, string>,
-  CHANNEL_FROM_DEPARTMENT: (dep: string) => `Filled from the department (${dep}); change it if needed`,
+  /** 2026-12-02: the Uniware channel comes from the order type + brand. */
+  CHANNEL_FROM_TYPE: 'Filled from the order type and brand; change it if needed',
   PURPOSE_HINT: 'e.g. influencer seeding, an event name',
   ERR_REQUIRED: 'Required',
   ERR_PHONE: 'Enter a 10-digit phone number (+91, 0 and spaces are fine)',

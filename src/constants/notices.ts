@@ -6,8 +6,6 @@ export const NOTICES_ENDPOINT = '/notices'
 /** Same rhythm as the Feedback bell (the server answers from memory: no DB query per ask). */
 export const NOTICES_REFRESH_MS = 30_000
 export const NOTICE_TEXT_MAX = 500
-/** A new notice pops up under the bell this long. */
-export const NOTICE_TOAST_MS = 6_000
 /** Closing animations (index.css): the bell panel (pf-bell-out) and the Send / Reply boxes (pf-reveal-out). */
 export const NOTICE_BELL_OUT_MS = 160
 export const NOTICE_REVEAL_OUT_MS = 180
@@ -42,6 +40,11 @@ export const NOTICES_TEXT = {
   COUNT: (n: number, max: number) => `${n} / ${max}`,
   OFF: 'Notices are switched off by the admin.',
   NEW_FROM: (name: string) => `Notice from ${name}`,
+  /** 2026-12-02 corner card: unread notices stay on screen until OK. */
+  CARD_COUNT: (i: number, n: number) => `${i} of ${n}`,
+  NEXT: 'Next',
+  OK: 'OK',
+  CARD_TO_ALL: 'to everyone',
   SETTINGS_TITLE: 'Notices in the bell',
   SETTINGS_SUB: 'People send a short notice to one person; admins and developers can also send to everyone. Notices show in the bell and are deleted after 2 days (no history, no read receipts). Replies go to the sender only. OFF hides "Send notice" and the notices for everyone.',
   SAVED: (on: boolean) => `Notices switched ${on ? 'ON' : 'OFF'} for everyone.`,

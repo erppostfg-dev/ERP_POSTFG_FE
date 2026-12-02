@@ -41,9 +41,6 @@ export interface BulkOrder {
   purpose: string | null
   /** v2 1f: the order's brand (null on orders made before). */
   brand: string | null
-  /** 2026-12-02: Marketing / Head office department code (e.g. CLS) + use (marketing / compensation); null = none chosen. */
-  department: string | null
-  channelUse: string | null
   lineCount: number
   totalUnits: number
   /** null on Marketing / Head office in the portal (free orders: no amounts, 2026-11-24); our team's API has them. */
@@ -99,8 +96,8 @@ export interface BulkProcessOptions {
   /** Active warehouses; parentCode = its main (mother) warehouse, null = a main one. */
   facilities: { code: string; name: string | null; /** 2026-11-25: mother (MWH) or child (D2C / MWH under a mother) */ group: 'mother' | 'child'; parentCode: string | null }[]
   customers: BulkCustomerMatch[]
-  /** 2026-12-02: the Uniware channel of the order's department + use + brand; null = none. */
-  departmentChannel: string | null
+  /** 2026-12-02: the Uniware channel of the order's type + brand (Marketing / Head office); null = none (Institutional). */
+  typeChannel: string | null
 }
 /** customerCode: required for Institutional only (2026-12-02); empty = none (the CSV's Customer Code cell stays empty). */
 export interface BulkProcessInput { facilityCode: string; uniwareChannel: string; customerCode: string }
@@ -189,9 +186,6 @@ export interface BulkOrderInput {
   /** v2 1e: required on an edit. */
   remark?: string
   purpose?: string
-  /** 2026-12-02: Marketing / Head office: department code + use (picks the Uniware channel for our team). */
-  department?: string
-  channelUse?: string
   /** v2 1f: required: one brand per order (a draft may leave it empty). */
   brand?: string
   /** v2 1g: true = save as a draft. */
@@ -350,9 +344,6 @@ export const updateBulkSetting = (type: BulkType, change: { paymentCheck?: boole
   api<BulkSetting[]>(BULK_ENDPOINT.SETTING(type), { method: 'PUT', body: JSON.stringify(change) })
 
 /** v2 1f: SKUs of one brand only (no brand = nothing). */
-/** 2026-12-02: departments + their uses for the Marketing / Head office form. */
-export interface BulkDepartment { code: string; name: string; uses: string[] }
-export const listBulkDepartments = () => api<BulkDepartment[]>(BULK_ENDPOINT.DEPARTMENTS)
 export const searchBulkSkus = (q: string, brand: string, signal?: AbortSignal) => api<BulkSku[]>(`${BULK_ENDPOINT.SKUS}${qs({ q, brand })}`, { signal })
 
 export const listBulkLocations = (type: BulkType) => api<BulkLocation[]>(`${BULK_ENDPOINT.LOCATIONS}${qs({ type })}`)
