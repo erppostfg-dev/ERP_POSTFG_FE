@@ -219,3 +219,9 @@ export const mailFileName = (file: string, asOf: string) => {
   const day = `${d}${MONTH_SHORT[Number(m) - 1] ?? m}`
   return file === MAIL_FILES.STOCK ? `Stock-${day}'${y.slice(2)}.xlsx` : `${file.replace(/\.xlsx$/, '')}-${day}.xlsx`
 }
+
+/** The build's WH tables (POST_FG stages/wh-summary.ts): the stock, and under it the unsynced (quarantined) stock (2026-12-02). */
+export const WH_TABLE = {
+  HEAD: ['WHs', 'GMV', 'Units', 'COGS (With Tax)', 'COGS Split'],
+  UNSYNCED_TITLE: 'Unsynced inventory (quarantined, not in the total stock)',
+} as const
