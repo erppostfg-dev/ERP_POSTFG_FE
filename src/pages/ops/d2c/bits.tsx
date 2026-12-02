@@ -7,7 +7,8 @@ import { D2C_PRIORITY_TONE, D2C_STAGE, D2C_STAGE_LABEL, D2C_STAGE_TONE, D2C_TEXT
 
 export function PriorityBadge({ p }: { p: string | null }) {
   if (!p) return <span className="text-ink-400">—</span>
-  return <Badge tone={D2C_PRIORITY_TONE[p] ?? 'neutral'}>{p}</Badge>
+  // a priority may be up to 500 characters (2026-11-30): long ones are cut in the badge, the whole text on hover
+  return <span title={p} className="inline-block max-w-[180px] truncate align-middle"><Badge tone={D2C_PRIORITY_TONE[p] ?? 'neutral'}>{p}</Badge></span>
 }
 
 export function StageBadge({ stage }: { stage: string | null }) {

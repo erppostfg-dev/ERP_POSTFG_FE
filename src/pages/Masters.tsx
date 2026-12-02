@@ -281,7 +281,14 @@ function MasterTable({ id, rows, onSave }: { id: string; rows: Row[]; onSave: (r
   const canBulk = !!bulkType && BULK_TYPES.includes(bulkType) && isMasterAdmin
   const [bulkOpen, setBulkOpen] = useState(false)
   const [historyOf, setHistoryOf] = useState<Row | null>(null)
-  const [editing, setEditing] = useState<Row | null>(null)
+  const [editing, setEditing] = useState<{ row: Row; viewOnly: boolean } | null>(null)
+  // 2026-12-02 (user: "double-click shows something, Edit shows something else"): double-click, View and Edit open the SAME
+  // form (the real one, DB fields); without edit rights it is read only. The old Figma view (table columns) only for a row
+  // with no DB row behind it.
+  const openRow = (r: Row, wantEdit: boolean) => {
+    if (r.rid) setEditing({ row: r, viewOnly: !(wantEdit && isMasterAdmin) })
+    else setEdit({ row: r, prev: String(r[c.key]) })
+  }
   const [switching, setSwitching] = useState<Row | null>(null)
   const [listingsOf, setListingsOf] = useState<Row | null>(null)
   const [notice, setNotice] = useState('')
@@ -331,13 +338,13 @@ function MasterTable({ id, rows, onSave }: { id: string; rows: Row[]; onSave: (r
       )}
       <Reveal open={s.open}><FilterPanel defs={filters} value={s.filters} onApply={(f) => { s.setFilters(f); s.setOpen(false) }} onClose={() => s.setOpen(false)} /></Reveal>
       <DataGrid pageSizeKey={`masters-${id}`} cols={c.cols} rows={view} rowKey={(r) => String(r[c.key])} sticky={1}
-        onRowClick={(r) => setEdit({ row: r, prev: String(r[c.key]) })}
+        onRowClick={(r) => openRow(r, true)}
         trailing={[
           ...(c.trailing ?? []),
           { label: 'Actions', render: (r) => (
             <span className="flex items-center gap-1 text-ink-600" onClick={(e) => e.stopPropagation()}>
-              <IconBtn title="View" onClick={() => setEdit({ row: r, prev: String(r[c.key]) })}><Eye className="size-3.5" /></IconBtn>
-              {isMasterAdmin && <IconBtn title={r.rid ? 'Edit (keys locked)' : HISTORY_TEXT.NO_ROW} disabled={!r.rid} onClick={() => setEditing(r)}><Pencil className="size-3.5" /></IconBtn>}
+              <IconBtn title="View" onClick={() => openRow(r, false)}><Eye className="size-3.5" /></IconBtn>
+              {isMasterAdmin && <IconBtn title={r.rid ? 'Edit (keys locked)' : HISTORY_TEXT.NO_ROW} disabled={!r.rid} onClick={() => openRow(r, true)}><Pencil className="size-3.5" /></IconBtn>}
               {isMasterAdmin && <IconBtn title={!r.rid ? HISTORY_TEXT.NO_ROW : r.status === SKU_STATUS.INACTIVE ? 'Switch on' : 'Switch off'} disabled={!r.rid} onClick={() => setSwitching(r)}>
                 <Power className={`size-3.5 ${r.status === SKU_STATUS.INACTIVE ? 'text-ink-400' : 'text-ok'}`} /></IconBtn>}
               <IconBtn title={r.rid ? 'History: who changed what' : HISTORY_TEXT.NO_ROW} disabled={!r.rid} onClick={() => setHistoryOf(r)}><History className="size-3.5" /></IconBtn>
@@ -346,7 +353,8 @@ function MasterTable({ id, rows, onSave }: { id: string; rows: Row[]; onSave: (r
           ) },
         ]} />
       {editing && (
-        <MasterAddDrawer master={id as EditMaster} edit={{ id: String(editing.rid), values: FORM_VALUES.get(`${id}:${editing.rid}`) ?? {} }}
+        <MasterAddDrawer key={`${String(editing.row.rid)}:${editing.viewOnly}`} master={id as EditMaster} viewOnly={editing.viewOnly}
+          edit={{ id: String(editing.row.rid), values: FORM_VALUES.get(`${id}:${editing.row.rid}`) ?? {} }}
           onClose={() => setEditing(null)} onAdded={(message) => { setEditing(null); setNotice(message); refreshAfterChange() }} />
       )}
       {switching && (

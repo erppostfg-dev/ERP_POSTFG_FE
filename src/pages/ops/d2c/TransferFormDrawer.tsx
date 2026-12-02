@@ -239,7 +239,7 @@ export function TransferFormDrawer({ options, detail, onClose, onSaved }: {
               <input
                 value={(D2C_PRIORITIES as readonly string[]).includes(f.priority) ? '' : f.priority}
                 onChange={(e) => set({ priority: e.target.value.trim() ? e.target.value : D2C_DEFAULT_PRIORITY })}
-                maxLength={D2C_PRIORITY_MAX} placeholder="Other…" list="d2c-priorities" className={`${inputCls} w-28`}
+                maxLength={D2C_PRIORITY_MAX} placeholder="Other…" list="d2c-priorities" title={f.priority} className={`${inputCls} w-48`}
               />
               <datalist id="d2c-priorities">
                 {options.priorities.filter((p) => !(D2C_PRIORITIES as readonly string[]).includes(p)).map((p) => <option key={p} value={p} />)}

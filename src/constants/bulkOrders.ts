@@ -61,8 +61,8 @@ export const BULK_TYPE_LABEL: Record<BulkType, string> = { marketing: 'Marketing
 export const isMarketingLike = (type: string): boolean => type === BULK_TYPE.MARKETING || type === BULK_TYPE.HEAD_OFFICE
 
 /** Backend page keys (POST_FG constants/auth.ts PAGES). */
-/** Order types whose sale order needs the Uniware customer code (= BE BULK_CUSTOMER_CODE_REQUIRED, 2026-12-02). */
-export const BULK_CUSTOMER_CODE_REQUIRED: readonly BulkType[] = ['institutional']
+/** 2026-12-02: the server's answer when a saved address already has another customer code. */
+export const BULK_CODE_DIFFERS = 'BULK_CUSTOMER_CODE_DIFFERS'
 
 export const BULK_PAGE = {
   /** Head office = the Marketing page (the same people, user 2026-11-23). */
@@ -610,6 +610,16 @@ export const BULK_TEXT = {
   CUSTOMER_CODE: 'Uniware customer code',
   /** 2026-12-02: only Institutional needs the customer code. */
   OPTIONAL: '(optional)',
+  /** 2026-12-02 (user): the warehouse decides the sale order. */
+  KIND_B2B: 'Mother warehouse = B2B sale order: customer code required; Uniware takes the address from that customer.',
+  KIND_ADDRESS: "Child warehouse: no customer code needed; Create in Uniware sends this order's delivery address.",
+  NO_CODE_YET: 'No Uniware customer for this address yet: create one in Uniware with this address, then type its code here. It is saved for this address, so the next order fills it in.',
+  COPY_ADDRESS: 'Copy address',
+  COPIED: 'Copied',
+  NO_CODE_SAVED: 'no customer code yet',
+  CODE_DIFFERS: (saved: string, typed: string) => `This address already has the customer code ${saved}. Use ${saved}, or save ${typed} for this address instead?`,
+  USE_SAVED: (code: string) => `Use ${code}`,
+  SAVE_NEW: (code: string) => `Save ${code} for this address`,
   NO_CUSTOMER_CODE: 'no customer code',
   SUGGESTED: 'Saved before for this address / customer',
   USE: 'Use',

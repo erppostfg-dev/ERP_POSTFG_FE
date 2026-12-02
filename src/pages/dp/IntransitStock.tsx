@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
-import { Button, PageTitle, SubTabs } from '../../components/ui'
+import { Button, PageTitle, PillToggle, SubTabs } from '../../components/ui'
 import { useAuth } from '../../auth/AuthContext'
 import { ACCESS } from '../../constants/auth'
 import { PATHS } from '../../constants/pages'
 import { downloadInputsBook, getDay, getRun, type CsvTarget } from '../../api/intransit'
-import { INPUTS_BOOK, INTRANSIT_POLL_MS, INTRANSIT_TABS, INTRANSIT_TEXT, type IntransitTab } from '../../constants/intransit'
+import { INPUTS_BOOK, INTRANSIT_POLL_MS, INTRANSIT_REPORT_PARAM, INTRANSIT_REPORTS, INTRANSIT_TABS, INTRANSIT_TEXT, type IntransitReport, type IntransitTab } from '../../constants/intransit'
 import { istDay } from '../../lib/time'
 import CsvViewer from './CsvViewer'
 import DayRibbon from './intransit/DayRibbon'
@@ -14,6 +14,7 @@ import DailyRun from './intransit/DailyRun'
 import FacilityCheckBanner from './intransit/FacilityCheckBanner'
 import HistoryTab from './intransit/HistoryTab'
 import MastersTab from './intransit/MastersTab'
+import QcReport from './intransit/QcReport'
 import RunAlerts, { useRunAlerts } from './intransit/RunAlerts'
 import { NoticeBar, type Notice, type OpenCsv } from './intransit/shared'
 import { errorText } from '../../lib/friendlyError'
@@ -25,6 +26,7 @@ import { errorText } from '../../lib/friendlyError'
  *   Masters    the 11 masters, their versions.
  * The day ribbon on top picks the day (today by default) and shows the last two weeks: files in, report built.
  * Everything for the day comes from one call (GET /intransit/day), re-read every few seconds while something runs.
+ * B2C | B2B (2026-12-02, ?report=b2b): the quick-commerce report has its own day, files and builds (intransit/QcReport).
  */
 
 export default function IntransitStock() {
@@ -40,6 +42,11 @@ export default function IntransitStock() {
 
   // the mail's link to a build's input files (?run=<id>&get=inputs, 2026-11-02): downloaded once, then the link is cleared
   const [params, setParams] = useSearchParams()
+  const report: IntransitReport = params.get(INTRANSIT_REPORT_PARAM) === 'b2b' ? 'b2b' : 'b2c'
+  const setReport = (r: IntransitReport) => {
+    setNotice(null)
+    setParams(r === 'b2b' ? { [INTRANSIT_REPORT_PARAM]: r } : {}, { replace: true })
+  }
   const linkRun = params.get(INPUTS_BOOK.PARAM_GET) === INPUTS_BOOK.GET_VALUE ? params.get(INPUTS_BOOK.PARAM_RUN) : null
   useEffect(() => {
     if (!linkRun) return
@@ -59,6 +66,7 @@ export default function IntransitStock() {
     queryFn: ({ signal }) => getDay(date, signal),
     placeholderData: keepPreviousData,
     refetchInterval: (q) => (q.state.data?.running.length ? INTRANSIT_POLL_MS : false),
+    enabled: report === 'b2c',
   })
   const plan = day.data
   // a build or fetch that ends badly pops up (with its log) instead of passing unnoticed
@@ -78,7 +86,15 @@ export default function IntransitStock() {
 
   return (
     <div className="space-y-5">
-      <PageTitle title={INTRANSIT_TEXT.TITLE} sub={INTRANSIT_TEXT.SUB} />
+      <PageTitle title={INTRANSIT_TEXT.TITLE} sub={INTRANSIT_TEXT.SUB}
+        right={<PillToggle value={report} onChange={setReport} options={INTRANSIT_REPORTS.map((r) => ({ key: r.key, label: r.label }))} />} />
+      {report === 'b2b' && (
+        <>
+          <NoticeBar notice={notice} onClose={() => setNotice(null)} />
+          <QcReport canEdit={canEdit} onNotice={onNotice} />
+        </>
+      )}
+      {report === 'b2c' && <>
       <FacilityCheckBanner canEdit={canEdit} />
       {plan && <DayRibbon days={plan.days} date={date} today={plan.today} onPick={(d) => { setDate(d); setNotice(null) }} />}
       <SubTabs value={tab} onChange={(t) => { setTab(t); setNotice(null) }} tabs={INTRANSIT_TABS.map((t) => ({ key: t.key, label: t.label }))} />
@@ -99,6 +115,7 @@ export default function IntransitStock() {
       )}
       {tab === 'history' && <HistoryTab canEdit={canEdit} onNotice={onNotice} openCsv={openCsv} />}
       {plan && tab === 'masters' && <MastersTab plan={plan} canEdit={canEdit} onNotice={onNotice} openCsv={openCsv} />}
+      </>}
 
       <RunAlerts alerts={alerts} onClose={dismiss} onNotice={onNotice} />
       {viewing && <CsvViewer target={viewing.target} subtitle={viewing.subtitle} onClose={() => setViewing(null)} />}

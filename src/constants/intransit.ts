@@ -148,6 +148,39 @@ export const INTRANSIT_TEXT = {
   NOT_IN_MASTER: 'not in master',
 } as const
 
+/** The page's two reports (2026-12-02): B2C = the in-transit report as before; B2B = quick-commerce channels (?report=b2b). */
+export const INTRANSIT_REPORTS = [
+  { key: 'b2c', label: 'B2C' },
+  { key: 'b2b', label: 'B2B (quick-commerce)' },
+] as const
+export type IntransitReport = (typeof INTRANSIT_REPORTS)[number]['key']
+export const INTRANSIT_REPORT_PARAM = 'report'
+
+/** The B2B (quick-commerce) report's words (POST_FG /intransit/qc, 2026-12-02). */
+export const QC_TEXT = {
+  INTRO: 'Zepto, Blinkit, Instamart, Nykaa, Purplle and BigBasket: their stock on hand from the portals, and our shipments to them in transit, worked out with the same rules as the B2C report (a PO delivered more than 10 days ago with no GRN counts as received).',
+  FILES: "The day's files",
+  FILES_SUB: 'Stock on hand: upload the portal file each day (an earlier copy is used until then). GRN: each file is added to a 95-day history; Instamart, Blinkit and BigBasket GRNs are read from their mails at each build.',
+  SOH: 'Stock on hand',
+  GRN: 'GRN',
+  SOH_NONE: 'No copy in the last 30 days: left out of the build',
+  SOH_EARLIER: 'Earlier copy:',
+  GRN_NONE: 'No GRN history yet: upload a GRN file',
+  GRN_NONE_MAIL: 'No GRN history yet: read from the mails at the next build for today',
+  BY_MAIL: 'Comes by mail:',
+  UPLOAD: 'Upload',
+  ADD_GRN: 'Add GRN file',
+  BUILD: 'B2B build',
+  BUILD_FOR: 'Build B2B report for',
+  BUILDING: 'Building…',
+  DOWNLOAD: 'Workbook',
+  USED: 'Used',
+  EARLIER: 'Earlier B2B builds',
+  LOAD_FAILED: 'Could not load the B2B report',
+  STARTED_TODAY: 'B2B build queued: it reads the GRN mails and PEPIMS first, then builds (a few minutes).',
+  STARTED_PAST: (day: string) => `B2B build for ${day} queued: it uses the files and GRN history as they were that day.`,
+} as const
+
 /** CSV viewer: rows per page (server max 500) and the pause before a search is sent. */
 export const CSV_VIEWER_PAGE = 100
 export const CSV_SEARCH_DELAY_MS = 300
@@ -219,3 +252,9 @@ export const mailFileName = (file: string, asOf: string) => {
   const day = `${d}${MONTH_SHORT[Number(m) - 1] ?? m}`
   return file === MAIL_FILES.STOCK ? `Stock-${day}'${y.slice(2)}.xlsx` : `${file.replace(/\.xlsx$/, '')}-${day}.xlsx`
 }
+
+/** The build's WH tables (POST_FG stages/wh-summary.ts): the stock, and under it the unsynced (quarantined) stock (2026-12-02). */
+export const WH_TABLE = {
+  HEAD: ['WHs', 'GMV', 'Units', 'COGS (With Tax)', 'COGS Split'],
+  UNSYNCED_TITLE: 'Unsynced inventory (quarantined, not in the total stock)',
+} as const

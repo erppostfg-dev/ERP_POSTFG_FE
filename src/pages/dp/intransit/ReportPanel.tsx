@@ -4,8 +4,8 @@ import { Link } from 'react-router'
 import { PATHS } from '../../../constants/pages'
 import { AlertTriangle, Check, Download, FileText, Mail, Send } from 'lucide-react'
 import { Button, Card } from '../../../components/ui'
-import { downloadCsvFile, downloadInputsBook, downloadMailFile, downloadReport, getRun, runMailUrl, sendRunMail, type IntransitRun } from '../../../api/intransit'
-import { COMBO_FILES, COMBO_TAB, INPUTS_BOOK, INTRANSIT_POLL_MS, MAIL_FILE_LABEL, MAIL_FILES, mailFileName } from '../../../constants/intransit'
+import { downloadCsvFile, downloadInputsBook, downloadMailFile, downloadReport, getRun, runMailUrl, sendRunMail, type IntransitRun, type WhSummaryRow } from '../../../api/intransit'
+import { COMBO_FILES, COMBO_TAB, INPUTS_BOOK, INTRANSIT_POLL_MS, MAIL_FILE_LABEL, MAIL_FILES, mailFileName, WH_TABLE } from '../../../constants/intransit'
 import { ComboTable, pendingCombos, useAddToSplit1, useMapVariants } from '../ComboSplit1'
 import RunLog from './RunLog'
 import { dayLabel, errText, isActive, shortDay, StatusBadge, took, whenOn, type OnNotice } from './shared'
@@ -174,17 +174,49 @@ function ComboNotice({ run, canEdit, onOpen, onError, onNotice }: {
  * table the in-transit mail carries. "Mail preview" opens that mail; the Stock and B2C workbooks it carries (2026-10-30)
  * download here; "Send mail" sends it, with both attached, to the "In-transit daily report" list (Users & Roles -> Email).
  */
-function WhSummary({ run, canEdit, onNotice }: { run: IntransitRun; canEdit: boolean; onNotice: OnNotice }) {
-  const [confirming, setConfirming] = useState(false)
-  const [sending, setSending] = useState(false)
-  const rows = run.result?.whSummary ?? []
-  if (!rows.length) return null
-  const head = ['WHs', 'GMV', 'Units', 'COGS (With Tax)', 'COGS Split']
-  const inr = (n: number) => Math.round(n).toLocaleString('en-IN')
+const inr = (n: number) => Math.round(n).toLocaleString('en-IN')
+
+/** One WH table with its Total line (the mail's last line, 2026-11-03). */
+function WhTable({ rows }: { rows: WhSummaryRow[] }) {
   const total = rows.reduce(
     (t, r) => ({ gmv: t.gmv + r.gmv, units: t.units + r.units, cogs: t.cogs + r.cogs, cogsSplit: t.cogsSplit + r.cogsSplit }),
     { gmv: 0, units: 0, cogs: 0, cogsSplit: 0 },
   )
+  return (
+    <div className="overflow-x-auto rounded-[var(--radius)] border border-line">
+      <table className="w-full text-[12.5px]">
+        <thead><tr className="bg-ok-soft">{WH_TABLE.HEAD.map((h, i) => <th key={h} className={`px-3 py-2 text-[11.5px] font-semibold text-ink-600 ${i ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
+        <tbody>
+          {rows.map((w) => (
+            <tr key={w.wh} className="border-t border-line">
+              <td className="px-3 py-1.5">{w.wh}</td>
+              <td className="tnum px-3 py-1.5 text-right">{inr(w.gmv)}</td>
+              <td className="tnum px-3 py-1.5 text-right">{inr(w.units)}</td>
+              <td className="tnum px-3 py-1.5 text-right">{inr(w.cogs)}</td>
+              <td className="tnum px-3 py-1.5 text-right">{(w.cogsSplit * 100).toFixed(1)}%</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr className="border-t-2 border-line bg-ok-soft font-semibold text-ink-900">
+            <td className="px-3 py-1.5">Total</td>
+            <td className="tnum px-3 py-1.5 text-right">{inr(total.gmv)}</td>
+            <td className="tnum px-3 py-1.5 text-right">{inr(total.units)}</td>
+            <td className="tnum px-3 py-1.5 text-right">{inr(total.cogs)}</td>
+            <td className="tnum px-3 py-1.5 text-right">{(total.cogsSplit * 100).toFixed(1)}%</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  )
+}
+
+function WhSummary({ run, canEdit, onNotice }: { run: IntransitRun; canEdit: boolean; onNotice: OnNotice }) {
+  const [confirming, setConfirming] = useState(false)
+  const [sending, setSending] = useState(false)
+  const rows = run.result?.whSummary ?? []
+  const unsynced = run.result?.whSummaryUnsynced
+  if (!rows.length) return null
   const asOf = run.asOf ?? ''
   const send = async () => {
     setSending(true)
@@ -229,32 +261,14 @@ function WhSummary({ run, canEdit, onNotice }: { run: IntransitRun; canEdit: boo
           )}
         </div>
       </div>
-      <div className="overflow-x-auto rounded-[var(--radius)] border border-line">
-        <table className="w-full text-[12.5px]">
-          <thead><tr className="bg-ok-soft">{head.map((h, i) => <th key={h} className={`px-3 py-2 text-[11.5px] font-semibold text-ink-600 ${i ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
-          <tbody>
-            {rows.map((w) => (
-              <tr key={w.wh} className="border-t border-line">
-                <td className="px-3 py-1.5">{w.wh}</td>
-                <td className="tnum px-3 py-1.5 text-right">{inr(w.gmv)}</td>
-                <td className="tnum px-3 py-1.5 text-right">{inr(w.units)}</td>
-                <td className="tnum px-3 py-1.5 text-right">{inr(w.cogs)}</td>
-                <td className="tnum px-3 py-1.5 text-right">{(w.cogsSplit * 100).toFixed(1)}%</td>
-              </tr>
-            ))}
-          </tbody>
-          {/* every WH summed up, as the mail's last line (2026-11-03) */}
-          <tfoot>
-            <tr className="border-t-2 border-line bg-ok-soft font-semibold text-ink-900">
-              <td className="px-3 py-1.5">Total</td>
-              <td className="tnum px-3 py-1.5 text-right">{inr(total.gmv)}</td>
-              <td className="tnum px-3 py-1.5 text-right">{inr(total.units)}</td>
-              <td className="tnum px-3 py-1.5 text-right">{inr(total.cogs)}</td>
-              <td className="tnum px-3 py-1.5 text-right">{(total.cogsSplit * 100).toFixed(1)}%</td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
+      <WhTable rows={rows} />
+      {/* the unsynced (quarantined) stock the table above leaves out, as the same table (2026-12-02) */}
+      {unsynced && (
+        <>
+          <h3 className="pt-2 text-[13px] font-semibold text-ink-900">{WH_TABLE.UNSYNCED_TITLE}</h3>
+          <WhTable rows={unsynced} />
+        </>
+      )}
     </div>
   )
 }

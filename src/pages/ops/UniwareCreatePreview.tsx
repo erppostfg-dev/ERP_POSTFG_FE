@@ -12,7 +12,8 @@ const money = (n: number) => `₹${n.toLocaleString('en-IN', { minimumFractionDi
 
 export function UniwareCreatePreview({ items, createEnabled, onClose }: { items: UniwarePreviewItem[]; createEnabled: boolean; onClose: () => void }) {
   const ready = items.filter((i) => i.wouldSend).length
-  const noPhone = items.some((i) => !i.phoneSet)
+  // 2026-12-02: only an address order (bulk from a child warehouse) may need the server phone
+  const noPhone = items.some((i) => !i.phoneSet && i.summary?.kind === 'address')
   return (
     <div className="pf-tab-in space-y-3 rounded-[var(--radius)] border border-primary/40 bg-surface px-4 py-3 text-[12.5px] text-ink-900">
       <div className="flex items-start gap-2">
@@ -42,7 +43,7 @@ export function UniwareCreatePreview({ items, createEnabled, onClose }: { items:
             <>
               <div className="grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-4">
                 {([
-                  [T.CHANNEL, i.summary.channel], [T.CUSTOMER, i.summary.customerCode], [T.FACILITY, i.summary.facility], [T.PO_DATE, i.summary.poDate ?? '—'],
+                  [T.CHANNEL, i.summary.channel], [T.CUSTOMER, i.summary.customerCode ?? '—'], [T.FACILITY, i.summary.facility], [T.PO_DATE, i.summary.poDate ?? '—'],
                   [T.UNITS, String(i.summary.units)], [T.TOTAL, money(i.summary.value)], [T.GSTIN, i.summary.gstin ?? '—'], [T.DISPLAY, i.summary.displayOrderCode],
                 ] as const).map(([k, v]) => (
                   <div key={k}><div className="text-[11px] uppercase tracking-wide text-ink-400">{k}</div><div className="break-all">{v}</div></div>
@@ -50,7 +51,7 @@ export function UniwareCreatePreview({ items, createEnabled, onClose }: { items:
               </div>
               <div>
                 <div className="text-[11px] uppercase tracking-wide text-ink-400">{T.ADDRESS}</div>
-                <div>{[i.summary.address.name, i.summary.address.line1, i.summary.address.city, i.summary.address.state, i.summary.address.pincode].filter(Boolean).join(', ')}</div>
+                <div>{i.summary.address ? [i.summary.address.name, i.summary.address.line1, i.summary.address.city, i.summary.address.state, i.summary.address.pincode, i.summary.address.phone].filter(Boolean).join(', ') : T.B2B_ADDRESS}</div>
               </div>
               <table className="w-full text-left">
                 <thead className="text-[11px] uppercase tracking-wide text-ink-400">
