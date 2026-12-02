@@ -252,8 +252,10 @@ export function createInUniware(uploadIds: string[]) {
 export interface UniwarePreviewItem {
   uploadId: string; poNumber: string | null; saleOrderCode: string | null; wouldSend: boolean; problems: string[]; phoneSet: boolean
   summary: {
-    channel: string; customerCode: string; facility: string; displayOrderCode: string; poDate: string | null; units: number; value: number; gstin: string | null
-    address: { name: string; line1: string; city: string; state: string; pincode: string | null }
+    /** 2026-12-02: b2b = customer code, no address (Uniware takes the customer's); address = bulk order from a child warehouse. */
+    kind: 'b2b' | 'address'
+    channel: string; customerCode: string | null; facility: string; displayOrderCode: string; poDate: string | null; units: number; value: number; gstin: string | null
+    address: { name: string; line1: string; city: string; state: string; pincode: string | null; phone: string } | null
     lines: { sku: string; units: number; price: number; value: number }[]
   } | null
   request: Record<string, unknown> | null

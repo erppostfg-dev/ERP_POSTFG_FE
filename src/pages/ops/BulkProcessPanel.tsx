@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, Check, Copy } from 'lucide-react'
 import { GroupedSelect } from '../../components/pickers'
 import { getBulkProcessOptions, hideBulkCustomer, processBulkOrder, type BulkCustomerMatch, type BulkOrderFull } from '../../api/bulkOrders'
-import { BULK_CUSTOMER_CODE_REQUIRED, BULK_FIXED_PRICE, BULK_LIMIT, BULK_PAYMENT, BULK_TEXT } from '../../constants/bulkOrders'
+import { BULK_CODE_DIFFERS, BULK_FIXED_PRICE, BULK_LIMIT, BULK_PAYMENT, BULK_TEXT } from '../../constants/bulkOrders'
+import { ApiError } from '../../api/client'
+import { copyText } from '../../lib/clipboard'
 import { rupees } from '../../lib/bulkPrice'
 import { errorText } from '../../lib/friendlyError'
 
@@ -16,6 +18,9 @@ import { errorText } from '../../lib/friendlyError'
  * order saves its delivery address + channel + code (both types). The SAME delivery address seen before -> channel + code
  * FILLED from the newest one, and "Create sale order" waits for the tick "I checked ...". Same GSTIN / name + pincode =
  * suggestions only ("Use" fills them, the same tick then). "Don't suggest" hides a saved one (never deleted).
+ * 2026-12-02 (user): the WAREHOUSE decides the sale order: mother = B2B (customer code required, Uniware takes the
+ * address from the customer), child = no code needed (Create in Uniware sends the order's address). Every processed
+ * address is saved (also without a code) and fills in next time; one code per address: another code asks first.
  */
 
 const input = 'w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-[13px] outline-none focus:border-primary'
@@ -37,19 +42,25 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
   const auto = customers[0]?.matchedBy === 'address' ? customers[0] : null
   // 2026-12-02: no saved address -> the Uniware channel of the order's type + brand (still editable)
   const depChannel = opts.data?.typeChannel ?? ''
-  const f: Pick = picked ?? (auto ? { uniwareChannel: auto.uniwareChannel, customerCode: auto.customerCode, fromId: auto.id } : { uniwareChannel: depChannel, customerCode: '', fromId: null })
+  const f: Pick = picked ?? (auto ? { uniwareChannel: auto.uniwareChannel ?? depChannel, customerCode: auto.customerCode ?? '', fromId: auto.id } : { uniwareChannel: depChannel, customerCode: '', fromId: null })
   const from = customers.find((c) => c.id === f.fromId) ?? null
-  // still the saved values -> the person must tick that they checked them
-  const fromSaved = from !== null && from.uniwareChannel === f.uniwareChannel.trim() && from.customerCode === f.customerCode.trim()
+  // still the saved values (with a saved code) -> the person must tick that they checked them
+  const fromSaved = from !== null && !!from.customerCode && (from.uniwareChannel ?? depChannel) === f.uniwareChannel.trim() && from.customerCode === f.customerCode.trim()
   const [checkedFor, setCheckedFor] = useState<string | null>(null)
   const checked = fromSaved && checkedFor === `${from.id}|${f.uniwareChannel}|${f.customerCode}`
   const [askHide, setAskHide] = useState<string | null>(null)
   const [error, setError] = useState('')
+  // 2026-12-02: the address already has another code -> the person picks (use the saved one / save the new one)
+  const [differs, setDiffers] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
 
   const go = useMutation({
-    mutationFn: () => processBulkOrder(d.id, { facilityCode, uniwareChannel: f.uniwareChannel.trim(), customerCode: f.customerCode.trim() }),
-    onSuccess: (r) => { setError(''); onDone(r) },
-    onError: (e: Error) => setError(errorText(e)),
+    mutationFn: (replaceCode: boolean) => processBulkOrder(d.id, { facilityCode, uniwareChannel: f.uniwareChannel.trim(), customerCode: f.customerCode.trim(), ...(replaceCode ? { replaceCode: true } : {}) }),
+    onSuccess: (r) => { setError(''); setDiffers(null); onDone(r) },
+    onError: (e: Error) => {
+      const saved = e instanceof ApiError && e.code === BULK_CODE_DIFFERS ? customers.find((c) => c.matchedBy === 'address' && c.customerCode)?.customerCode ?? null : null
+      if (saved) { setError(''); setDiffers(saved) } else setError(errorText(e))
+    },
   })
   const hide = useMutation({
     mutationFn: (c: BulkCustomerMatch) => hideBulkCustomer(c.id),
@@ -61,9 +72,12 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
     },
     onError: (e: Error) => setError(errorText(e)),
   })
-  // the customer code: Institutional only (2026-12-02); Marketing / Head office may leave it empty
-  const needsCode = BULK_CUSTOMER_CODE_REQUIRED.includes(d.type)
+  // 2026-12-02: a mother warehouse = B2B, the customer code is required; a child warehouse may leave it empty
+  const group = opts.data?.facilities.find((w) => w.code === facilityCode)?.group ?? null
+  const needsCode = group === 'mother'
   const ready = !!facilityCode && !!f.uniwareChannel.trim() && (!needsCode || !!f.customerCode.trim()) && (!fromSaved || checked)
+  const addressText = [d.receiverName, d.location.address.line, d.location.address.city, d.location.address.state, d.location.address.pincode, d.receiverPhone].filter(Boolean).join(', ')
+  const copyAddress = async () => { if (await copyText(addressText)) { setCopied(true); setTimeout(() => setCopied(false), 1500) } }
   // 2026-11-25: two groups, mother (MWH) and child (D2C / MWH under a mother); search looks through both
   const warehouses = useMemo(() => {
     const item = (w: { code: string; name: string | null; parentCode: string | null }) => ({ value: w.code, label: [w.code, w.name, w.parentCode ? `under ${w.parentCode}` : null].filter(Boolean).join(' · ') })
@@ -95,7 +109,7 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
                   <span className="font-semibold text-ink-900">{c.name}</span>{c.gstin ? ` · ${c.gstin}` : ''}
                   {c.deliveryAddress && <span className="block truncate text-ink-600">{c.receiverName ? `${c.receiverName} · ` : ''}{oneLine(c.deliveryAddress)}</span>}
                   <span className="block text-ink-600">
-                    <span className="font-mono">{c.uniwareChannel}</span> · <span className="font-mono">{c.customerCode}</span> · {BULK_TEXT.USED_TIMES(c.usedCount)} · {BULK_TEXT.LAST_USED(day(c.lastUsedAt))} · <span className={c.matchedBy === 'address' ? 'font-semibold text-ok' : ''}>{BULK_TEXT.MATCHED_BY[c.matchedBy] ?? c.matchedBy}</span>
+                    <span className="font-mono">{c.uniwareChannel ?? '—'}</span> · {c.customerCode ? <span className="font-mono">{c.customerCode}</span> : <span className="italic text-ink-400">{BULK_TEXT.NO_CODE_SAVED}</span>} · {BULK_TEXT.USED_TIMES(c.usedCount)} · {BULK_TEXT.LAST_USED(day(c.lastUsedAt))} · <span className={c.matchedBy === 'address' ? 'font-semibold text-ok' : ''}>{BULK_TEXT.MATCHED_BY[c.matchedBy] ?? c.matchedBy}</span>
                   </span>
                 </span>
                 {askHide === c.id ? (
@@ -107,7 +121,7 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
                 ) : (
                   <span className="flex items-center gap-1.5">
                     <button type="button" onClick={() => setAskHide(c.id)} className="rounded-md px-2 py-1 text-ink-400 hover:bg-alt hover:text-ink-900">{BULK_TEXT.HIDE}</button>
-                    <button type="button" onClick={() => setPicked({ uniwareChannel: c.uniwareChannel, customerCode: c.customerCode, fromId: c.id })}
+                    <button type="button" onClick={() => setPicked({ uniwareChannel: c.uniwareChannel ?? depChannel, customerCode: c.customerCode ?? '', fromId: c.id })}
                       className="rounded-md border border-line px-2.5 py-1 font-semibold text-primary hover:bg-primary-soft">{BULK_TEXT.USE}</button>
                   </span>
                 )}
@@ -122,6 +136,7 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
           <span className="text-[12px] font-medium text-ink-600">{BULK_TEXT.WAREHOUSE}</span>
           {/* 2026-11-25: Mother warehouses (MWH) and Child warehouses, each a group; search looks through both */}
           <GroupedSelect value={facilityCode} onChange={setFacility} groups={warehouses} emptyLabel={BULK_TEXT.WH_NONE} placeholder={opts.isLoading ? BULK_TEXT.LOADING : BULK_TEXT.PICK_WAREHOUSE} />
+          {group && <span className="text-[11px] text-ink-400">{group === 'mother' ? BULK_TEXT.KIND_B2B : BULK_TEXT.KIND_ADDRESS}</span>}
         </div>
         <label className="flex flex-col gap-1">
           <span className="text-[12px] font-medium text-ink-600">{BULK_TEXT.UNIWARE_CHANNEL}</span>
@@ -144,6 +159,24 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
         </div>
       )}
 
+      {/* 2026-12-02: mother warehouse, no code for this address yet -> create the customer in Uniware (copy the address) */}
+      {needsCode && !f.customerCode.trim() && (
+        <div className="pf-fade-in mt-3 flex flex-wrap items-center gap-2 rounded-md border border-primary/30 bg-primary-soft/50 px-3 py-2 text-[12px] text-ink-600">
+          <span className="min-w-0 flex-1">{BULK_TEXT.NO_CODE_YET}<span className="mt-0.5 block truncate font-mono text-ink-900">{addressText}</span></span>
+          <button type="button" onClick={() => void copyAddress()} className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1 font-semibold text-primary hover:bg-primary-soft">
+            {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}{copied ? BULK_TEXT.COPIED : BULK_TEXT.COPY_ADDRESS}
+          </button>
+        </div>
+      )}
+      {differs && (
+        <div role="alert" className="pf-fade-in mt-3 rounded-md border border-warn/40 bg-warn-soft/70 px-3 py-2 text-[12px] text-ink-900">
+          <p>{BULK_TEXT.CODE_DIFFERS(differs, f.customerCode.trim())}</p>
+          <div className="mt-2 flex gap-2">
+            <button type="button" onClick={() => { setPicked({ ...f, customerCode: differs }); setDiffers(null) }} className="rounded-md border border-line bg-surface px-2.5 py-1 font-semibold text-primary hover:bg-primary-soft">{BULK_TEXT.USE_SAVED(differs)}</button>
+            <button type="button" disabled={go.isPending} onClick={() => go.mutate(true)} className="rounded-md border border-warn px-2.5 py-1 font-semibold text-ink-900 hover:bg-warn-soft disabled:opacity-50">{BULK_TEXT.SAVE_NEW(f.customerCode.trim())}</button>
+          </div>
+        </div>
+      )}
       {fromSaved && (
         <div key={from.id} className="pf-fade-in mt-3 rounded-md border border-warn/40 bg-warn-soft/60 px-3 py-2 text-[12px] text-ink-600">
           <p>{BULK_TEXT.FILLED_FROM(from.usedCount, day(from.lastUsedAt))}</p>
@@ -156,7 +189,7 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
       )}
       {error && <p className="mt-2 rounded-md bg-crit-soft px-3 py-1.5 text-[12px] text-crit">{error}</p>}
       <div className="mt-3 flex justify-end">
-        <button type="button" disabled={!ready || go.isPending} onClick={() => go.mutate()}
+        <button type="button" disabled={!ready || go.isPending || !!differs} onClick={() => go.mutate(false)}
           className="rounded-md bg-primary px-3 py-1.5 text-[12px] font-semibold text-white transition-opacity duration-200 disabled:opacity-50">{go.isPending ? BULK_TEXT.CREATING : BULK_TEXT.CREATE_SALE_ORDER}</button>
       </div>
     </section>

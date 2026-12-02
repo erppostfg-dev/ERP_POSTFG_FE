@@ -89,7 +89,8 @@ export interface BulkCustomerMatch {
   address: BulkAddress
   /** The delivery address the code was used for (null on rows saved before 2026-11-13 without an order). */
   deliveryAddress: BulkAddress | null
-  uniwareChannel: string; customerCode: string
+  /** 2026-12-02: every processed order's address is saved, also before it has a code (null = none yet). */
+  uniwareChannel: string | null; customerCode: string | null
   usedCount: number; lastUsedAt: string; matchedBy: 'address' | 'gstin' | 'name'
 }
 export interface BulkProcessOptions {
@@ -100,7 +101,11 @@ export interface BulkProcessOptions {
   typeChannel: string | null
 }
 /** customerCode: required for Institutional only (2026-12-02); empty = none (the CSV's Customer Code cell stays empty). */
-export interface BulkProcessInput { facilityCode: string; uniwareChannel: string; customerCode: string }
+export interface BulkProcessInput {
+  facilityCode: string; uniwareChannel: string; customerCode: string
+  /** 2026-12-02: true = save this code for the address although it already has another one (409 BULK_CUSTOMER_CODE_DIFFERS). */
+  replaceCode?: boolean
+}
 
 export interface BulkDocument {
   id: string; kind: string; fileName: string; contentType: string; sizeBytes: number

@@ -435,7 +435,9 @@ export const UNIWARE_PREVIEW_TEXT = {
   TITLE: (n: number, ready: number) => `Preview: ${ready} of ${n} PO${n === 1 ? '' : 's'} would be sent to Uniware`,
   NOTHING_SENT: 'Nothing has been sent to Uniware and nothing was saved. "Create in Uniware" sends exactly this.',
   CREATE_OFF: 'Create in Uniware is switched off on this server: this is a preview only. Nothing has been sent and nothing was saved.',
-  NO_PHONE: 'No phone number is set for Uniware orders (UNIWARE_ORDER_PHONE): the real create needs one, so it stays off until it is set.',
+  NO_PHONE: 'No phone number is set for Uniware orders (UNIWARE_ORDER_PHONE): a child-warehouse bulk order without a receiver phone cannot be sent until it is set.',
+  /** 2026-12-02: B2B = no address in the request. */
+  B2B_ADDRESS: 'B2B: no address sent. Uniware takes the address of the customer code.',
   WOULD_SEND: 'Would be sent',
   WOULD_NOT: 'Would NOT be sent',
   CHANNEL: 'Uniware channel', CUSTOMER: 'Customer code', FACILITY: 'Warehouse (facility)', PO_DATE: 'PO date',
