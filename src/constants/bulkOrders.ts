@@ -34,6 +34,8 @@ export const BULK_ENDPOINT = {
   REMIND: (id: string) => `/bulk-orders/${encodeURIComponent(id)}/remind`,
   SETTING: (type: string) => `/bulk-orders/settings/${encodeURIComponent(type)}`,
   SKUS: '/bulk-orders/skus',
+  /** 2026-12-02: departments + uses (Marketing / Head office form). */
+  DEPARTMENTS: '/bulk-orders/departments',
   LOCATIONS: '/bulk-orders/locations',
   /** Our team's read-only view in POST_FG (PO Processing & Review > Bulk Orders, step 3a). */
   TEAM: '/po-review/bulk-orders',
@@ -61,9 +63,13 @@ export const BULK_TYPE_LABEL: Record<BulkType, string> = { marketing: 'Marketing
 export const isMarketingLike = (type: string): boolean => type === BULK_TYPE.MARKETING || type === BULK_TYPE.HEAD_OFFICE
 
 /** Backend page keys (POST_FG constants/auth.ts PAGES). */
+/** Order types whose sale order needs the Uniware customer code (= BE BULK_CUSTOMER_CODE_REQUIRED, 2026-12-02). */
+export const BULK_CUSTOMER_CODE_REQUIRED: readonly BulkType[] = ['institutional']
+
 export const BULK_PAGE = {
   /** Head office = the Marketing page (the same people, user 2026-11-23). */
-  TYPE: { marketing: '/bulk-orders/marketing', head_office: '/bulk-orders/marketing', institutional: '/bulk-orders/institutional' } as Record<BulkType, string>,
+  // head office: its own page since 2026-12-02 (role Bulk Orders: Head Office)
+  TYPE: { marketing: '/bulk-orders/marketing', head_office: '/bulk-orders/head-office', institutional: '/bulk-orders/institutional' } as Record<BulkType, string>,
   APPROVE: '/bulk-orders/approve',
 } as const
 
@@ -190,6 +196,10 @@ export const BULK_TEXT = {
   F_TYPE: 'Type',
   F_STATUS: 'Status',
   F_PAYMENT: 'Payment',
+  /** 2026-12-02: the order's total units, from / to. */
+  F_UNITS_MIN: 'Total units from',
+  F_UNITS_MAX: 'Total units to',
+  F_UNITS_HINT: 'e.g. 100',
   F_WAITING: 'Waiting more than (days)',
   F_WAITING_HINT: 'e.g. 3',
   F_ANY: 'Any',
@@ -311,7 +321,7 @@ export const BULK_TEXT = {
   // create
   STEPS: ['Order items', 'Delivery details', 'Review & submit'],
   ITEMS_TITLE: 'What would you like to order?',
-  ITEMS_SUB: 'Search our SKUs by code, name or EAN. The MRP fills in; add your discount % per SKU.',
+  ITEMS_SUB: 'Search our SKUs by code or name. The MRP fills in; add your discount % per SKU.',
   /** v2 1f: one brand per order (the SKU master's brand). */
   BRAND_LABEL: 'Brand',
   BRAND_PICK: 'Select the brand',
@@ -319,10 +329,10 @@ export const BULK_TEXT = {
   BRAND_FIRST: 'Select the brand first',
   BRAND_CHANGED: 'Brand changed: the SKUs of the other brand were removed.',
   BRAND_NONE: 'No brands yet: the SKU master has no brand filled in. Ask the masters team.',
-  ITEMS_SUB_QTY_ONLY: 'Search our SKUs by code, name or EAN and type the quantity of each.',
-  SKU_SEARCH: 'Search SKU code, name or EAN',
+  ITEMS_SUB_QTY_ONLY: 'Search our SKUs by code or name and type the quantity of each.',
+  SKU_SEARCH: 'Search SKU code or name',
   SKU_NONE: 'No active SKU with an MRP matches',
-  SKU_TYPE_MORE: 'Type at least 2 characters of the SKU code, name or EAN',
+  SKU_TYPE_MORE: 'Type at least 2 characters of the SKU code or name',
   ADD_LINE: 'Add another SKU',
   // v2 piece 2: several receivers (Marketing / Head office)
   RECEIVERS_TITLE: 'Receivers',
@@ -374,6 +384,13 @@ export const BULK_TEXT = {
   NEEDED_BY_OPTIONAL: 'Needed by (optional for Normal)',
   FAST_TRACK_REMARKS: 'Why is it urgent?',
   PURPOSE: 'Purpose (optional)',
+  /** 2026-12-02: department + use pick the Uniware channel for our team. */
+  DEPARTMENT: 'Department',
+  DEPARTMENT_PICK: 'Select the department',
+  DEPARTMENT_HINT: 'Who the order is for; with the brand it decides the Uniware channel',
+  CHANNEL_USE: 'Use',
+  CHANNEL_USE_LABEL: { marketing: 'Marketing', compensation: 'Compensation' } as Record<string, string>,
+  CHANNEL_FROM_DEPARTMENT: (dep: string) => `Filled from the department (${dep}); change it if needed`,
   PURPOSE_HINT: 'e.g. influencer seeding, an event name',
   ERR_REQUIRED: 'Required',
   ERR_PHONE: 'Enter a 10-digit phone number (+91, 0 and spaces are fine)',
@@ -598,6 +615,9 @@ export const BULK_TEXT = {
   NO_WAREHOUSE: 'No warehouse matches',
   UNIWARE_CHANNEL: 'Uniware channel',
   CUSTOMER_CODE: 'Uniware customer code',
+  /** 2026-12-02: only Institutional needs the customer code. */
+  OPTIONAL: '(optional)',
+  NO_CUSTOMER_CODE: 'no customer code',
   SUGGESTED: 'Saved before for this address / customer',
   USE: 'Use',
   USED_TIMES: (n: number) => `used on ${n} order${n === 1 ? '' : 's'}`,

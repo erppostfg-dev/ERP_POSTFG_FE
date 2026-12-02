@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ComponentType, ReactNode } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -23,6 +23,7 @@ import { CHANNEL_PRIORITY_DEFAULT } from './lib/ops'
 import { countPendingApprovals } from './api/approvals'
 import { APPROVALS_BADGE_REFRESH_MS } from './constants/poReview'
 import { useAuth, type User } from './auth/AuthContext'
+import { namedNavGroups } from './lib/navNames'
 import { FullPageMessage } from './auth/RequireAuth'
 import { ACCESS, ROLE_LABEL, TEAM_LABEL, UI_TEXT } from './constants/auth'
 import { ThemeToggle } from './components/ThemeToggle'
@@ -52,8 +53,8 @@ const GROUP_ICONS: Record<string, ComponentType<{ className?: string }>> = {
 
 
 /** The group a path belongs to, and its item (groups with children). */
-const findRoute = (pathname: string) => {
-  for (const g of NAV_GROUPS) {
+const findRoute = (navGroups: NavGroup[], pathname: string) => {
+  for (const g of navGroups) {
     if (pathname === g.key || pathname.startsWith(`${g.key}/`)) return { group: g, item: g.items.find((it) => it.path === pathname) }
   }
   return null
@@ -84,7 +85,10 @@ export default function App() {
 
   // Sidebar shows only what the user may see: access "none" hides a page, and a group with nothing visible hides too.
   const canSee = (path: string) => auth.accessFor(path) !== ACCESS.NONE
-  const groups: NavGroup[] = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((it) => canSee(it.path)) })).filter((g) =>
+  // Page names come from the backend's page list (2026-12-02, user: "rename once, the sidebar and Roles follow"); the
+  // names here are only a fallback until /auth/me answers.
+  const named = useMemo(() => namedNavGroups(auth.pageLabel), [auth.pageLabel])
+  const groups: NavGroup[] = named.map((g) => ({ ...g, items: g.items.filter((it) => canSee(it.path)) })).filter((g) =>
     g.items.length > 0 || (NAV_GROUPS.find((n) => n.key === g.key)!.items.length === 0 && canSee(g.key)),
   )
   const firstPath = (g: NavGroup) => g.items[0]?.path ?? g.key
@@ -98,7 +102,7 @@ export default function App() {
   })
   const badgeOf = (key: string) => (key === PATHS.APPROVALS ? pendingQ.data ?? 0 : 0)
 
-  const current = findRoute(pathname)
+  const current = findRoute(named, pathname)
   const viewOnly = current !== null && auth.accessFor(current.item?.path ?? current.group.key) === ACCESS.VIEWER
   const dummy = current !== null && isDummyPage(current.item?.path ?? current.group.key)
 

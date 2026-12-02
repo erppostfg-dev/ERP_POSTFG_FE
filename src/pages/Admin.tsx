@@ -11,6 +11,7 @@ import {
 import { ACCESS_LABEL, ACCESS_LEVELS, ADMIN_TEXT, DATA_SYNC_TEXT, DEVELOPER_ROLE, EMAIL_TEXT, MONITOR_TEXT, SERVER_TEXT, SETTINGS_SECTIONS, type SettingsSection } from '../constants/admin'
 import { istDateTime } from '../lib/time'
 import { PATHS, URL_PARAM } from '../constants/pages'
+import { missingNavPages } from '../lib/navNames'
 import { oneOf, useUrlParam } from '../lib/urlState'
 import type { ColKind } from '../lib/ops'
 import { Toggle, VerifySettings } from './ops/VerifySettings'
@@ -240,6 +241,16 @@ function UserDrawer({ user, options, onClose, onSaved }: { user: AdminUser | nul
 
 // ---- Roles -------------------------------------------------------------------------------------------------------
 
+/**
+ * Developers only (2026-12-02): sidebar pages the backend's page list (GET /auth/me pages) does not have. Such a page is
+ * hidden for everyone and missing from this tab, so it is named here until it is added to the backend's PAGES.
+ */
+function useMissingPages(): string[] {
+  const auth = useAuth()
+  if (auth.status !== 'signedIn' || !auth.user.roles.includes(DEVELOPER_ROLE) || !auth.pages.length) return []
+  return missingNavPages(auth.pages.map((p) => p.slug))
+}
+
 function RolesTab() {
   const qc = useQueryClient()
   const roles = useQuery({ queryKey: ['admin', 'roles'], queryFn: ({ signal }) => listRoles(signal) })
@@ -248,10 +259,12 @@ function RolesTab() {
   const [notice, setNotice] = useState<Notice>(null)
   useEffect(() => { if (!sel && roles.data?.length) setSel(roles.data.find((r) => !r.isSystem)?.key ?? roles.data[0].key) }, [roles.data, sel])
   const role = roles.data?.find((r) => r.key === sel) ?? null
+  const missing = useMissingPages()
 
   return (
     <div className="space-y-3">
       <NoticeBar notice={notice} onClose={() => setNotice(null)} />
+      {missing.length > 0 && <div className="flex items-start gap-2 rounded-[var(--radius)] bg-warn-soft px-3 py-2 text-[12.5px] text-warn"><AlertTriangle className="mt-0.5 size-4 shrink-0" />{ADMIN_TEXT.PAGES_MISSING(missing.join(', '))}</div>}
       <div className="grid gap-4 lg:grid-cols-[260px_1fr]">
         <div className="space-y-1.5">
           <p className="flex items-start gap-1.5 text-[11.5px] text-ink-400"><Info className="mt-0.5 size-3.5 shrink-0" />{ADMIN_TEXT.FIXED_ROLES}</p>
@@ -281,7 +294,8 @@ function RoleEditor({ role, pages, onSaved }: { role: RoleItem; pages: RolePage[
   const [grants, setGrants] = useState<Record<string, AccessLevel>>(() => Object.fromEntries(pages.map((p) => [p.slug, role?.grants[p.slug] ?? 'none'])))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const locked = role.isSystem
+  const locked = role.locked
+  const capsOn = locked || role.capabilitiesAlwaysOn
   const sections = useMemo(() => [...new Set(pages.map((p) => p.section))], [pages])
 
   // A section's level is copied to its pages (they can still be set one by one after).
@@ -323,7 +337,7 @@ function RoleEditor({ role, pages, onSaved }: { role: RoleItem; pages: RolePage[
                     {p.description && <div className="text-[11px] text-ink-400">{p.description}</div>}
                   </td>
                   <td className="px-3 py-1.5">
-                    {locked ? <span className="text-[12px] font-medium text-primary">On</span> : (
+                    {capsOn ? <span className="text-[12px] font-medium text-primary">{ADMIN_TEXT.CAPABILITY_ALWAYS_ON}</span> : (
                       <span className="inline-flex items-center gap-2.5">
                         <Toggle on={grants[p.slug] === 'editor'} busy={false} onChange={(v) => set(p, v ? 'editor' : 'none')} />
                         <span className={`text-[12px] font-semibold ${grants[p.slug] === 'editor' ? 'text-primary' : 'text-ink-400'}`}>{grants[p.slug] === 'editor' ? 'On' : 'Off'}</span>
@@ -352,7 +366,7 @@ function RoleEditor({ role, pages, onSaved }: { role: RoleItem; pages: RolePage[
           </tbody>
         </table>
       </div>
-      <p className="mt-2 text-[11.5px] text-ink-400">{ADMIN_TEXT.NO_ADMIN_PAGE} Setting a section copies its level to its pages.</p>
+      <p className="mt-2 text-[11.5px] text-ink-400">{ADMIN_TEXT.NO_ADMIN_PAGE} Setting a section copies its level to its pages. {ADMIN_TEXT.NEW_PAGE_HIDDEN}</p>
       {!locked && (
         <div className="mt-3 flex items-center justify-end gap-2">
           {error && <span className="mr-auto flex items-center gap-1 text-[12px] text-crit"><AlertTriangle className="size-3.5" />{error}</span>}

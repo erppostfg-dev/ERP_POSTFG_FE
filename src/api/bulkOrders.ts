@@ -41,6 +41,9 @@ export interface BulkOrder {
   purpose: string | null
   /** v2 1f: the order's brand (null on orders made before). */
   brand: string | null
+  /** 2026-12-02: Marketing / Head office department code (e.g. CLS) + use (marketing / compensation); null = none chosen. */
+  department: string | null
+  channelUse: string | null
   lineCount: number
   totalUnits: number
   /** null on Marketing / Head office in the portal (free orders: no amounts, 2026-11-24); our team's API has them. */
@@ -74,7 +77,7 @@ export interface BulkOrder {
   } | null
   /** Our team's sale order (step 3b); null until processed, and again after a send back. */
   saleOrder: {
-    code: string; facilityCode: string; uniwareChannel: string; customerCode: string; uploadId: string | null
+    code: string; facilityCode: string; uniwareChannel: string; customerCode: string | null; uploadId: string | null
     by: { id: number; name: string | null } | null; at: string | null
   } | null
 }
@@ -96,7 +99,10 @@ export interface BulkProcessOptions {
   /** Active warehouses; parentCode = its main (mother) warehouse, null = a main one. */
   facilities: { code: string; name: string | null; /** 2026-11-25: mother (MWH) or child (D2C / MWH under a mother) */ group: 'mother' | 'child'; parentCode: string | null }[]
   customers: BulkCustomerMatch[]
+  /** 2026-12-02: the Uniware channel of the order's department + use + brand; null = none. */
+  departmentChannel: string | null
 }
+/** customerCode: required for Institutional only (2026-12-02); empty = none (the CSV's Customer Code cell stays empty). */
 export interface BulkProcessInput { facilityCode: string; uniwareChannel: string; customerCode: string }
 
 export interface BulkDocument {
@@ -134,7 +140,7 @@ export interface BulkOrderEvent {
     /** payment: [old, new] */
     status?: [string, string]
     /** processed / sent_back */
-    saleOrderCode?: string | null; facilityCode?: string; uniwareChannel?: string; customerCode?: string
+    saleOrderCode?: string | null; facilityCode?: string; uniwareChannel?: string; customerCode?: string | null
   } | null
 }
 
@@ -183,6 +189,9 @@ export interface BulkOrderInput {
   /** v2 1e: required on an edit. */
   remark?: string
   purpose?: string
+  /** 2026-12-02: Marketing / Head office: department code + use (picks the Uniware channel for our team). */
+  department?: string
+  channelUse?: string
   /** v2 1f: required: one brand per order (a draft may leave it empty). */
   brand?: string
   /** v2 1g: true = save as a draft. */
@@ -200,7 +209,7 @@ export interface BulkOrderInput {
 }
 
 /** type / status / payment: one value or several comma separated (the team's Filters panel, 2026-11-25). */
-export interface BulkListQuery { type?: string; status?: string; payment?: string; q?: string; page?: number; pageSize?: number; archived?: boolean; /** our team: ready orders waiting more than N days */ waitingDays?: number }
+export interface BulkListQuery { type?: string; status?: string; payment?: string; q?: string; page?: number; pageSize?: number; archived?: boolean; /** our team: ready orders waiting more than N days */ waitingDays?: number; /** order's total units from / to (2026-12-02) */ unitsMin?: number; unitsMax?: number }
 
 const qs = (o: Record<string, string | number | undefined>) => {
   const p = new URLSearchParams()
@@ -288,7 +297,7 @@ export const rejectBulkOrder = (id: string, reason: string) =>
 /** POST_FG PO Processing & Review > Bulk Orders (step 3a, PO review access, read only): both types + meta.waiting. */
 export const listTeamBulkOrders = (q: BulkListQuery) =>
   apiWithMeta<BulkOrder[], { total: number; page: number; pageSize: number; waiting: Record<BulkType, number>; paymentsToVerify: Record<BulkType, number> }>(
-    `${BULK_ENDPOINT.TEAM}${qs({ type: q.type, status: q.status, payment: q.payment, q: q.q, page: q.page, pageSize: q.pageSize ?? BULK_LIMIT.PAGE_SIZE, waitingDays: q.waitingDays })}`,
+    `${BULK_ENDPOINT.TEAM}${qs({ type: q.type, status: q.status, payment: q.payment, q: q.q, page: q.page, pageSize: q.pageSize ?? BULK_LIMIT.PAGE_SIZE, waitingDays: q.waitingDays, unitsMin: q.unitsMin, unitsMax: q.unitsMax })}`,
   )
 export const getTeamBulkOrder = (id: string) => api<BulkOrderFull>(BULK_ENDPOINT.TEAM_ORDER(id))
 /** Step 3b (2026-11-12): warehouses + matching saved customers; create the sale order (PO review editor). */
@@ -341,6 +350,9 @@ export const updateBulkSetting = (type: BulkType, change: { paymentCheck?: boole
   api<BulkSetting[]>(BULK_ENDPOINT.SETTING(type), { method: 'PUT', body: JSON.stringify(change) })
 
 /** v2 1f: SKUs of one brand only (no brand = nothing). */
+/** 2026-12-02: departments + their uses for the Marketing / Head office form. */
+export interface BulkDepartment { code: string; name: string; uses: string[] }
+export const listBulkDepartments = () => api<BulkDepartment[]>(BULK_ENDPOINT.DEPARTMENTS)
 export const searchBulkSkus = (q: string, brand: string, signal?: AbortSignal) => api<BulkSku[]>(`${BULK_ENDPOINT.SKUS}${qs({ q, brand })}`, { signal })
 
 export const listBulkLocations = (type: BulkType) => api<BulkLocation[]>(`${BULK_ENDPOINT.LOCATIONS}${qs({ type })}`)
