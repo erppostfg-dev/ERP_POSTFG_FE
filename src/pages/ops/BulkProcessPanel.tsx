@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Check, Copy } from 'lucide-react'
 import { GroupedSelect } from '../../components/pickers'
-import { getBulkProcessOptions, hideBulkCustomer, processBulkOrder, type BulkCustomerMatch, type BulkOrderFull } from '../../api/bulkOrders'
-import { BULK_CODE_DIFFERS, BULK_FIXED_PRICE, BULK_LIMIT, BULK_PAYMENT, BULK_TEXT } from '../../constants/bulkOrders'
+import { getBulkProcessOptions, hideBulkCustomer, processBulkOrder, type BulkCodeDiffers, type BulkCustomerMatch, type BulkOrderFull, type BulkReceiverOption } from '../../api/bulkOrders'
+import { BULK_CODE_DIFFERS, BULK_FIXED_PRICE, BULK_LIMIT, BULK_PAYMENT, BULK_TEXT, BULK_UNIWARE_TEXT } from '../../constants/bulkOrders'
 import { ApiError } from '../../api/client'
 import { copyText } from '../../lib/clipboard'
 import { rupees } from '../../lib/bulkPrice'
@@ -21,6 +21,8 @@ import { errorText } from '../../lib/friendlyError'
  * 2026-12-02 (user): the WAREHOUSE decides the sale order: mother = B2B (customer code required, Uniware takes the
  * address from the customer), child = no code needed (Create in Uniware sends the order's address). Every processed
  * address is saved (also without a code) and fills in next time; one code per address: another code asks first.
+ * 2026-12-03 (user: "like the D2C order"): several receivers = one sale order PER RECEIVER: each receiver's own code box
+ * (filled from its saved address) + Copy address; the order-level code / suggestions are not used then.
  */
 
 const input = 'w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-[13px] outline-none focus:border-primary'
@@ -53,11 +55,26 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
   // 2026-12-02: the address already has another code -> the person picks (use the saved one / save the new one)
   const [differs, setDiffers] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  // 2026-12-03: several receivers: typed codes per receiver (missing = the saved one), and which receivers differ
+  const recs = useMemo(() => opts.data?.receivers ?? [], [opts.data])
+  const several = recs.length > 1
+  const [recCodes, setRecCodes] = useState<Record<number, string>>({})
+  const codeOf = (r: BulkReceiverOption) => recCodes[r.receiverNo] ?? r.savedCode ?? ''
+  const [recDiffers, setRecDiffers] = useState<BulkCodeDiffers[] | null>(null)
+  const [copiedNo, setCopiedNo] = useState<number | null>(null)
+  // 2026-12-03 (user): straight into Uniware from here (only when Create in Uniware is switched on); ticked by default
+  const canUniware = !!d.uniware?.createEnabled
+  const [toUniware, setToUniware] = useState(true)
 
   const go = useMutation({
-    mutationFn: (replaceCode: boolean) => processBulkOrder(d.id, { facilityCode, uniwareChannel: f.uniwareChannel.trim(), customerCode: f.customerCode.trim(), ...(replaceCode ? { replaceCode: true } : {}) }),
-    onSuccess: (r) => { setError(''); setDiffers(null); onDone(r) },
+    mutationFn: (replaceCode: boolean) => processBulkOrder(d.id, {
+      facilityCode, uniwareChannel: f.uniwareChannel.trim(), customerCode: several ? '' : f.customerCode.trim(), ...(replaceCode ? { replaceCode: true } : {}),
+      ...(several ? { receivers: recs.map((r) => ({ receiverNo: r.receiverNo, customerCode: codeOf(r).trim() || null })) } : {}),
+      ...(canUniware && toUniware ? { createInUniware: true } : {}),
+    }),
+    onSuccess: (r) => { setError(''); setDiffers(null); setRecDiffers(null); onDone(r) },
     onError: (e: Error) => {
+      if (several && e instanceof ApiError && e.code === BULK_CODE_DIFFERS && Array.isArray(e.details)) { setError(''); setRecDiffers(e.details as BulkCodeDiffers[]); return }
       const saved = e instanceof ApiError && e.code === BULK_CODE_DIFFERS ? customers.find((c) => c.matchedBy === 'address' && c.customerCode)?.customerCode ?? null : null
       if (saved) { setError(''); setDiffers(saved) } else setError(errorText(e))
     },
@@ -75,7 +92,11 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
   // 2026-12-02: a mother warehouse = B2B, the customer code is required; a child warehouse may leave it empty
   const group = opts.data?.facilities.find((w) => w.code === facilityCode)?.group ?? null
   const needsCode = group === 'mother'
-  const ready = !!facilityCode && !!f.uniwareChannel.trim() && (!needsCode || !!f.customerCode.trim()) && (!fromSaved || checked)
+  const ready = !!facilityCode && !!f.uniwareChannel.trim() && (several
+    ? (!needsCode || recs.every((r) => !!codeOf(r).trim()))
+    : (!needsCode || !!f.customerCode.trim()) && (!fromSaved || checked))
+  const recAddress = (r: BulkReceiverOption) => [r.name, r.address.line, r.address.city, r.address.state, r.address.pincode, r.phone].filter(Boolean).join(', ')
+  const copyRec = async (r: BulkReceiverOption) => { if (await copyText(recAddress(r))) { setCopiedNo(r.receiverNo); setTimeout(() => setCopiedNo(null), 1500) } }
   const addressText = [d.receiverName, d.location.address.line, d.location.address.city, d.location.address.state, d.location.address.pincode, d.receiverPhone].filter(Boolean).join(', ')
   const copyAddress = async () => { if (await copyText(addressText)) { setCopied(true); setTimeout(() => setCopied(false), 1500) } }
   // 2026-11-25: two groups, mother (MWH) and child (D2C / MWH under a mother); search looks through both
@@ -99,7 +120,7 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
       {unpaid && <p className="mb-3 rounded-md bg-warn-soft px-3 py-1.5 text-[12px] text-ink-600">{BULK_TEXT.PAYMENT_PENDING_NOTE}</p>}
       {opts.isError && <p className="mb-2 text-[12px] text-crit">{opts.error.message}</p>}
 
-      {customers.length > 0 && (
+      {!several && customers.length > 0 && (
         <div className="mb-3">
           <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-400">{BULK_TEXT.SUGGESTED}</div>
           <div className="flex flex-col gap-1.5">
@@ -143,11 +164,51 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
           <input className={`${input} font-mono`} maxLength={100} value={f.uniwareChannel} onChange={(e) => type('uniwareChannel', e.target.value)} />
           {!!depChannel && !f.fromId && f.uniwareChannel === depChannel && <span className="text-[11px] text-ink-400">{BULK_TEXT.CHANNEL_FROM_TYPE}</span>}
         </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-[12px] font-medium text-ink-600">{BULK_TEXT.CUSTOMER_CODE}{!needsCode && <span className="ml-1 font-normal text-ink-400">{BULK_TEXT.OPTIONAL}</span>}</span>
-          <input className={`${input} font-mono`} maxLength={100} value={f.customerCode} onChange={(e) => type('customerCode', e.target.value)} />
-        </label>
+        {!several && (
+          <label className="flex flex-col gap-1">
+            <span className="text-[12px] font-medium text-ink-600">{BULK_TEXT.CUSTOMER_CODE}{!needsCode && <span className="ml-1 font-normal text-ink-400">{BULK_TEXT.OPTIONAL}</span>}</span>
+            <input className={`${input} font-mono`} maxLength={100} value={f.customerCode} onChange={(e) => type('customerCode', e.target.value)} />
+          </label>
+        )}
       </div>
+      {/* 2026-12-03: several receivers = one sale order each: a code per receiver (saved one filled) + Copy address */}
+      {several && (
+        <div className="pf-fade-in mt-3">
+          <div className="text-[12px] font-semibold text-ink-900">{BULK_TEXT.SO_RECEIVERS_TITLE(recs.length)}</div>
+          <p className="mb-1.5 text-[11px] text-ink-400">{needsCode ? BULK_TEXT.SO_RECEIVERS_SUB_MOTHER : BULK_TEXT.SO_RECEIVERS_SUB}</p>
+          <div className="flex flex-col gap-1.5">
+            {recs.map((r) => (
+              <div key={r.receiverNo} className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-surface px-3 py-2 text-[12px]">
+                <span className="min-w-0 flex-1">
+                  <span className="font-semibold text-ink-900">{r.receiverNo}. {r.name}</span> · {BULK_TEXT.RECEIVER_UNITS(r.units)}
+                  <span className="block truncate text-ink-600">{recAddress(r)}</span>
+                </span>
+                <span className="flex flex-col gap-0.5">
+                  <input aria-label={`${BULK_TEXT.CUSTOMER_CODE} ${r.receiverNo}`} placeholder={needsCode ? BULK_TEXT.CUSTOMER_CODE : `${BULK_TEXT.CUSTOMER_CODE} ${BULK_TEXT.OPTIONAL}`}
+                    className={`${input} w-48 font-mono ${needsCode && !codeOf(r).trim() ? 'border-warn' : ''}`} maxLength={100} value={codeOf(r)}
+                    onChange={(e) => { setRecCodes({ ...recCodes, [r.receiverNo]: e.target.value }); setRecDiffers(null) }} />
+                  {!!r.savedCode && codeOf(r).trim() === r.savedCode && <span className="text-[11px] text-ok">{BULK_TEXT.SAVED_CODE}</span>}
+                </span>
+                <button type="button" onClick={() => void copyRec(r)} className="inline-flex items-center gap-1 rounded-md border border-line px-2.5 py-1 font-semibold text-primary hover:bg-primary-soft">
+                  {copiedNo === r.receiverNo ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}{copiedNo === r.receiverNo ? BULK_TEXT.COPIED : BULK_TEXT.COPY_ADDRESS}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {recDiffers && (
+        <div role="alert" className="pf-fade-in mt-3 rounded-md border border-warn/40 bg-warn-soft/70 px-3 py-2 text-[12px] text-ink-900">
+          <p>{BULK_TEXT.CODES_DIFFER}</p>
+          <ul className="mt-1 list-disc pl-5">
+            {recDiffers.map((x) => <li key={x.receiverNo ?? 0}>{BULK_TEXT.CODE_DIFFERS_ROW(recs.find((r) => r.receiverNo === x.receiverNo)?.name ?? String(x.receiverNo), x.savedCode, x.typedCode)}</li>)}
+          </ul>
+          <div className="mt-2 flex gap-2">
+            <button type="button" onClick={() => { setRecCodes({ ...recCodes, ...Object.fromEntries(recDiffers.map((x) => [x.receiverNo ?? 0, x.savedCode])) }); setRecDiffers(null) }} className="rounded-md border border-line bg-surface px-2.5 py-1 font-semibold text-primary hover:bg-primary-soft">{BULK_TEXT.USE_SAVED_CODES}</button>
+            <button type="button" disabled={go.isPending} onClick={() => go.mutate(true)} className="rounded-md border border-warn px-2.5 py-1 font-semibold text-ink-900 hover:bg-warn-soft disabled:opacity-50">{BULK_TEXT.SAVE_NEW_CODES}</button>
+          </div>
+        </div>
+      )}
       {/* 2026-11-25 (user): a big order from a child warehouse = a clear heads-up, never a block */}
       {d.totalUnits > BULK_LIMIT.MOTHER_WARN_UNITS && opts.data?.facilities.find((w) => w.code === facilityCode)?.group === 'child' && (
         <div role="alert" className="pf-fade-in flex items-start gap-2.5 rounded-lg border border-warn/40 bg-warn-soft/70 px-3.5 py-2.5">
@@ -160,7 +221,7 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
       )}
 
       {/* 2026-12-02: mother warehouse, no code for this address yet -> create the customer in Uniware (copy the address) */}
-      {needsCode && !f.customerCode.trim() && (
+      {!several && needsCode && !f.customerCode.trim() && (
         <div className="pf-fade-in mt-3 flex flex-wrap items-center gap-2 rounded-md border border-primary/30 bg-primary-soft/50 px-3 py-2 text-[12px] text-ink-600">
           <span className="min-w-0 flex-1">{BULK_TEXT.NO_CODE_YET}<span className="mt-0.5 block truncate font-mono text-ink-900">{addressText}</span></span>
           <button type="button" onClick={() => void copyAddress()} className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1 font-semibold text-primary hover:bg-primary-soft">
@@ -177,7 +238,7 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
           </div>
         </div>
       )}
-      {fromSaved && (
+      {!several && fromSaved && (
         <div key={from.id} className="pf-fade-in mt-3 rounded-md border border-warn/40 bg-warn-soft/60 px-3 py-2 text-[12px] text-ink-600">
           <p>{BULK_TEXT.FILLED_FROM(from.usedCount, day(from.lastUsedAt))}</p>
           <label className="mt-1.5 flex cursor-pointer items-center gap-2 font-medium text-ink-900">
@@ -187,9 +248,15 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
           </label>
         </div>
       )}
+      {canUniware && (
+        <label className="mt-3 flex cursor-pointer items-start gap-2 text-[12px] text-ink-900">
+          <input type="checkbox" className="mt-0.5 size-4 accent-[var(--color-primary)]" checked={toUniware} onChange={(e) => setToUniware(e.target.checked)} />
+          <span><span className="font-medium">{BULK_UNIWARE_TEXT.TICK}</span><span className="block text-[11px] text-ink-400">{BULK_UNIWARE_TEXT.TICK_HINT}</span></span>
+        </label>
+      )}
       {error && <p className="mt-2 rounded-md bg-crit-soft px-3 py-1.5 text-[12px] text-crit">{error}</p>}
       <div className="mt-3 flex justify-end">
-        <button type="button" disabled={!ready || go.isPending || !!differs} onClick={() => go.mutate(false)}
+        <button type="button" disabled={!ready || go.isPending || !!differs || !!recDiffers} onClick={() => go.mutate(false)}
           className="rounded-md bg-primary px-3 py-1.5 text-[12px] font-semibold text-white transition-opacity duration-200 disabled:opacity-50">{go.isPending ? BULK_TEXT.CREATING : BULK_TEXT.CREATE_SALE_ORDER}</button>
       </div>
     </section>

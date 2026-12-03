@@ -180,6 +180,22 @@ export const BULK_LIMIT = {
   RECEIVER_LINES_MAX: 500,
 } as const
 
+/** 2026-12-03: the order's sale orders in Uniware (team drawer) + the tick in Create sale order. */
+export const BULK_UNIWARE_TEXT = {
+  TITLE: 'Uniware',
+  IN_UNIWARE_API: 'In Uniware (created from POST_FG)',
+  IN_UNIWARE_MARKED: 'In Uniware (marked uploaded)',
+  CREATING: 'Creating in Uniware…',
+  FAILED: 'Failed',
+  NOT_SENT: 'Not in Uniware yet',
+  CSV_HINT: 'Download its CSV on the Processed tab and upload it into Uniware (Create in Uniware is switched off here).',
+  SEND: 'Create in Uniware',
+  TRY_AGAIN: 'Try again',
+  SEND_ALL: (n: number) => `Create all in Uniware (${n})`,
+  TICK: 'Also create it in Uniware now (no CSV to download / upload)',
+  TICK_HINT: 'Each sale order goes straight into Uniware; once Uniware confirms it is marked uploaded and shows in PO Overview. Never upload its CSV as well.',
+} as const
+
 export const BULK_TEXT = {
   APP: 'Bulk orders',
   BRAND: 'Post FG',
@@ -619,6 +635,15 @@ export const BULK_TEXT = {
   NO_CODE_SAVED: 'no customer code yet',
   CODE_DIFFERS: (saved: string, typed: string) => `This address already has the customer code ${saved}. Use ${saved}, or save ${typed} for this address instead?`,
   USE_SAVED: (code: string) => `Use ${code}`,
+  /** 2026-12-03 (user: "like the D2C order"): several receivers = one sale order each. */
+  SO_RECEIVERS_TITLE: (n: number) => `${n} receivers: one sale order each`,
+  SO_RECEIVERS_SUB: 'Each receiver gets its own sale order code, address and CSV.',
+  SO_RECEIVERS_SUB_MOTHER: 'Mother warehouse: type each receiver\'s Uniware customer code (a saved one fills in).',
+  SAVED_CODE: 'saved for this address',
+  CODES_DIFFER: 'These addresses already have another customer code:',
+  CODE_DIFFERS_ROW: (who: string, saved: string, typed: string) => `${who}: saved ${saved}, typed ${typed}`,
+  USE_SAVED_CODES: 'Use the saved codes',
+  SAVE_NEW_CODES: 'Save the typed codes for these addresses',
   SAVE_NEW: (code: string) => `Save ${code} for this address`,
   NO_CUSTOMER_CODE: 'no customer code',
   SUGGESTED: 'Saved before for this address / customer',
