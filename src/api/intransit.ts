@@ -433,6 +433,29 @@ export interface QcDay {
   days: { date: string; run: { id: string; status: RunStatus } | null }[]
   latestRun: IntransitRun | null
   running: IntransitRun[]
+  /** The portal robots (POST_FG 2026-12-03, R2); absent from an older server. */
+  portals?: QcPortalsDay
+}
+
+/** How a portal report ended in a build (result.portals[].status). */
+export type QcPortalStatus = 'fetched' | 'already' | 'waiting' | 'login_needed' | 'failed' | 'skipped'
+
+/** The portal robots for a day (GET /intransit/qc/day portals). */
+export interface QcPortalsDay {
+  /** enabled = they run on this server; else reason says why not (dev server, laptop, setting off). */
+  robots: { enabled: boolean; reason: string | null; lookOnly: boolean }
+  reports: {
+    portal: string
+    report: 'soh' | 'grn'
+    file: string
+    /** From the day's ledger: when it was requested on the portal and downloaded. */
+    requestedAt: string | null
+    downloadedAt: string | null
+    rows: number | null
+    /** How the day's latest build ended for it. */
+    status: QcPortalStatus | null
+    message: string | null
+  }[]
 }
 
 /** A channel of a QC build (result.channels). */
@@ -450,13 +473,14 @@ export interface QcChannelRow {
 /** What a QC build used (result.inputsUsed). */
 export interface QcInputUsed { name: string; from: 'date' | 'earlier' | 'history' | 'pepims' | 'missing'; day: string | null; at: string | null }
 
-const NO_QC_DAY = (date: string): QcDay => ({ date, today: date, files: [], days: [], latestRun: null, running: [] })
+const NO_QC_DAY = (date: string): QcDay => ({ date, today: date, files: [], days: [], latestRun: null, running: [], portals: { robots: { enabled: false, reason: 'preview', lookOnly: false }, reports: [] } })
 
 export const getQcDay = (date: string, signal?: AbortSignal) => pv() ? Promise.resolve(NO_QC_DAY(date)) : api<QcDay>(`${E}/qc/day?date=${date}`, { signal })
 /** POST /intransit/qc/inputs/:name?date=: CSV or xlsx; a GRN file is merged into its history. */
 export const uploadQcInput = (name: string, file: File, date: string, onProgress?: (p: number) => void) =>
   xhrUpload<{ name: string; rows: number; historyRows: number | null }>(`${E}/qc/inputs/${enc(name)}?date=${date}`, file, onProgress)
-export const startQcReport = (asOf: string) => api<IntransitRun>(`${E}/qc/runs`, { method: 'POST', body: JSON.stringify({ asOf }) })
+/** portals: false = skip the portal robots in this build (2026-12-03). */
+export const startQcReport = (asOf: string, portals = true) => api<IntransitRun>(`${E}/qc/runs`, { method: 'POST', body: JSON.stringify({ asOf, portals }) })
 export const listQcRuns = (signal?: AbortSignal) => pv() ? Promise.resolve([] as IntransitRun[]) : api<IntransitRun[]>(`${E}/qc/runs`, { signal })
 export const downloadQcReport = (id: string, asOf: string | null) =>
   saveFrom(`${E}/runs/${id}/report`, `QC_InTransit_SOH_Report_${(asOf ?? '').replace(/-/g, '')}_run${id}.xlsx`)
