@@ -271,10 +271,12 @@ function BulkDialog({ def, canEdit, options, current, onClose, onSaved }: {
         const head = (grid[0] ?? []).map((h) => str(h).replace(/\s*\*\s*$/, '').trim().toLowerCase())
         return cols.map((c) => { const i = head.indexOf(c.label.toLowerCase()); return i >= 0 ? i : head.indexOf(c.key.toLowerCase()) })
       }
-      // 'Fill here' first, else the first sheet whose row 1 has a known column (a file with a 'How to fill' sheet in front)
+      // 'Fill here' first, then the file's sheets in order (a 'How to fill' sheet in front has no known column)
       const names = ['Fill here', ...book.SheetNames.filter((n) => n !== 'Fill here')].filter((n) => book.Sheets[n])
       const sheets = names.map((n) => XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[n], { header: 1, raw: true, defval: '' }))
-      const grid = sheets.find((g) => columnsOf(g).some((i) => i >= 0))
+      // The sheet matching the most columns (a file may hold several masters, e.g. Lanes + City zones both have Zone); ties = the first.
+      const found = (g: unknown[][]) => columnsOf(g).filter((i) => i >= 0).length
+      const grid = sheets.reduce<unknown[][] | undefined>((best, g) => (found(g) > (best ? found(best) : 0) ? g : best), undefined)
       if (!grid) throw new Error(T.BULK_NO_HEADER(cols.map((c) => c.label)))
       const at = columnsOf(grid)
       const fieldKeys = def.fields.map((f) => f.key)
