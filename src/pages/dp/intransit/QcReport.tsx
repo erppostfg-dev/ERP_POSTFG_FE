@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download, Play, Square, Upload } from 'lucide-react'
-import { Button, Card, SectionHeader, Td, Th } from '../../../components/ui'
+import { Badge, Button, Card, SectionHeader, Td, Th } from '../../../components/ui'
 import {
   downloadQcReport, getQcDay, listQcRuns, startQcReport, stopRun, uploadQcInput,
-  type IntransitRun, type QcChannelRow, type QcFile, type QcInputUsed,
+  type IntransitRun, type QcChannelRow, type QcFile, type QcInputUsed, type QcPortalsDay,
 } from '../../../api/intransit'
-import { INTRANSIT_POLL_MS, QC_TEXT } from '../../../constants/intransit'
+import { INTRANSIT_POLL_MS, QC_PORTAL_NAME, QC_PORTAL_STATUS_TEXT, QC_TEXT } from '../../../constants/intransit'
 import DayRibbon from './DayRibbon'
 import RunLog from './RunLog'
 import { dayLabel, errText, FileGlyph, isActive, StatusBadge, took, whenOn, type FileState, type OnNotice } from './shared'
@@ -14,8 +14,10 @@ import { dayLabel, errText, FileGlyph, isActive, StatusBadge, took, whenOn, type
 /*
  * The quick-commerce / B2B report (user 2026-12-02: "the same logic as the in-transit one", R1). One day at a time,
  * like the B2C page:
- *   Files   each channel's stock-on-hand file (uploaded by hand each day until the portal robots come) and its GRN
- *           history (GRN files uploaded by hand, or read from the GRN mails at each build for today)
+ *   Files   each channel's stock-on-hand file (uploaded by hand, or fetched by a portal robot) and its GRN history
+ *           (GRN files uploaded by hand, fetched by a robot, or read from the GRN mails at each build for today)
+ *   Robots  the portal robots (R2, 2026-12-03): Zepto SOH + GRN, Purplle GRN, Instamart SOH at each build for today,
+ *           only on the live server; each report requested once a day
  *   Build   the day's B2B build (POST_FG /intransit/qc/runs), its progress and log, Stop
  *   Result  the channel table of the day's build (stock on hand, in transit, GMV, COGS) and its workbook
  * Earlier builds are listed under it.
@@ -30,10 +32,10 @@ const stateOf = (f: QcFile, uploading: boolean): FileState =>
 function fileText(f: QcFile, date: string): string {
   if (f.kind === 'grn') {
     if (f.state === 'missing') return f.mail ? QC_TEXT.GRN_NONE_MAIL : QC_TEXT.GRN_NONE
-    return `${n(f.rows ?? 0)} rows, updated ${f.at ? whenOn(f.at, date) : ''}${f.source ? ` (${f.source === 'mail' ? 'mail' : f.source === 'upload' ? 'upload' : f.source})` : ''}`
+    return `${n(f.rows ?? 0)} rows, updated ${f.at ? whenOn(f.at, date) : ''}${f.source ? ` (${f.source})` : ''}`
   }
   if (f.state === 'missing') return QC_TEXT.SOH_NONE
-  const who = f.byName ? ` by ${f.byName}` : ''
+  const who = f.source === 'robot' ? ' by the portal robot' : f.byName ? ` by ${f.byName}` : ''
   return f.state === 'date' ? `Today's copy${f.at ? `, ${whenOn(f.at, date)}` : ''}${who}` : `${QC_TEXT.SOH_EARLIER} ${f.day ? dayLabel(f.day) : ''}${who}`
 }
 
@@ -92,6 +94,41 @@ function FilesCard({ files, date, canEdit, onNotice }: { files: QcFile[]; date: 
                 </Td>
               </tr>
             ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  )
+}
+
+const hhmm = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : '')
+
+function PortalsCard({ portals }: { portals: QcPortalsDay }) {
+  const { robots, reports } = portals
+  return (
+    <Card>
+      <SectionHeader title={QC_TEXT.PORTALS} sub={QC_TEXT.PORTALS_SUB} />
+      {!robots.enabled && <div className="mt-3 rounded-[var(--radius)] bg-warn-soft px-3 py-2 text-[12.5px] text-warn">{QC_TEXT.PORTALS_OFF(robots.reason ?? 'off')}</div>}
+      {robots.enabled && robots.lookOnly && <div className="mt-3 rounded-[var(--radius)] bg-info-soft px-3 py-2 text-[12.5px] text-info">{QC_TEXT.PORTALS_LOOK_ONLY}</div>}
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full">
+          <thead><tr><Th>Portal</Th><Th>File</Th><Th>State</Th><Th>Today</Th></tr></thead>
+          <tbody>
+            {reports.map((r) => {
+              const st = r.status ? QC_PORTAL_STATUS_TEXT[r.status] : null
+              const times = [r.requestedAt && `${QC_TEXT.REQUESTED} ${hhmm(r.requestedAt)}`, r.downloadedAt && `${QC_TEXT.DOWNLOADED} ${hhmm(r.downloadedAt)}${r.rows !== null ? ` (${n(r.rows)} rows)` : ''}`].filter(Boolean).join(' · ')
+              return (
+                <tr key={r.file} className="border-t border-line align-top">
+                  <Td className="font-medium">{QC_PORTAL_NAME[r.portal] ?? r.portal}</Td>
+                  <Td><div>{r.report === 'soh' ? QC_TEXT.SOH : QC_TEXT.GRN}</div><div className="text-[11.5px] text-ink-400">{r.file}</div></Td>
+                  <Td className="whitespace-normal">
+                    {st ? <Badge tone={st.tone}>{st.label}</Badge> : <span className="text-ink-400">{QC_TEXT.PORTAL_NOT_YET}</span>}
+                    {r.message && <div className="mt-0.5 text-[11.5px] text-ink-600">{r.message}</div>}
+                  </Td>
+                  <Td className="text-[12px] text-ink-600">{times || '–'}</Td>
+                </tr>
+              )
+            })}
           </tbody>
         </table>
       </div>
@@ -182,6 +219,7 @@ export default function QcReport({ canEdit, onNotice }: { canEdit: boolean; onNo
   const runs = useQuery({ queryKey: ['intransit', 'qc', 'runs'], queryFn: ({ signal }) => listQcRuns(signal) })
   const plan = day.data
   const [starting, setStarting] = useState(false)
+  const [fetchPortals, setFetchPortals] = useState(true)
 
   // a build ended: its result and the list of builds changed
   const activeIds = (plan?.running ?? []).map((r) => r.id).join(',')
@@ -195,8 +233,10 @@ export default function QcReport({ canEdit, onNotice }: { canEdit: boolean; onNo
     if (!plan) return
     setStarting(true)
     try {
-      await startQcReport(plan.date)
-      onNotice('ok', plan.date === plan.today ? QC_TEXT.STARTED_TODAY : QC_TEXT.STARTED_PAST(dayLabel(plan.date)))
+      const isToday = plan.date === plan.today
+      const portals = isToday && fetchPortals && !!plan.portals?.robots.enabled
+      await startQcReport(plan.date, isToday && fetchPortals)
+      onNotice('ok', isToday ? (portals ? QC_TEXT.STARTED_TODAY_PORTALS : QC_TEXT.STARTED_TODAY) : QC_TEXT.STARTED_PAST(dayLabel(plan.date)))
       void qc.invalidateQueries({ queryKey: ['intransit', 'qc'] })
     } catch (err) {
       onNotice('warn', errText(err))
@@ -225,12 +265,21 @@ export default function QcReport({ canEdit, onNotice }: { canEdit: boolean; onNo
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-3xl text-[12.5px] text-ink-600">{QC_TEXT.INTRO}</p>
         {canEdit && (
-          <Button variant="primary" icon={<Play className="size-3.5" />} disabled={starting || plan.running.length > 0} onClick={() => void build()}>
-            {plan.running.length ? QC_TEXT.BUILDING : `${QC_TEXT.BUILD_FOR} ${plan.date === plan.today ? 'today' : dayLabel(plan.date)}`}
-          </Button>
+          <div className="flex flex-wrap items-center gap-3">
+            {plan.date === plan.today && plan.portals?.robots.enabled && (
+              <label className="flex items-center gap-2 text-[12.5px] text-ink-900">
+                <input type="checkbox" checked={fetchPortals} onChange={(e) => setFetchPortals(e.target.checked)} className="accent-[var(--color-primary)]" />
+                {QC_TEXT.FETCH_PORTALS}
+              </label>
+            )}
+            <Button variant="primary" icon={<Play className="size-3.5" />} disabled={starting || plan.running.length > 0} onClick={() => void build()}>
+              {plan.running.length ? QC_TEXT.BUILDING : `${QC_TEXT.BUILD_FOR} ${plan.date === plan.today ? 'today' : dayLabel(plan.date)}`}
+            </Button>
+          </div>
         )}
       </div>
       {current && <RunCard key={current.id} run={current} canEdit={canEdit} onNotice={onNotice} />}
+      {plan.portals && plan.date === plan.today && <PortalsCard portals={plan.portals} />}
       <FilesCard files={plan.files} date={plan.date} canEdit={canEdit} onNotice={onNotice} />
       {earlier.length > 0 && (
         <Card>

@@ -157,6 +157,17 @@ export type IntransitReport = (typeof INTRANSIT_REPORTS)[number]['key']
 export const INTRANSIT_REPORT_PARAM = 'report'
 
 /** The B2B (quick-commerce) report's words (POST_FG /intransit/qc, 2026-12-02). */
+/** A portal report's state on the B2B page (POST_FG result.portals[].status, 2026-12-03). */
+export const QC_PORTAL_STATUS_TEXT: Record<string, { label: string; tone: 'ok' | 'warn' | 'crit' | 'info' | 'neutral' }> = {
+  fetched: { label: 'Fetched', tone: 'ok' },
+  already: { label: 'Fetched earlier today', tone: 'ok' },
+  waiting: { label: 'Being prepared - earlier copy used', tone: 'info' },
+  login_needed: { label: 'Login needed', tone: 'warn' },
+  failed: { label: 'Failed', tone: 'crit' },
+  skipped: { label: 'Skipped', tone: 'neutral' },
+}
+export const QC_PORTAL_NAME: Record<string, string> = { zepto: 'Zepto', purplle: 'Purplle', instamart: 'Instamart' }
+
 export const QC_TEXT = {
   INTRO: 'Zepto, Blinkit, Instamart, Nykaa, Purplle and BigBasket: their stock on hand from the portals, and our shipments to them in transit, worked out with the same rules as the B2C report (a PO delivered more than 10 days ago with no GRN counts as received).',
   FILES: "The day's files",
@@ -178,6 +189,15 @@ export const QC_TEXT = {
   EARLIER: 'Earlier B2B builds',
   LOAD_FAILED: 'Could not load the B2B report',
   STARTED_TODAY: 'B2B build queued: it reads the GRN mails and PEPIMS first, then builds (a few minutes).',
+  STARTED_TODAY_PORTALS: 'B2B build queued: it fetches the Zepto, Purplle and Instamart files, reads the GRN mails and PEPIMS, then builds (up to about 15 minutes).',
+  FETCH_PORTALS: 'Fetch from Zepto, Purplle and Instamart first',
+  PORTALS: 'Portal robots',
+  PORTALS_SUB: 'Zepto stock on hand + GRN, Purplle GRN and Instamart stock on hand, fetched at each build for today. Each report is requested once a day; a later build only collects it.',
+  PORTALS_OFF: (reason: string) => `Portal robots run only on the live server (${reason}): upload these files by hand.`,
+  PORTALS_LOOK_ONLY: 'Look only: the robots log in and look at the report lists, nothing is requested (QC_ROBOTS_LOOK_ONLY).',
+  PORTAL_NOT_YET: 'Not fetched yet today',
+  REQUESTED: 'requested',
+  DOWNLOADED: 'downloaded',
   STARTED_PAST: (day: string) => `B2B build for ${day} queued: it uses the files and GRN history as they were that day.`,
 } as const
 
