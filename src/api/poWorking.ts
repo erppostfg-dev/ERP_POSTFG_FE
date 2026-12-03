@@ -8,11 +8,15 @@ export type OpwRow = Record<string, unknown> & { id: number | null; isActive: bo
 
 export interface OpwOptions {
   poTypes: string[]
-  zones: string[]
+  /** Switched-on rate cities (logistics' TAT cities). */
+  rateCities: string[]
   channels: { id: number; name: string }[]
   facilities: { id: number; code: string }[]
   channelGroups: string[]
-  citiesWithoutZone: { city: string; locations: number }[]
+  /** Active channel locations: rate city found by pincode / by city / not found. */
+  coverage: { byPincode: number; byCity: number; none: number }
+  citiesWithoutRateCity: { city: string; locations: number }[]
+  /** Locations with no rate city and no city. */
   locationsWithoutCity: number
 }
 

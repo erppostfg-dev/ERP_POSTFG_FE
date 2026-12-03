@@ -24,7 +24,7 @@ import { Timeline } from './ShipmentHistory'
 
 /*
  * Open PO Working > Masters & settings (2026-12-02, step 1): the masters the engine reads (channel rules, warehouses,
- * lanes, city zones, SKU packs) + its settings. List / Add / Edit (with the values seen, so a change made meanwhile is
+ * rate cities, lanes, pincodes, cities, SKU packs) + its settings. List / Add / Edit (with the values seen, so a change made meanwhile is
  * caught: 409) / switch off / History / bulk upload (check, then all or nothing). Editors: admin / developer always,
  * else Editor on Open PO Working (the backend checks the same).
  */
@@ -32,6 +32,8 @@ import { Timeline } from './ShipmentHistory'
 type Row = OpwRow & Record<string, unknown>
 const OPTIONS_KEY = ['po-working', 'options']
 const listKey = (type: string) => ['po-working', 'master', type]
+/** List columns that hold counts. */
+const NUM_EXTRA = ['locations', 'lanes', 'pincodes', 'cities']
 const str = (v: unknown): string => (v === null || v === undefined ? '' : typeof v === 'string' ? v : typeof v === 'number' || typeof v === 'boolean' ? String(v) : '')
 const toHistory = (h: OpwHistoryItem): HistoryItem => ({
   id: h.id, at: h.at, by: h.by, byEmail: h.by, byTeam: null, action: h.action, source: h.source, field: h.field, oldValue: h.oldValue,
@@ -69,7 +71,7 @@ function MasterView({ def, canEdit, options }: { def: OpwMasterDef; canEdit: boo
 
   const cols = useMemo<[string, string, ColKind][]>(() => [
     ...def.keys.map((k): [string, string, ColKind] => [k.label, k.fileKey, k.pick === 'facility' ? 'mono' : 'text']),
-    ...(def.extra ?? []).map((x): [string, string, ColKind] => [x.label, x.key, x.key === 'locations' ? 'num' : 'text']),
+    ...(def.extra ?? []).map((x): [string, string, ColKind] => [x.label, x.key, NUM_EXTRA.includes(x.key) ? 'num' : 'text']),
     ...def.fields.map((f): [string, string, ColKind] => [f.label, f.key, f.kind === 'int' ? 'num' : 'text']),
   ], [def])
   const rows = useMemo(() => {
@@ -81,7 +83,10 @@ function MasterView({ def, canEdit, options }: { def: OpwMasterDef; canEdit: boo
     if (r.id === null) return
     try { await setOpwRowActive(def.type, r.id, !r.isActive); setNote(T.SAVED); reload() } catch (e) { setNote(errorText(e)) }
   }
-  const cityGaps = def.type === OPW_MASTER.CITY_ZONES ? options?.citiesWithoutZone ?? [] : []
+  const showCover = def.type === OPW_MASTER.CITIES || def.type === OPW_MASTER.PINCODES
+  const cityGaps = def.type === OPW_MASTER.CITIES ? options?.citiesWithoutRateCity ?? [] : []
+  // a master with no fields (rate cities) has nothing to edit: switch on / off only
+  const editable = canEdit && def.fields.length > 0
 
   return (
     <div className="space-y-3">
@@ -96,13 +101,14 @@ function MasterView({ def, canEdit, options }: { def: OpwMasterDef; canEdit: boo
       </div>
       {note && <div className="text-[12.5px] text-ink-600">{note}</div>}
 
+      {showCover && options && <div className="text-[12.5px] text-ink-600">{T.COVERAGE(options.coverage)}</div>}
       {cityGaps.length > 0 && (
         <div className="rounded-[var(--radius)] border border-warn/40 bg-warn-soft px-3 py-2 text-[12.5px]">
-          <div className="font-medium text-ink-900">{T.CITIES_NO_ZONE(cityGaps.length)}</div>
+          <div className="font-medium text-ink-900">{T.CITIES_NO_RATE_CITY(cityGaps.length)}</div>
           <div className="mt-1 flex flex-wrap gap-1.5">
             {cityGaps.slice(0, 40).map((c) => (
               <button key={c.city} type="button" disabled={!canEdit} onClick={() => setForm({ row: null, preset: { city: c.city } })}
-                className="rounded-full border border-line bg-surface px-2 py-0.5 text-[11.5px] hover:border-primary disabled:cursor-default" title={canEdit ? T.ADD_ZONE : undefined}>
+                className="rounded-full border border-line bg-surface px-2 py-0.5 text-[11.5px] hover:border-primary disabled:cursor-default" title={canEdit ? T.ADD_RATE_CITY : undefined}>
                 {c.city} <span className="text-ink-400">· {c.locations}</span>
               </button>
             ))}
@@ -114,13 +120,13 @@ function MasterView({ def, canEdit, options }: { def: OpwMasterDef; canEdit: boo
 
       {list.error ? <div className="text-[12.5px] text-crit">{errorText(list.error)}</div> : (
         <DataGrid<Row> pageSizeKey={`opw-${def.type}`} cols={cols} rows={rows} rowKey={(r) => `${str(r.id)}:${def.rowLabel(r)}`}
-          onRowClick={canEdit ? (r) => setForm({ row: r }) : undefined}
+          onRowClick={editable ? (r) => setForm({ row: r }) : undefined}
           trailing={[{
             label: 'Status',
             render: (r) => (r.id === null ? <Badge tone="warn">{T.NOT_SET}</Badge> : r.isActive ? <Badge tone="ok">On</Badge> : <Badge tone="neutral">Off</Badge>),
           }]}
           rowMenu={(r) => [
-            ...(canEdit ? [{ label: r.id === null ? T.SET : T.EDIT, onClick: () => setForm({ row: r }) }] : []),
+            ...(editable ? [{ label: r.id === null ? T.SET : T.EDIT, onClick: () => setForm({ row: r }) }] : []),
             ...(r.id !== null ? [{ label: T.HISTORY, onClick: () => setHistory(r) }] : []),
             ...(canEdit && r.id !== null ? [{ label: r.isActive ? T.SWITCH_OFF : T.SWITCH_ON, onClick: () => void toggle(r) }] : []),
           ]} />
@@ -185,7 +191,7 @@ function RowForm({ def, row, preset, options, onClose, onSaved, onConflict }: {
     const set = (v: string) => setKeys({ ...keys, [k.key]: v })
     if (k.pick === 'channel') return <select value={keys[k.key]} onChange={(e) => set(e.target.value)} className={inputCls}><option value="">—</option>{options?.channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
     if (k.pick === 'facility') return <select value={keys[k.key]} onChange={(e) => set(e.target.value)} className={inputCls}><option value="">—</option>{options?.facilities.map((f) => <option key={f.id} value={f.id}>{f.code}</option>)}</select>
-    if (k.pick === 'zone') return <select value={keys[k.key]} onChange={(e) => set(e.target.value)} className={inputCls}><option value="">—</option>{options?.zones.map((z) => <option key={z}>{z}</option>)}</select>
+    if (k.pick === 'rateCity') return <select value={keys[k.key]} onChange={(e) => set(e.target.value)} className={inputCls}><option value="">—</option>{options?.rateCities.map((z) => <option key={z}>{z}</option>)}</select>
     return <input value={keys[k.key]} onChange={(e) => set(e.target.value)} className={inputCls} placeholder={k.help} />
   }
   const fieldInput = (f: OpwField) => {
@@ -243,7 +249,7 @@ function BulkDialog({ def, canEdit, options, current, onClose, onSaved }: {
   const input = useRef<HTMLInputElement>(null)
   // the file's columns: the keys by the names people know (channel, warehouse code ...), then the fields
   const cols = useMemo(() => [
-    ...def.keys.map((k) => ({ key: k.fileKey, label: k.label, help: k.help, list: k.pick === 'zone' ? options?.zones : undefined })),
+    ...def.keys.map((k) => ({ key: k.fileKey, label: k.label, help: k.help, list: k.pick === 'rateCity' ? options?.rateCities : undefined })),
     ...def.fields.map((f) => ({ key: f.key, label: f.label, help: f.help, list: f.list ? options?.[f.list] : undefined })),
   ], [def, options])
   const [file, setFile] = useState<{ name: string; rows: Record<string, string>[] } | null>(null)
@@ -274,7 +280,7 @@ function BulkDialog({ def, canEdit, options, current, onClose, onSaved }: {
       // 'Fill here' first, then the file's sheets in order (a 'How to fill' sheet in front has no known column)
       const names = ['Fill here', ...book.SheetNames.filter((n) => n !== 'Fill here')].filter((n) => book.Sheets[n])
       const sheets = names.map((n) => XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[n], { header: 1, raw: true, defval: '' }))
-      // The sheet matching the most columns (a file may hold several masters, e.g. Lanes + City zones both have Zone); ties = the first.
+      // The sheet matching the most columns (a file may hold several masters, e.g. Lanes, Pincodes and Cities all have Rate city); ties = the first.
       const found = (g: unknown[][]) => columnsOf(g).filter((i) => i >= 0).length
       const grid = sheets.reduce<unknown[][] | undefined>((best, g) => (found(g) > (best ? found(best) : 0) ? g : best), undefined)
       if (!grid) throw new Error(T.BULK_NO_HEADER(cols.map((c) => c.label)))

@@ -18,7 +18,9 @@ export const PO_WORKING_ENDPOINT = {
 /** Admin / developer may always edit (the backend checks the same); anyone else needs Editor on the page. */
 export const OPW_EDIT_ROLES: readonly string[] = ['admin', 'developer']
 
-export const OPW_MASTER = { CHANNEL_RULES: 'channel-rules', WAREHOUSES: 'warehouses', LANES: 'lanes', CITY_ZONES: 'city-zones', SKU_PACKS: 'sku-packs' } as const
+export const OPW_MASTER = {
+  CHANNEL_RULES: 'channel-rules', WAREHOUSES: 'warehouses', RATE_CITIES: 'rate-cities', LANES: 'lanes', PINCODES: 'pincodes', CITIES: 'cities', SKU_PACKS: 'sku-packs',
+} as const
 export type OpwMasterType = (typeof OPW_MASTER)[keyof typeof OPW_MASTER]
 export const OPW_SETTINGS_VIEW = 'settings'
 export type OpwView = OpwMasterType | typeof OPW_SETTINGS_VIEW
@@ -30,14 +32,14 @@ export interface OpwField {
   label: string
   kind: 'int' | 'oneOf' | 'text'
   /** oneOf: a list from GET /options. */
-  list?: 'poTypes' | 'zones'
+  list?: 'poTypes' | 'rateCities'
   min?: number
   max?: number
   required?: boolean
   help: string
 }
 /** A key of a master row (Add form: `key` with an id / text; bulk file: `fileKey` with a name / code people know). */
-export interface OpwKey { key: string; fileKey: string; label: string; pick: 'channel' | 'facility' | 'zone' | 'text'; help: string }
+export interface OpwKey { key: string; fileKey: string; label: string; pick: 'channel' | 'facility' | 'rateCity' | 'text'; help: string }
 
 export interface OpwMasterDef {
   type: OpwMasterType
@@ -73,30 +75,45 @@ export const OPW_MASTERS: OpwMasterDef[] = [
   },
   {
     type: OPW_MASTER.WAREHOUSES, label: 'Warehouses', owner: 'Warehouse',
-    sub: 'Per warehouse: its zone and packing capacity (tables x units per table per day).',
+    sub: 'Per warehouse: packing capacity (tables x units per table per day).',
     keys: [{ key: 'facilityId', fileKey: 'warehouse', label: 'Warehouse', pick: 'facility', help: 'Warehouse code exactly as in Masters > Warehouses (upper / lower case matter)' }],
     fields: [
-      { key: 'zone', label: 'Zone', kind: 'oneOf', list: 'zones', help: 'The zone the warehouse is in' },
       { key: 'packingTables', label: 'Packing tables', kind: 'int', min: 0, max: 500, help: 'Tables packing B2B orders (0 to 500)' },
       { key: 'unitsPerTableDay', label: 'Units per table per day', kind: 'int', min: 1, max: 100000, help: 'Units one table packs in a day' },
     ],
     rowLabel: (r) => text(r.warehouse),
   },
   {
-    type: OPW_MASTER.LANES, label: 'Lanes', owner: 'Logistics',
-    sub: 'Days in transit from a warehouse to a zone, per mode (PTL, FTL, Train, Air). Empty = mode not used on that lane.',
-    keys: [
-      { key: 'facilityId', fileKey: 'warehouse', label: 'Warehouse', pick: 'facility', help: 'Warehouse code exactly as in Masters > Warehouses' },
-      { key: 'zone', fileKey: 'zone', label: 'Zone', pick: 'zone', help: 'Destination zone' },
-    ],
-    fields: [dayField('ptlDays', 'PTL days'), dayField('ftlDays', 'FTL days'), dayField('trainDays', 'Train days'), dayField('airDays', 'Air days')],
-    rowLabel: (r) => `${text(r.warehouse)} → ${text(r.zone)}`,
+    type: OPW_MASTER.RATE_CITIES, label: 'Rate cities', owner: 'Logistics',
+    sub: 'Logistics\' TAT destinations (Chennai, Pune, Rest of South …). Lanes, pincodes and cities point at these names.',
+    keys: [{ key: 'rateCity', fileKey: 'rateCity', label: 'Rate city', pick: 'text', help: 'Name as logistics use it, e.g. Rest of South (max 50)' }],
+    fields: [],
+    extra: [{ key: 'lanes', label: 'Lanes' }, { key: 'pincodes', label: 'Pincodes' }, { key: 'cities', label: 'Cities' }],
+    rowLabel: (r) => text(r.rateCity),
   },
   {
-    type: OPW_MASTER.CITY_ZONES, label: 'City zones', owner: 'Logistics',
-    sub: 'The zone of each delivery city (city spelt as on the channel locations; one row per spelling).',
+    type: OPW_MASTER.LANES, label: 'Lanes', owner: 'Logistics',
+    sub: 'Days in transit from a warehouse to a rate city, per mode (PTL, FTL, Train, Air). Empty = mode not used on that lane.',
+    keys: [
+      { key: 'facilityId', fileKey: 'warehouse', label: 'Warehouse', pick: 'facility', help: 'Warehouse code exactly as in Masters > Warehouses' },
+      { key: 'rateCity', fileKey: 'rateCity', label: 'Rate city', pick: 'rateCity', help: 'A rate city from the Rate cities list' },
+    ],
+    fields: [dayField('ptlDays', 'PTL days'), dayField('ftlDays', 'FTL days'), dayField('trainDays', 'Train days'), dayField('airDays', 'Air days')],
+    rowLabel: (r) => `${text(r.warehouse)} → ${text(r.rateCity)}`,
+  },
+  {
+    type: OPW_MASTER.PINCODES, label: 'Pincodes', owner: 'Logistics',
+    sub: 'The rate city of a delivery pincode. A PO\'s location is looked up by its pincode first, then by its city.',
+    keys: [{ key: 'pincode', fileKey: 'pincode', label: 'Pincode', pick: 'text', help: '6-digit pincode' }],
+    fields: [{ key: 'rateCity', label: 'Rate city', kind: 'oneOf', list: 'rateCities', required: true, help: 'A rate city from the Rate cities list' }],
+    extra: [{ key: 'locations', label: 'Locations' }],
+    rowLabel: (r) => text(r.pincode),
+  },
+  {
+    type: OPW_MASTER.CITIES, label: 'Cities', owner: 'Logistics',
+    sub: 'The rate city of a delivery city (spelt as on the channel locations; one row per spelling). Used when the location\'s pincode is not in Pincodes.',
     keys: [{ key: 'city', fileKey: 'city', label: 'City', pick: 'text', help: 'City as written on the channel locations' }],
-    fields: [{ key: 'zone', label: 'Zone', kind: 'oneOf', list: 'zones', required: true, help: 'The city\'s zone' }],
+    fields: [{ key: 'rateCity', label: 'Rate city', kind: 'oneOf', list: 'rateCities', required: true, help: 'A rate city from the Rate cities list' }],
     extra: [{ key: 'locations', label: 'Locations' }],
     rowLabel: (r) => text(r.city),
   },
@@ -115,7 +132,7 @@ export const OPW_TEXT = {
   TAB_SUB: 'What Open PO Working reads: filled once from the planners\' Excel, then kept here by each team. Every change is in History.',
   NOT_SET: 'Not set',
   SET: 'Set rule',
-  ADD: (label: string) => `Add ${label.toLowerCase().replace(/s$/, '')}`,
+  ADD: (label: string) => `Add ${label.toLowerCase().replace(/ies$/, 'y').replace(/s$/, '')}`,
   EDIT: 'Edit',
   HISTORY: 'History',
   BULK: 'Bulk upload',
@@ -127,9 +144,11 @@ export const OPW_TEXT = {
   NOTHING_CHANGED: 'Nothing changed',
   CONFLICT: 'Someone changed this row while you were editing. The list is reloaded: check the values and save again.',
   VIEW_ONLY: 'View only: Editor on Open PO Working (or admin / developer) can change these.',
-  CITIES_NO_ZONE: (n: number) => `${n} delivery cit${n === 1 ? 'y has' : 'ies have'} no zone yet`,
-  NO_CITY: (n: number) => `${n} active channel location${n === 1 ? ' has' : 's have'} no city (Masters > Channel locations)`,
-  ADD_ZONE: 'Add zone',
+  COVERAGE: (c: { byPincode: number; byCity: number; none: number }) =>
+    `Active channel locations: ${c.byPincode} found by pincode, ${c.byCity} by city, ${c.none} with no rate city yet`,
+  CITIES_NO_RATE_CITY: (n: number) => `${n} delivery cit${n === 1 ? 'y has' : 'ies have'} no rate city yet (add the city here, or its pincodes under Pincodes)`,
+  NO_CITY: (n: number) => `${n} active channel location${n === 1 ? ' has' : 's have'} neither a known pincode nor a city (Masters > Channel locations)`,
+  ADD_RATE_CITY: 'Set its rate city',
   EMPTY_HISTORY: 'No changes yet.',
   SETTINGS_TITLE: 'Settings',
   SETTINGS_SUB: 'Numbers the engine uses for every PO. A value never saved = its default.',
