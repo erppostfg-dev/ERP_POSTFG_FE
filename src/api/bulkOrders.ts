@@ -99,12 +99,26 @@ export interface BulkProcessOptions {
   customers: BulkCustomerMatch[]
   /** 2026-12-02: the Uniware channel of the order's type + brand (Marketing / Head office); null = none (Institutional). */
   typeChannel: string | null
+  /**
+   * 2026-12-03: several receivers = one sale order EACH; every receiver with its address + the customer code saved for
+   * that address (null = none yet). [] on a one-receiver order.
+   */
+  receivers: BulkReceiverOption[]
 }
+export interface BulkReceiverOption {
+  receiverNo: number; name: string; phone: string; units: number
+  address: { line: string; city: string; state: string; pincode: string }
+  savedCode: string | null; savedChannel: string | null
+}
+/** 409 BULK_CUSTOMER_CODE_DIFFERS details: which receiver (null = the whole order) has which saved code. */
+export interface BulkCodeDiffers { receiverNo: number | null; savedCode: string; typedCode: string }
 /** customerCode: required for Institutional only (2026-12-02); empty = none (the CSV's Customer Code cell stays empty). */
 export interface BulkProcessInput {
   facilityCode: string; uniwareChannel: string; customerCode: string
   /** 2026-12-02: true = save this code for the address although it already has another one (409 BULK_CUSTOMER_CODE_DIFFERS). */
   replaceCode?: boolean
+  /** 2026-12-03: several receivers: each receiver's customer code (empty = the code saved for its address). */
+  receivers?: { receiverNo: number; customerCode: string | null }[]
 }
 
 export interface BulkDocument {
