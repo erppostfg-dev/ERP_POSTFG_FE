@@ -119,6 +119,8 @@ export interface BulkProcessInput {
   replaceCode?: boolean
   /** 2026-12-03: several receivers: each receiver's customer code (empty = the code saved for its address). */
   receivers?: { receiverNo: number; customerCode: string | null }[]
+  /** 2026-12-03: also create the sale order(s) in Uniware right away (Create in Uniware must be ON). */
+  createInUniware?: boolean
 }
 
 export interface BulkDocument {
@@ -168,7 +170,14 @@ export interface BulkReceiver {
   tracking: BulkOrder['tracking']
 }
 
-export type BulkOrderFull = BulkOrder & { receivers: BulkReceiver[]; lines: BulkOrderLine[]; events: BulkOrderEvent[]; documents: BulkDocument[]; /** v2 piece 3: when Remind is possible (null = not waiting). */ remindAt: string | null }
+export type BulkOrderFull = BulkOrder & { receivers: BulkReceiver[]; lines: BulkOrderLine[]; events: BulkOrderEvent[]; documents: BulkDocument[]; /** v2 piece 3: when Remind is possible (null = not waiting). */ remindAt: string | null
+  /** 2026-12-03, our team's view only: each sale order's state in Uniware + whether Create in Uniware is on. */
+  uniware?: { createEnabled: boolean; items: BulkUniwareItem[] } }
+/** One sale order of a bulk order in Uniware (receiverNo null = the whole order). */
+export interface BulkUniwareItem {
+  uploadId: string; receiverNo: number | null; poNumber: string | null; uploadedAt: string | null
+  create: { status: 'queued' | 'creating' | 'created' | 'exists' | 'failed'; error: string | null; finishedAt: string | null } | null
+}
 
 export interface BulkApproveInput { lines?: { lineNo: number; qty?: number; discountPct?: number }[]; removeLines?: number[]; note?: string }
 

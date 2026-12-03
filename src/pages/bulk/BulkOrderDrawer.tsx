@@ -8,6 +8,8 @@ import {
   BULK_EDITABLE, BULK_FIELD_LABEL, BULK_FIXED_PRICE, bulkHidesMoney, BULK_PROCESS_TYPES, BULK_PROCESSABLE, BULK_STATUS, BULK_STATUS_LABEL, BULK_STATUS_TONE, BULK_STEP_OF, BULK_STEPS, BULK_TEXT, BULK_TYPE_LABEL, type BulkPaymentAction,
 } from '../../constants/bulkOrders'
 import { BulkProcessPanel } from '../ops/BulkProcessPanel'
+import { BulkUniwareStatus } from '../ops/BulkUniwareStatus'
+import { uniwareBusy } from '../../lib/bulkUniware'
 import { BulkDocumentViewer } from './BulkDocumentViewer'
 import { BulkDocumentsSection } from './BulkDocumentsSection'
 import { lineTooSmall, lineTotal, round2, rupees, unitPrice, validDiscount } from '../../lib/bulkPrice'
@@ -175,7 +177,8 @@ export default function BulkOrderDrawer({ id, rights, load, teamCanUpload, teamC
   const qc = useQueryClient()
   const team = !!load
   const key = ['bulk', team ? 'team-order' : 'order', id]
-  const o = useQuery({ queryKey: key, queryFn: () => (load ?? getBulkOrder)(id!), enabled: !!id })
+  // 2026-12-03: while a Create in Uniware request runs, the order is read again every few seconds (its status)
+  const o = useQuery({ queryKey: key, queryFn: () => (load ?? getBulkOrder)(id!), enabled: !!id, refetchInterval: (q) => (uniwareBusy(q.state.data) ? 4000 : false) })
   const d = o.data
   // approver's working copy: lineNo -> { qty, discount } as typed; removed line numbers
   const [edits, setEdits] = useState<Record<number, { qty: string; discount: string }>>({})
@@ -365,6 +368,8 @@ export default function BulkOrderDrawer({ id, rights, load, teamCanUpload, teamC
               {row(BULK_TEXT.BILLING_LINE, <>{d.institution.billingAddress.line}<br />{d.institution.billingAddress.city}, {d.institution.billingAddress.state} {d.institution.billingAddress.pincode}</>)}
             </section>
           )}
+
+          {team && <BulkUniwareStatus d={d} canAct={!!teamCanUpload} onChanged={() => void qc.invalidateQueries({ queryKey: key })} />}
 
           {team && teamCanUpload && BULK_PROCESSABLE.includes(d.status) && BULK_PROCESS_TYPES.includes(d.type) && (
             <BulkProcessPanel d={d} onDone={(r) => done(BULK_TEXT.CREATED(r.saleOrder?.code ?? ''))(r)} />

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Check, Copy } from 'lucide-react'
 import { GroupedSelect } from '../../components/pickers'
 import { getBulkProcessOptions, hideBulkCustomer, processBulkOrder, type BulkCodeDiffers, type BulkCustomerMatch, type BulkOrderFull, type BulkReceiverOption } from '../../api/bulkOrders'
-import { BULK_CODE_DIFFERS, BULK_FIXED_PRICE, BULK_LIMIT, BULK_PAYMENT, BULK_TEXT } from '../../constants/bulkOrders'
+import { BULK_CODE_DIFFERS, BULK_FIXED_PRICE, BULK_LIMIT, BULK_PAYMENT, BULK_TEXT, BULK_UNIWARE_TEXT } from '../../constants/bulkOrders'
 import { ApiError } from '../../api/client'
 import { copyText } from '../../lib/clipboard'
 import { rupees } from '../../lib/bulkPrice'
@@ -62,11 +62,15 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
   const codeOf = (r: BulkReceiverOption) => recCodes[r.receiverNo] ?? r.savedCode ?? ''
   const [recDiffers, setRecDiffers] = useState<BulkCodeDiffers[] | null>(null)
   const [copiedNo, setCopiedNo] = useState<number | null>(null)
+  // 2026-12-03 (user): straight into Uniware from here (only when Create in Uniware is switched on); ticked by default
+  const canUniware = !!d.uniware?.createEnabled
+  const [toUniware, setToUniware] = useState(true)
 
   const go = useMutation({
     mutationFn: (replaceCode: boolean) => processBulkOrder(d.id, {
       facilityCode, uniwareChannel: f.uniwareChannel.trim(), customerCode: several ? '' : f.customerCode.trim(), ...(replaceCode ? { replaceCode: true } : {}),
       ...(several ? { receivers: recs.map((r) => ({ receiverNo: r.receiverNo, customerCode: codeOf(r).trim() || null })) } : {}),
+      ...(canUniware && toUniware ? { createInUniware: true } : {}),
     }),
     onSuccess: (r) => { setError(''); setDiffers(null); setRecDiffers(null); onDone(r) },
     onError: (e: Error) => {
@@ -243,6 +247,12 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
             {BULK_TEXT.CHECKED}
           </label>
         </div>
+      )}
+      {canUniware && (
+        <label className="mt-3 flex cursor-pointer items-start gap-2 text-[12px] text-ink-900">
+          <input type="checkbox" className="mt-0.5 size-4 accent-[var(--color-primary)]" checked={toUniware} onChange={(e) => setToUniware(e.target.checked)} />
+          <span><span className="font-medium">{BULK_UNIWARE_TEXT.TICK}</span><span className="block text-[11px] text-ink-400">{BULK_UNIWARE_TEXT.TICK_HINT}</span></span>
+        </label>
       )}
       {error && <p className="mt-2 rounded-md bg-crit-soft px-3 py-1.5 text-[12px] text-crit">{error}</p>}
       <div className="mt-3 flex justify-end">

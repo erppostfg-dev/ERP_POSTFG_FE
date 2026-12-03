@@ -180,6 +180,22 @@ export const BULK_LIMIT = {
   RECEIVER_LINES_MAX: 500,
 } as const
 
+/** 2026-12-03: the order's sale orders in Uniware (team drawer) + the tick in Create sale order. */
+export const BULK_UNIWARE_TEXT = {
+  TITLE: 'Uniware',
+  IN_UNIWARE_API: 'In Uniware (created from POST_FG)',
+  IN_UNIWARE_MARKED: 'In Uniware (marked uploaded)',
+  CREATING: 'Creating in Uniware…',
+  FAILED: 'Failed',
+  NOT_SENT: 'Not in Uniware yet',
+  CSV_HINT: 'Download its CSV on the Processed tab and upload it into Uniware (Create in Uniware is switched off here).',
+  SEND: 'Create in Uniware',
+  TRY_AGAIN: 'Try again',
+  SEND_ALL: (n: number) => `Create all in Uniware (${n})`,
+  TICK: 'Also create it in Uniware now (no CSV to download / upload)',
+  TICK_HINT: 'Each sale order goes straight into Uniware; once Uniware confirms it is marked uploaded and shows in PO Overview. Never upload its CSV as well.',
+} as const
+
 export const BULK_TEXT = {
   APP: 'Bulk orders',
   BRAND: 'Post FG',
