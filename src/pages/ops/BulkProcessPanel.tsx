@@ -23,6 +23,8 @@ import { errorText } from '../../lib/friendlyError'
  * address is saved (also without a code) and fills in next time; one code per address: another code asks first.
  * 2026-12-03 (user: "like the D2C order"): several receivers = one sale order PER RECEIVER: each receiver's own code box
  * (filled from its saved address) + Copy address; the order-level code / suggestions are not used then.
+ * 2026-12-04 (user: "each address can go from a separate warehouse"; every address gets all its own items): a warehouse
+ * per receiver row (starts as the warehouse above); mother / child and the code rule follow each row's own warehouse.
  */
 
 const input = 'w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-[13px] outline-none focus:border-primary'
@@ -60,6 +62,9 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
   const several = recs.length > 1
   const [recCodes, setRecCodes] = useState<Record<number, string>>({})
   const codeOf = (r: BulkReceiverOption) => recCodes[r.receiverNo] ?? r.savedCode ?? ''
+  // 2026-12-04: each receiver's own warehouse; not changed = the warehouse above
+  const [recWh, setRecWh] = useState<Record<number, string>>({})
+  const whOf = (r: BulkReceiverOption) => recWh[r.receiverNo] || facilityCode
   const [recDiffers, setRecDiffers] = useState<BulkCodeDiffers[] | null>(null)
   const [copiedNo, setCopiedNo] = useState<number | null>(null)
   // 2026-12-03 (user): straight into Uniware from here (only when Create in Uniware is switched on); ticked by default
@@ -69,7 +74,7 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
   const go = useMutation({
     mutationFn: (replaceCode: boolean) => processBulkOrder(d.id, {
       facilityCode, uniwareChannel: f.uniwareChannel.trim(), customerCode: several ? '' : f.customerCode.trim(), ...(replaceCode ? { replaceCode: true } : {}),
-      ...(several ? { receivers: recs.map((r) => ({ receiverNo: r.receiverNo, customerCode: codeOf(r).trim() || null })) } : {}),
+      ...(several ? { receivers: recs.map((r) => ({ receiverNo: r.receiverNo, customerCode: codeOf(r).trim() || null, facilityCode: whOf(r) })) } : {}),
       ...(canUniware && toUniware ? { createInUniware: true } : {}),
     }),
     onSuccess: (r) => { setError(''); setDiffers(null); setRecDiffers(null); onDone(r) },
@@ -90,10 +95,13 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
     onError: (e: Error) => setError(errorText(e)),
   })
   // 2026-12-02: a mother warehouse = B2B, the customer code is required; a child warehouse may leave it empty
-  const group = opts.data?.facilities.find((w) => w.code === facilityCode)?.group ?? null
+  const groupOf = (code: string) => opts.data?.facilities.find((w) => w.code === code)?.group ?? null
+  const group = groupOf(facilityCode)
   const needsCode = group === 'mother'
+  // several receivers: each row's own warehouse decides whether its code is needed
+  const needsCodeFor = (r: BulkReceiverOption) => groupOf(whOf(r)) === 'mother'
   const ready = !!facilityCode && !!f.uniwareChannel.trim() && (several
-    ? (!needsCode || recs.every((r) => !!codeOf(r).trim()))
+    ? recs.every((r) => !!whOf(r) && (!needsCodeFor(r) || !!codeOf(r).trim()))
     : (!needsCode || !!f.customerCode.trim()) && (!fromSaved || checked))
   const recAddress = (r: BulkReceiverOption) => [r.name, r.address.line, r.address.city, r.address.state, r.address.pincode, r.phone].filter(Boolean).join(', ')
   const copyRec = async (r: BulkReceiverOption) => { if (await copyText(recAddress(r))) { setCopiedNo(r.receiverNo); setTimeout(() => setCopiedNo(null), 1500) } }
@@ -154,10 +162,10 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
 
       <div className="grid gap-3 md:grid-cols-3">
         <div className="flex flex-col gap-1">
-          <span className="text-[12px] font-medium text-ink-600">{BULK_TEXT.WAREHOUSE}</span>
+          <span className="text-[12px] font-medium text-ink-600">{several ? BULK_TEXT.WAREHOUSE_ALL : BULK_TEXT.WAREHOUSE}</span>
           {/* 2026-11-25: Mother warehouses (MWH) and Child warehouses, each a group; search looks through both */}
           <GroupedSelect value={facilityCode} onChange={setFacility} groups={warehouses} emptyLabel={BULK_TEXT.WH_NONE} placeholder={opts.isLoading ? BULK_TEXT.LOADING : BULK_TEXT.PICK_WAREHOUSE} />
-          {group && <span className="text-[11px] text-ink-400">{group === 'mother' ? BULK_TEXT.KIND_B2B : BULK_TEXT.KIND_ADDRESS}</span>}
+          {group && !several && <span className="text-[11px] text-ink-400">{group === 'mother' ? BULK_TEXT.KIND_B2B : BULK_TEXT.KIND_ADDRESS}</span>}
         </div>
         <label className="flex flex-col gap-1">
           <span className="text-[12px] font-medium text-ink-600">{BULK_TEXT.UNIWARE_CHANNEL}</span>
@@ -175,7 +183,7 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
       {several && (
         <div className="pf-fade-in mt-3">
           <div className="text-[12px] font-semibold text-ink-900">{BULK_TEXT.SO_RECEIVERS_TITLE(recs.length)}</div>
-          <p className="mb-1.5 text-[11px] text-ink-400">{needsCode ? BULK_TEXT.SO_RECEIVERS_SUB_MOTHER : BULK_TEXT.SO_RECEIVERS_SUB}</p>
+          <p className="mb-1.5 text-[11px] text-ink-400">{BULK_TEXT.SO_RECEIVERS_SUB} {BULK_TEXT.SO_RECEIVERS_SUB_WH}</p>
           <div className="flex flex-col gap-1.5">
             {recs.map((r) => (
               <div key={r.receiverNo} className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-surface px-3 py-2 text-[12px]">
@@ -183,9 +191,14 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
                   <span className="font-semibold text-ink-900">{r.receiverNo}. {r.name}</span> · {BULK_TEXT.RECEIVER_UNITS(r.units)}
                   <span className="block truncate text-ink-600">{recAddress(r)}</span>
                 </span>
+                {/* 2026-12-04: this address's own warehouse (starts as the warehouse above) */}
+                <span className="flex w-60 flex-col gap-0.5" aria-label={BULK_TEXT.RECEIVER_WAREHOUSE(r.receiverNo)}>
+                  <GroupedSelect value={whOf(r)} onChange={(v) => setRecWh({ ...recWh, [r.receiverNo]: v })} groups={warehouses} emptyLabel={BULK_TEXT.WH_NONE} placeholder={BULK_TEXT.PICK_WAREHOUSE} />
+                  {groupOf(whOf(r)) && <span className="text-[11px] text-ink-400">{groupOf(whOf(r)) === 'mother' ? BULK_TEXT.WH_MOTHER : BULK_TEXT.WH_CHILD}</span>}
+                </span>
                 <span className="flex flex-col gap-0.5">
-                  <input aria-label={`${BULK_TEXT.CUSTOMER_CODE} ${r.receiverNo}`} placeholder={needsCode ? BULK_TEXT.CUSTOMER_CODE : `${BULK_TEXT.CUSTOMER_CODE} ${BULK_TEXT.OPTIONAL}`}
-                    className={`${input} w-48 font-mono ${needsCode && !codeOf(r).trim() ? 'border-warn' : ''}`} maxLength={100} value={codeOf(r)}
+                  <input aria-label={`${BULK_TEXT.CUSTOMER_CODE} ${r.receiverNo}`} placeholder={needsCodeFor(r) ? BULK_TEXT.CUSTOMER_CODE : `${BULK_TEXT.CUSTOMER_CODE} ${BULK_TEXT.OPTIONAL}`}
+                    className={`${input} w-48 font-mono ${needsCodeFor(r) && !codeOf(r).trim() ? 'border-warn' : ''}`} maxLength={100} value={codeOf(r)}
                     onChange={(e) => { setRecCodes({ ...recCodes, [r.receiverNo]: e.target.value }); setRecDiffers(null) }} />
                   {!!r.savedCode && codeOf(r).trim() === r.savedCode && <span className="text-[11px] text-ok">{BULK_TEXT.SAVED_CODE}</span>}
                 </span>

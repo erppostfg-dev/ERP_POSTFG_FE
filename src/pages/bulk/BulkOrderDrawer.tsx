@@ -352,7 +352,7 @@ export default function BulkOrderDrawer({ id, rights, load, teamCanUpload, teamC
                   <div key={r.receiverNo} className="rounded-md border border-line px-3 py-2 text-[12.5px]">
                     <div className="font-semibold text-ink-900"><span className="mr-1 rounded bg-alt px-1.5 text-[11px]">{BULK_TEXT.RECEIVER_TAG(r.receiverNo)}</span>{r.receiverName} · {r.receiverPhone}</div>
                     <div className="text-ink-600">{r.location.label ? `${r.location.label}: ` : ''}{r.location.address.line}, {r.location.address.city}, {r.location.address.state} {r.location.address.pincode}</div>
-                    <div className="text-ink-400">{BULK_TEXT.RECEIVER_UNITS(r.totalUnits)}{r.saleOrderCode ? ` · ${r.saleOrderCode}` : ''}{r.tracking?.courierStatus ? ` · ${r.tracking.courierStatus}` : ''}</div>
+                    <div className="text-ink-400">{BULK_TEXT.RECEIVER_UNITS(r.totalUnits)}{r.saleOrderCode ? ` · ${r.saleOrderCode}` : ''}{r.facilityCode ? ` · ${r.facilityCode}` : ''}{r.tracking?.courierStatus ? ` · ${r.tracking.courierStatus}` : ''}</div>
                   </div>
                 ))}
               </div>

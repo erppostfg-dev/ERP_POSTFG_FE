@@ -167,6 +167,8 @@ export interface BulkReceiver {
   receiverNo: number; receiverName: string; receiverPhone: string
   location: { id: string | null; label: string | null; address: BulkAddress }
   totalUnits: number; status: string | null; saleOrderCode: string | null
+  /** 2026-12-04: the warehouse its sale order ships from (each receiver its own); null until processed. */
+  facilityCode?: string | null
   tracking: BulkOrder['tracking']
 }
 

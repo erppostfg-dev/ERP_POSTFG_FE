@@ -637,8 +637,11 @@ export const BULK_TEXT = {
   USE_SAVED: (code: string) => `Use ${code}`,
   /** 2026-12-03 (user: "like the D2C order"): several receivers = one sale order each. */
   SO_RECEIVERS_TITLE: (n: number) => `${n} receivers: one sale order each`,
-  SO_RECEIVERS_SUB: 'Each receiver gets its own sale order code, address and CSV.',
-  SO_RECEIVERS_SUB_MOTHER: 'Mother warehouse: type each receiver\'s Uniware customer code (a saved one fills in).',
+  SO_RECEIVERS_SUB: 'Each receiver gets its own sale order code, address and CSV, with all its own items (nothing is split).',
+  /** 2026-12-04: each receiver may ship from its own warehouse (starts as the warehouse above). */
+  SO_RECEIVERS_SUB_WH: 'Each address can ship from its own warehouse: change it on the row (it starts as the warehouse above). Mother warehouse = that address needs its Uniware customer code.',
+  RECEIVER_WAREHOUSE: (n: number) => `Warehouse for receiver ${n}`,
+  WAREHOUSE_ALL: 'Warehouse (all addresses)',
   SAVED_CODE: 'saved for this address',
   CODES_DIFFER: 'These addresses already have another customer code:',
   CODE_DIFFERS_ROW: (who: string, saved: string, typed: string) => `${who}: saved ${saved}, typed ${typed}`,
