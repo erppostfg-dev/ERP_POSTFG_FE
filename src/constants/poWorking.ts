@@ -28,6 +28,7 @@ export const PO_WORKING_ENDPOINT = {
   FINAL_ACCURACY: `${BASE}/final-actions/accuracy`,
   CAPACITY: `${BASE}/capacity`,
   CAPACITY_POS: `${BASE}/capacity/pos`,
+  PACKAGES_PO: (uid: number) => `${BASE}/packages/pos/${uid}`,
 } as const
 
 /** Admin / developer may always edit (the backend checks the same); anyone else needs Editor on the page. */
@@ -384,17 +385,18 @@ export const OPW_FINAL_TEXT = {
 } as const
 
 /** Step 8 (2026-12-07): Table capacity tab (backend GET /po-working/capacity, API #187-188; read only). */
-export const OPW_CAP_COL = { LATER: 'later', NO_CLARITY: 'no_clarity', ALLOCATED: 'allocated', PUTAWAY: 'putaway' } as const
+export const OPW_CAP_COL = { LATER: 'later', NO_CLARITY: 'no_clarity', ALLOCATED: 'allocated', PACKED: 'packed', PUTAWAY: 'putaway' } as const
 export const OPW_CAP_UNIT = { UNITS: 'units', TABLES: 'tables' } as const
 export type OpwCapUnit = (typeof OPW_CAP_UNIT)[keyof typeof OPW_CAP_UNIT]
 export const OPW_CAP_TEXT = {
   SUB: "Units to pack per channel group for the next 7 days, from the engine's newest plan, against each warehouse's packing tables. Click a number to see its POs.",
   ALL: 'All',
-  COL: { later: 'Later', no_clarity: 'No clarity', allocated: 'Allocated in Uniware', putaway: 'Putaway pending' } as Record<string, string>,
+  COL: { later: 'Later', no_clarity: 'No clarity', allocated: 'Picking in Uniware', packed: 'Packed, not RTS', putaway: 'Putaway pending' } as Record<string, string>,
   COL_HELP: {
     later: 'Pack day after the 7 days shown',
     no_clarity: 'No plan yet: no recommendation, no deadline or nothing in stock; all it still needs',
-    allocated: 'Picked / in process in Uniware, not dispatched yet',
+    allocated: 'Allocated / in process in Uniware, not packed yet (Uniware daily file)',
+    packed: 'Allocated qty of POs whose packages are packed but not ready to ship (Uniware sync)',
     putaway: 'Stock waiting for putaway (daily stock)',
   } as Record<string, string>,
   UNIT: { units: 'Units', tables: 'Table-days' } as Record<string, string>,
@@ -417,4 +419,31 @@ export const OPW_CAP_TEXT = {
   POS_TRUNCATED: (n: number) => `Showing the first ${n.toLocaleString('en-IN')} POs.`,
   STATUS: { planned: 'Planned', partial: 'Partial' } as Record<string, string>,
   CAPACITY_FULL: 'tables full',
+} as const
+
+/** Step 9 (2026-12-07): packages from Uniware, READ ONLY (backend opw-packages.ts, API #189); made in Uniware by the warehouse. */
+export const OPW_PACK_STAGE: Record<string, { label: string; tone: 'ok' | 'warn' | 'crit' | 'info' | 'neutral' | 'primary'; help: string }> = {
+  not_read: { label: 'Uniware not read yet', tone: 'neutral', help: 'No Uniware data yet: the sync reads a PO once it is marked uploaded; the daily file has no open sale order for it' },
+  not_picklisted: { label: 'Not picklisted', tone: 'neutral', help: 'Nothing allocated in Uniware yet' },
+  picklist_part: { label: 'Picklist part', tone: 'warn', help: 'Part of what is left is allocated / in process in Uniware' },
+  picklisted: { label: 'Picklisted', tone: 'info', help: 'All that is left is allocated / in process in Uniware' },
+  packed: { label: 'Packed', tone: 'info', help: 'Every live package is packed' },
+  rts: { label: 'RTS', tone: 'primary', help: 'Every live package is ready to ship' },
+  dispatched: { label: 'Dispatched', tone: 'ok', help: 'Uniware shows it fully dispatched / complete' },
+  cancelled_in_uniware: { label: 'Cancelled in Uniware', tone: 'crit', help: 'The sale order is cancelled in Uniware' },
+}
+export const OPW_PACK_TEXT = {
+  TITLE: 'Packages (from Uniware)',
+  BUTTON: (n: number) => `Packages (${n})`,
+  NOTE: "Picklists and packages are made in Uniware by the warehouse; this shows Uniware's state (read only).",
+  SYNC_AT: (t: string) => `Uniware sync last ran ${t}`,
+  CHANGED_AT: (t: string) => `this PO last changed in Uniware ${t}`,
+  NO_SYNC: 'The Uniware sync has not read this PO yet (it reads POs marked uploaded, every 30 min).',
+  NO_PACKAGES: 'No shipping packages in Uniware yet.',
+  CUT: 'Uniware lists more packages than fit here; open the sale order in Uniware for all of them.',
+  CHECK_SENT: 'All qty picklisted or the short qty cancelled (final action)',
+  CHECK_RTS: 'All packages RTS',
+  READY: 'Ready for Logistics',
+  NOT_READY: 'Not ready for Logistics yet',
+  FILTER: 'Stage',
 } as const
