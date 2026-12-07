@@ -196,7 +196,7 @@ export const OPW_TEXT = {
   SAVED: 'Saved',
   NOTHING_CHANGED: 'Nothing changed',
   CONFLICT: 'Someone changed this row while you were editing. The list is reloaded: check the values and save again.',
-  VIEW_ONLY: 'View only: Editor on Open PO Working (or admin / developer) can change these.',
+  VIEW_ONLY: 'View only: changing the rules, masters and settings needs the special permission "Open PO Working: rules & masters" (Users & Roles > Roles), or admin / developer.',
   COVERAGE: (c: { byPincode: number; byCity: number; none: number }) =>
     `Active channel locations: ${c.byPincode} found by pincode, ${c.byCity} by city, ${c.none} with no rate city yet`,
   CITIES_NO_RATE_CITY: (n: number) => `${n} delivery cit${n === 1 ? 'y has' : 'ies have'} no rate city yet (add the city here, or its pincodes under Pincodes)`,
