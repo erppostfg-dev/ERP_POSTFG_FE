@@ -59,7 +59,8 @@ export default function OpwMasters() {
 }
 
 // ---- one master ----------------------------------------------------------------------------------------------------
-function MasterView({ def, canEdit, options }: { def: OpwMasterDef; canEdit: boolean; options?: OpwOptions }) {
+/** Also used by the SKU short tab (step 5: virtual stock, SKU remarks); `onChanged` = after any save there. */
+export function MasterView({ def, canEdit, options, onChanged, savedNote }: { def: OpwMasterDef; canEdit: boolean; options?: OpwOptions; onChanged?: () => void; savedNote?: string }) {
   const qc = useQueryClient()
   const list = useQuery({ queryKey: listKey(def.type), queryFn: ({ signal }) => listOpwMaster(def.type, signal) })
   const [form, setForm] = useState<{ row: Row | null; preset?: Record<string, string> } | null>(null)
@@ -67,12 +68,13 @@ function MasterView({ def, canEdit, options }: { def: OpwMasterDef; canEdit: boo
   const [bulk, setBulk] = useState(false)
   const [note, setNote] = useState('')
   const [q, setQ] = useState('')
-  const reload = () => { void qc.invalidateQueries({ queryKey: listKey(def.type) }); void qc.invalidateQueries({ queryKey: OPTIONS_KEY }) }
+  const reload = () => { void qc.invalidateQueries({ queryKey: listKey(def.type) }); void qc.invalidateQueries({ queryKey: OPTIONS_KEY }); onChanged?.() }
+  const saved = (m: string) => setNote(savedNote && m !== T.NOTHING_CHANGED ? savedNote : m)
 
   const cols = useMemo<[string, string, ColKind][]>(() => [
-    ...def.keys.map((k): [string, string, ColKind] => [k.label, k.fileKey, k.pick === 'facility' ? 'mono' : 'text']),
+    ...def.keys.map((k): [string, string, ColKind] => [k.label, k.fileKey, k.pick === 'facility' || k.pick === 'facilityCode' ? 'mono' : 'text']),
     ...(def.extra ?? []).map((x): [string, string, ColKind] => [x.label, x.key, NUM_EXTRA.includes(x.key) ? 'num' : 'text']),
-    ...def.fields.map((f): [string, string, ColKind] => [f.label, f.key, f.kind === 'int' ? 'num' : 'text']),
+    ...def.fields.map((f): [string, string, ColKind] => [f.label, f.key, f.kind === 'int' ? 'num' : f.kind === 'date' ? 'date' : 'text']),
   ], [def])
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase()
@@ -83,7 +85,7 @@ function MasterView({ def, canEdit, options }: { def: OpwMasterDef; canEdit: boo
   }, [list.data, q, cols, def.fields])
   const toggle = async (r: Row) => {
     if (r.id === null) return
-    try { await setOpwRowActive(def.type, r.id, !r.isActive); setNote(T.SAVED); reload() } catch (e) { setNote(errorText(e)) }
+    try { await setOpwRowActive(def.type, r.id, !r.isActive); saved(T.SAVED); reload() } catch (e) { setNote(errorText(e)) }
   }
   const showCover = def.type === OPW_MASTER.CITIES || def.type === OPW_MASTER.PINCODES
   const cityGaps = def.type === OPW_MASTER.CITIES ? options?.citiesWithoutRateCity ?? [] : []
@@ -134,12 +136,12 @@ function MasterView({ def, canEdit, options }: { def: OpwMasterDef; canEdit: boo
           ]} />
       )}
 
-      {form && <RowForm def={def} row={form.row} preset={form.preset} options={options} onClose={() => setForm(null)} onSaved={(m) => { setForm(null); setNote(m); reload() }} onConflict={reload} />}
+      {form && <RowForm def={def} row={form.row} preset={form.preset} options={options} onClose={() => setForm(null)} onSaved={(m) => { setForm(null); saved(m); reload() }} onConflict={reload} />}
       {history && history.id !== null && (
         <HistoryDrawer title={def.rowLabel(history)} sub={def.label} labelOf={(f) => def.fields.find((x) => x.key === f)?.label ?? f}
           load={(signal) => getOpwRowHistory(def.type, history.id!, signal)} queryKey={['po-working', 'history', def.type, history.id]} onClose={() => setHistory(null)} />
       )}
-      {bulk && <BulkDialog def={def} canEdit={canEdit} options={options} current={(list.data ?? [])} onClose={() => setBulk(false)} onSaved={(m) => { setBulk(false); setNote(m); reload() }} />}
+      {bulk && <BulkDialog def={def} canEdit={canEdit} options={options} current={(list.data ?? [])} onClose={() => setBulk(false)} onSaved={(m) => { setBulk(false); saved(m); reload() }} />}
     </div>
   )
 }
@@ -149,7 +151,7 @@ const fieldValue = (f: OpwField, raw: string): OpwValue => (raw.trim() === '' ? 
 /** A row value as the form shows it (yesNo: true / false -> Yes / No). */
 const formValue = (f: OpwField, v: unknown): string => (f.kind === 'yesNo' ? (v === true || v === 1 || v === 'Yes' ? 'Yes' : v === false || v === 0 || v === 'No' ? 'No' : '') : str(v))
 
-function RowForm({ def, row, preset, options, onClose, onSaved, onConflict }: {
+export function RowForm({ def, row, preset, options, onClose, onSaved, onConflict }: {
   def: OpwMasterDef; row: Row | null; preset?: Record<string, string>; options?: OpwOptions; onClose: () => void; onSaved: (m: string) => void; onConflict: () => void
 }) {
   // channel rules: every channel is listed, so "Set rule" on a channel with no rule = an Add with its channel
@@ -191,10 +193,11 @@ function RowForm({ def, row, preset, options, onClose, onSaved, onConflict }: {
   }
 
   const keyInput = (k: OpwMasterDef['keys'][number]) => {
-    if (!adding || (row && row.id === null)) return <div className="flex h-9 items-center font-mono text-[13px] text-ink-900">{row ? str(row[k.fileKey]) : keys[k.key]}</div>
+    if (!adding || (row && row.id === null) || preset?.[k.key]) return <div className="flex h-9 items-center font-mono text-[13px] text-ink-900">{row ? str(row[k.fileKey]) : keys[k.key]}</div>
     const set = (v: string) => setKeys({ ...keys, [k.key]: v })
     if (k.pick === 'channel') return <select value={keys[k.key]} onChange={(e) => set(e.target.value)} className={inputCls}><option value="">—</option>{options?.channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
     if (k.pick === 'facility') return <select value={keys[k.key]} onChange={(e) => set(e.target.value)} className={inputCls}><option value="">—</option>{options?.facilities.map((f) => <option key={f.id} value={f.id}>{f.code}</option>)}</select>
+    if (k.pick === 'facilityCode') return <select value={keys[k.key]} onChange={(e) => set(e.target.value)} className={inputCls}><option value="">—</option>{options?.facilities.map((f) => <option key={f.id} value={f.code}>{f.code}</option>)}</select>
     if (k.pick === 'rateCity') return <select value={keys[k.key]} onChange={(e) => set(e.target.value)} className={inputCls}><option value="">—</option>{options?.rateCities.map((z) => <option key={z}>{z}</option>)}</select>
     return <input value={keys[k.key]} onChange={(e) => set(e.target.value)} className={inputCls} placeholder={k.help} />
   }
@@ -205,6 +208,7 @@ function RowForm({ def, row, preset, options, onClose, onSaved, onConflict }: {
       const list = (f.list && options?.[f.list]) ?? []
       return <select value={vals[f.key]} onChange={(e) => set(e.target.value)} className={inputCls}><option value="">—</option>{list.map((v) => <option key={v}>{v}</option>)}</select>
     }
+    if (f.kind === 'date') return <input type="date" value={vals[f.key]} onChange={(e) => set(e.target.value)} className={`${inputCls} w-48`} />
     if (f.kind === 'int') return <input type="number" min={f.min} max={f.max} step={1} value={vals[f.key]} onChange={(e) => set(e.target.value)} className={`${inputCls} tnum`} />
     const groups = f.key === 'channelGroup' ? options?.channelGroups ?? [] : []
     return <><input list={groups.length ? 'opw-groups' : undefined} maxLength={f.max} value={vals[f.key]} onChange={(e) => set(e.target.value)} className={inputCls} />
