@@ -31,11 +31,14 @@ export interface OpwBulkResult { rows: OpwBulkRow[]; counts: Record<OpwBulkRow['
 
 export interface OpwSettings {
   b2bMinShelfMonths: number; b2cReplenishDays: number; recallCostPerUnit: number; transferDays: number; ftlMinKg: number; dailyRunTime: string
+  /** Step 6: option order on the same loss, comma-separated (hold,transfer,appointment_change,cancel_short). */
+  tieOrderB2b: string; tieOrderB2c: string
 }
+export type OpwTextSetting = 'dailyRunTime' | 'tieOrderB2b' | 'tieOrderB2c'
 export interface OpwSettingsAnswer {
   settings: OpwSettings
   labels: Record<keyof OpwSettings, string>
-  ranges: Record<Exclude<keyof OpwSettings, 'dailyRunTime'>, { min: number; max: number; int?: boolean }>
+  ranges: Record<Exclude<keyof OpwSettings, OpwTextSetting>, { min: number; max: number; int?: boolean }>
 }
 
 const send = <T>(path: string, method: string, body: unknown) => api<T>(path, { method, body: JSON.stringify(body) })
@@ -111,7 +114,11 @@ export interface OpwEngineStatus {
   current: OpwEngineRun | null; lastAttempt: OpwEngineRun | null; recent: OpwEngineRun[]
   stock: { id: number; dataDay: string | null } | null; stale: boolean; keepDays: number
 }
-export interface OpwEngineOption { option: string; feasible: boolean; dispatchDay: string | null; mode: string | null; units: number; value: number; loss: number | null; note: string }
+/** days / from / basis / whyNot: step 6 runs (older runs leave them out). */
+export interface OpwEngineOption {
+  option: string; feasible: boolean; dispatchDay: string | null; mode: string | null; units: number; value: number; loss: number | null; note: string
+  days?: number | null; from?: string[]; basis?: string; whyNot?: string | null
+}
 export interface OpwEngineLine {
   sku: string; ordered: number; done: number; cancelled: number; remaining: number; unitPrice: number; now: number
   coming: { day: string; qty: number; what: string; ref: string | null }[]; transfers: { from: string; qty: number }[]; short: number
@@ -120,7 +127,7 @@ export interface OpwEnginePo {
   runId: number; runDay: string | null; dataDay: string | null; uid: number; poNumber: string; warehouse: string | null; tag: string
   recommended: string | null; dispatchDay: string | null; mode: string | null; remainingUnits: number; remainingValue: number
   sendUnits: number; sendValue: number; lossValue: number; lastDispatch?: string | null; packDay?: string | null; fillPct?: number | null
-  missing?: string[]; reasons?: string[]; capacityShort?: boolean; rescued?: boolean
+  missing?: string[]; reasons?: string[]; capacityShort?: boolean; rescued?: boolean; decision?: string
   lines?: OpwEngineLine[]; timeline?: { day: string; units: number; value: number; loss: number; note: string }[]; options?: OpwEngineOption[]
 }
 export const getOpwEngineStatus = (signal?: AbortSignal) => api<OpwEngineStatus>(E.ENGINE_STATUS, { signal })

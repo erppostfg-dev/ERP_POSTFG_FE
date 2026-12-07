@@ -8,7 +8,7 @@ import { ACCESS } from '../../constants/auth'
 import { Badge, Button, Card, Drawer, PageTitle, SubTabs } from '../../components/ui'
 import { DataGrid, FilterPanel, SectionToolbar, exportRows, exportRowsExcel, useSection, type FilterDef } from '../../components/kit'
 import { Reveal } from '../../components/shell'
-import { OPW_DEADLINE_LABEL, OPW_EDIT_ROLES, OPW_OPTION_LABEL, OPW_PO_TEXT as T, OPW_TAG } from '../../constants/poWorking'
+import { OPW_DEADLINE_LABEL, OPW_EDIT_ROLES, OPW_OPTION_LABEL, OPW_PO_TEXT as T, OPW_RECO_TEXT as RT, OPW_TAG, opwOptionText } from '../../constants/poWorking'
 import { PATHS, PO_WORKING_TAB_LABEL, PO_WORKING_TAB_PARAM, PO_WORKING_TABS, type PoWorkingTab } from '../../constants/pages'
 import { errorText } from '../../lib/friendlyError'
 import { fmtDate, statusTone, type ColKind } from '../../lib/ops'
@@ -83,8 +83,9 @@ function POLevel({ data }: { data: OpwOpenPos }) {
   const [sel, setSel] = useState<Row | null>(null)
   const all: Row[] = useMemo(() => data.rows.map((r) => ({
     ...r, poTypeText: r.poType ?? 'Not set', deadlineText: OPW_DEADLINE_LABEL[r.deadlineSource] ?? r.deadlineSource, laneText: r.laneMode ?? 'No lane',
-    tagText: r.engine ? OPW_TAG[r.engine.tag]?.label ?? r.engine.tag : NOT_RUN,
-    recText: r.engine?.recommended ? OPW_OPTION_LABEL[r.engine.recommended] ?? r.engine.recommended : r.engine ? 'None' : NOT_RUN,
+    // a PO with no answer while a run exists came in after that run (step 6: awaiting recommendation)
+    tagText: r.engine ? OPW_TAG[r.engine.tag]?.label ?? r.engine.tag : data.engineRunId ? RT.AWAITING : NOT_RUN,
+    recText: r.engine?.recommended ? OPW_OPTION_LABEL[r.engine.recommended] ?? r.engine.recommended : r.engine ? 'None' : data.engineRunId ? RT.AWAITING : NOT_RUN,
   })), [data])
   const rows = useMemo(() => (whF === 'All' ? all : all.filter((r) => (r.warehouse ?? '') === whF)), [all, whF])
   const sec = useSection<Row>(rows, ['poNumber', 'channel', 'location', 'city', 'saleOrderCode'])
@@ -149,6 +150,7 @@ function POLevel({ data }: { data: OpwOpenPos }) {
         ))}
         <span className="ml-auto text-[11.5px] text-ink-400">{data.stock?.dataDay ? T.STOCK_AS_OF(data.stock.dataDay) : T.NO_STOCK}</span>
       </div>
+      {ran && <ActionPills rows={rows} value={sec.filters.recText} onPick={(v) => { const { recText: _old, ...rest } = sec.filters; sec.setFilters(v ? { ...rest, recText: v } : rest) }} />}
       {data.truncated && <div className="text-[12px] text-warn">{T.TRUNCATED(data.rows.length)}</div>}
 
       {all.length === 0 ? <EmptyState icon={<Inbox className="size-5" />} title={T.EMPTY_TITLE} sub={T.EMPTY_SUB} /> : (
@@ -292,8 +294,29 @@ function TagBadge({ r }: { r: Row }) {
   return <span title={`${t?.help ?? ''}${r.engine.missing ? `\n${r.engine.missing} rule(s) not set` : ''}`}><Badge tone={t?.tone ?? 'neutral'}>{t?.label ?? r.engine.tag}</Badge></span>
 }
 
+/** Step 6: one pill per recommended action with its count (in this warehouse); click = filter, click again = all. */
+function ActionPills({ rows, value, onPick }: { rows: Row[]; value: string | string[] | undefined; onPick: (v: string[] | undefined) => void }) {
+  const counts = new Map<string, number>()
+  for (const r of rows) counts.set(r.recText, (counts.get(r.recText) ?? 0) + 1)
+  const order = [...Object.values(OPW_OPTION_LABEL), 'None', RT.AWAITING, NOT_RUN]
+  const list = [...counts].sort(([a], [b]) => (order.indexOf(a) < 0 ? 99 : order.indexOf(a)) - (order.indexOf(b) < 0 ? 99 : order.indexOf(b)))
+  const on = Array.isArray(value) && value.length === 1 ? value[0] : null
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="mr-1 text-[11px] font-semibold uppercase tracking-wide text-ink-400">{RT.BY_ACTION}</span>
+      {list.map(([label, n]) => (
+        <button key={label} type="button" onClick={() => onPick(on === label ? undefined : [label])} title={label === RT.AWAITING ? RT.AWAITING_HELP : undefined}
+          className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-[12px] font-semibold transition-colors ${on === label ? 'border-primary bg-primary text-white' : 'border-line bg-surface text-ink-600 hover:text-ink-900'}`}>
+          {label} <span className={`tnum text-[11px] ${on === label ? 'text-white/80' : 'text-ink-400'}`}>{num(n)}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
 function RecCell({ r }: { r: Row }) {
   const e = r.engine
+  if (!e && r.recText === RT.AWAITING) return <span className="text-[12px] text-warn" title={RT.AWAITING_HELP}>{RT.AWAITING}</span>
   if (!e) return <span className="text-ink-400">—</span>
   if (!e.recommended) return <span className="text-[12px] text-ink-400">None</span>
   return (
@@ -317,7 +340,7 @@ function LossCell({ r }: { r: Row }) {
 
 function EnginePanel({ r }: { r: Row }) {
   const q = useQuery({ queryKey: ['po-working', 'engine-po', r.uid, r.engine ? 1 : 0], queryFn: ({ signal }) => getOpwEnginePo(r.uid, signal), enabled: !!r.engine })
-  if (!r.engine) return <section className="mt-6"><SectionTitle>Plan</SectionTitle><div className="text-[12.5px] text-ink-400">{T.RECO_NONE}</div></section>
+  if (!r.engine) return <section className="mt-6"><SectionTitle>Plan</SectionTitle><div className="text-[12.5px] text-ink-400">{r.recText === RT.AWAITING ? RT.AWAITING_HELP : T.RECO_NONE}</div></section>
   if (q.error) return <div className="mt-6 text-[12.5px] text-crit">{errorText(q.error)}</div>
   const d = q.data
   if (!d) return <div className="mt-6 text-[12.5px] text-ink-400">Loading the plan…</div>
@@ -335,19 +358,24 @@ function EnginePanel({ r }: { r: Row }) {
       ) : null}
 
       <section className="mt-6">
-        <SectionTitle>Options (lowest loss is recommended)</SectionTitle>
+        <SectionTitle>{RT.HOW_TITLE}</SectionTitle>
+        {d.decision && <div className="mb-2 rounded-[var(--radius-card)] border border-primary/30 bg-primary-soft/40 px-3 py-2 text-[12.5px] font-medium text-ink-900">{d.decision}</div>}
+        <div className="mb-2 text-[11.5px] text-ink-400">{RT.HOW_SUB}</div>
         <div className="overflow-x-auto rounded-[var(--radius-card)] border border-line">
           <table className="w-full text-[12.5px]">
-            <thead className="bg-canvas text-left text-[11px] uppercase tracking-wide text-ink-400"><tr><th className="px-3 py-2">Option</th><th className="px-3 py-2">Dispatch</th><th className="px-3 py-2 text-right">Units</th><th className="px-3 py-2 text-right">Value</th><th className="px-3 py-2 text-right">Loss</th><th className="px-3 py-2">Note</th></tr></thead>
+            <thead className="bg-canvas text-left text-[11px] uppercase tracking-wide text-ink-400"><tr><th className="px-3 py-2">Option</th><th className="px-3 py-2">Dispatch</th><th className="px-3 py-2 text-right">Units</th><th className="px-3 py-2 text-right">Loss</th><th className="px-3 py-2">How the loss is worked out</th><th className="px-3 py-2">Why not</th></tr></thead>
             <tbody className="divide-y divide-line">
               {(d.options ?? []).map((o) => (
                 <tr key={o.option} className={o.option === d.recommended ? 'bg-primary-soft/40' : o.feasible ? '' : 'text-ink-400'}>
-                  <td className="px-3 py-2 font-medium">{OPW_OPTION_LABEL[o.option] ?? o.option}{o.option === d.recommended && <span className="ml-1.5"><Badge tone="primary">Recommended</Badge></span>}{!o.feasible && <span className="ml-1.5 text-[11px]">(not in time)</span>}</td>
+                  <td className="px-3 py-2 font-medium">
+                    {opwOptionText(o)}{o.option === d.recommended && <span className="ml-1.5"><Badge tone="primary">Recommended</Badge></span>}
+                    <div className="text-[11px] font-normal text-ink-400">{o.note}</div>
+                  </td>
                   <td className="px-3 py-2 tnum">{fmtShort(o.dispatchDay)}{o.mode && <span className="ml-1"><ModeChip m={o.mode} tat={null} /></span>}</td>
                   <td className="px-3 py-2 text-right tnum">{num(o.units)}</td>
-                  <td className="px-3 py-2 text-right tnum">{inrShort(o.value)}</td>
                   <td className={`px-3 py-2 text-right tnum ${o.loss ? 'text-crit' : ''}`}>{o.loss === null ? 'depends on channel' : inrShort(o.loss)}</td>
-                  <td className="px-3 py-2 text-ink-600">{o.note}</td>
+                  <td className="px-3 py-2 text-[11.5px] text-ink-600">{o.basis ?? '—'}</td>
+                  <td className="px-3 py-2 text-[11.5px] text-ink-600">{o.option === d.recommended ? '—' : o.whyNot ?? (o.feasible ? '—' : 'Not in time')}</td>
                 </tr>
               ))}
             </tbody>

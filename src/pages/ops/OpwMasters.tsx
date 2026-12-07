@@ -4,7 +4,7 @@ import { AlertTriangle, CheckCircle2, Download, FileUp, History, Plus, Upload } 
 import { ApiError } from '../../api/client'
 import {
   addOpwRow, applyOpwBulk, checkOpwBulk, editOpwRow, getOpwOptions, getOpwRowHistory, getOpwSettings, getOpwSettingsHistory, listOpwMaster,
-  saveOpwSettings, setOpwRowActive, type OpwBulkResult, type OpwHistoryItem, type OpwOptions, type OpwRow, type OpwSettings, type OpwValue,
+  saveOpwSettings, setOpwRowActive, type OpwBulkResult, type OpwHistoryItem, type OpwOptions, type OpwRow, type OpwSettings, type OpwTextSetting, type OpwValue,
 } from '../../api/poWorking'
 import type { HistoryItem } from '../../api/poOverview'
 import { useAuth } from '../../auth/AuthContext'
@@ -13,7 +13,8 @@ import { DataGrid, Field, inputCls, textareaCls } from '../../components/kit'
 import { ACCESS } from '../../constants/auth'
 import { PATHS } from '../../constants/pages'
 import {
-  OPW_ACTION_LABEL, OPW_EDIT_ROLES, OPW_MASTER, OPW_MASTERS, OPW_SETTINGS_VIEW, OPW_SOURCE_LABEL, OPW_TEXT as T, OPW_VIEW_PARAM,
+  OPW_ACTION_LABEL, OPW_EDIT_ROLES, OPW_MASTER, OPW_MASTERS, OPW_OPTION_LABEL, OPW_RECO_TEXT, OPW_SETTINGS_VIEW, OPW_SOURCE_LABEL, OPW_TEXT as T, OPW_TIE_OPTIONS,
+  OPW_TIE_SETTINGS, OPW_VIEW_PARAM,
   opwMasterDef, type OpwField, type OpwMasterDef, type OpwView,
 } from '../../constants/poWorking'
 import { downloadExcel } from '../../lib/excelExport'
@@ -398,7 +399,7 @@ function SettingsView({ canEdit }: { canEdit: boolean }) {
   const save = async () => {
     setBusy(true); setNote('')
     try {
-      const changes = Object.fromEntries(changed.map((k) => [k, k === 'dailyRunTime' ? vals[k] : Number(vals[k])])) as Partial<OpwSettings>
+      const changes = Object.fromEntries(changed.map((k) => [k, isTextSetting(k) ? vals[k] : Number(vals[k])])) as Partial<OpwSettings>
       await saveOpwSettings(changes, remark || undefined)
       setDraft(null); setRemark(''); setNote(T.SAVED)
       void qc.invalidateQueries({ queryKey: SETTINGS_KEY })
@@ -414,10 +415,12 @@ function SettingsView({ canEdit }: { canEdit: boolean }) {
         <Button icon={<History className="size-3.5" />} onClick={() => setHistory(true)}>{T.HISTORY}</Button>
       </div>
       {keys.map((k) => {
-        const r = k === 'dailyRunTime' ? null : ranges[k]
+        const r = isTextSetting(k) ? null : ranges[k]
         return (
           <Field key={k} label={labels[k]}>
-            {k === 'dailyRunTime'
+            {(OPW_TIE_SETTINGS as readonly string[]).includes(k)
+              ? <TieOrder value={vals[k]} disabled={!canEdit} onChange={(v) => setDraft({ ...vals, [k]: v })} />
+              : k === 'dailyRunTime'
               ? <input type="time" disabled={!canEdit} value={vals[k]} onChange={(e) => setDraft({ ...vals, [k]: e.target.value })} className={`${inputCls} w-40`} />
               : <input type="number" disabled={!canEdit} min={r?.min} max={r?.max} step={r?.int ? 1 : 'any'} value={vals[k]} onChange={(e) => setDraft({ ...vals, [k]: e.target.value })} className={`${inputCls} tnum w-40`} />}
             {r && <div className="mt-0.5 text-[11px] text-ink-400">{r.min} to {r.max}{r.int ? ', whole number' : ''}</div>}
@@ -436,6 +439,34 @@ function SettingsView({ canEdit }: { canEdit: boolean }) {
       {note && <div className="text-[12.5px] text-ink-600">{note}</div>}
       {history && <HistoryDrawer title={T.SETTINGS_TITLE} sub="Open PO Working" labelOf={(f) => labels[f as keyof OpwSettings] ?? f}
         load={(signal) => getOpwSettingsHistory(signal)} queryKey={['po-working', 'settings-history']} onClose={() => setHistory(false)} />}
+    </div>
+  )
+}
+
+const isTextSetting = (k: keyof OpwSettings): k is OpwTextSetting => k === 'dailyRunTime' || (OPW_TIE_SETTINGS as readonly string[]).includes(k)
+
+/** Step 6: the order options win in when they lose the same; picking an option for a place swaps it with the one there. */
+function TieOrder({ value, disabled, onChange }: { value: string; disabled: boolean; onChange: (v: string) => void }) {
+  const list = value.split(',').map((x) => x.trim())
+  const set = (i: number, opt: string) => {
+    const next = [...list]
+    const j = next.indexOf(opt)
+    if (j >= 0) next[j] = next[i]
+    next[i] = opt
+    onChange(next.join(','))
+  }
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center gap-2 text-[12px] text-ink-400"><span className="w-5 text-right tnum">1</span><span>{OPW_OPTION_LABEL.allocate} (always first)</span></div>
+      {list.map((opt, i) => (
+        <div key={i} className="flex items-center gap-2">
+          <span className="w-5 text-right text-[12px] tnum text-ink-400">{i + 2}</span>
+          <select disabled={disabled} value={opt} onChange={(e) => set(i, e.target.value)} className={`${inputCls} w-56`}>
+            {OPW_TIE_OPTIONS.map((o) => <option key={o} value={o}>{OPW_OPTION_LABEL[o] ?? o}</option>)}
+          </select>
+        </div>
+      ))}
+      <div className="text-[11px] text-ink-400">{OPW_RECO_TEXT.TIE_HELP}</div>
     </div>
   )
 }
