@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, CheckCheck, Gauge, Inbox, Info, Lock, PackagePlus, Plane, RefreshCw, Sparkles, TrainFront, Truck } from 'lucide-react'
+import { AlertTriangle, CheckCheck, Inbox, Info, Lock, PackagePlus, Plane, RefreshCw, Sparkles, TrainFront, Truck } from 'lucide-react'
 import { acceptOpwRecommended, getOpwEnginePo, getOpwEngineStatus, listOpwOpenPos, runOpwEngine, type OpwEngineStatus, type OpwOpenPo, type OpwOpenPos } from '../../api/poWorking'
 import { Badge, Button, Card, Drawer, PageTitle, SubTabs } from '../../components/ui'
 import { DataGrid, FilterPanel, SectionToolbar, exportRows, exportRowsExcel, useSection, type FilterDef } from '../../components/kit'
@@ -13,6 +13,7 @@ import { finalState, OPW_KEYS, useCanEditOpw } from '../../lib/opwFinal'
 import { fmtDate, statusTone, type ColKind } from '../../lib/ops'
 import { useUrlParam } from '../../lib/urlState'
 import { AccuracyCard, ActivityLog, FinalCell, FinalFact, TakeActionModal } from './OpwFinalAction'
+import OpwCapacity from './OpwCapacity'
 import OpwMasters from './OpwMasters'
 import OpwSkuShort from './OpwSkuShort'
 import OpwStock from './OpwStock'
@@ -36,6 +37,8 @@ const NO_ACTION_TAGS = ['done', 'not_mother']
 const OPEN_KEY = OPW_KEYS.OPEN
 const ENGINE_KEY = OPW_KEYS.ENGINE
 const NOT_RUN = 'Not run'
+/** ?po=<uid> opens that PO's drawer (from Table capacity). */
+const PO_PARAM = 'po'
 const DAY_MS = 86_400_000
 const WORKING_STATUSES = ['Picking', 'Packed', 'RTS', 'Label Pending']
 const fmtShort = (d: string | null) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: 'UTC' }) : '—')
@@ -47,6 +50,8 @@ export default function POWorking() {
   const tabs = Object.values(PO_WORKING_TABS)
   const [tab, setTab] = useUrlParam<PoWorkingTab>(PATHS.PO_WORKING, PO_WORKING_TAB_PARAM, (v) => (tabs as string[]).includes(v), PO_WORKING_TABS.POS)
   const open = useQuery({ queryKey: OPEN_KEY, queryFn: ({ signal }) => listOpwOpenPos(signal) })
+  // step 8: a PO picked on another tab (Table capacity) opens in the PO level drawer
+  const [openUid, setOpenUid] = useUrlParam<string>(PATHS.PO_WORKING, PO_PARAM, (v) => /^\d{1,10}$/.test(v), '')
   const count = open.data?.rows.length
 
   return (
@@ -63,16 +68,16 @@ export default function POWorking() {
       {tab === PO_WORKING_TABS.MASTERS ? <OpwMasters />
         : tab === PO_WORKING_TABS.STOCK ? <OpwStock />
           : tab === PO_WORKING_TABS.SKUS_SHORT ? <OpwSkuShort />
-            : tab === PO_WORKING_TABS.CAPACITY ? <EmptyState icon={<Gauge className="size-5" />} title={T.CAPACITY_TITLE} sub={T.CAPACITY_SUB} />
+            : tab === PO_WORKING_TABS.CAPACITY ? <OpwCapacity onOpenPo={(uid) => { setOpenUid(String(uid)); setTab(PO_WORKING_TABS.POS) }} />
               : open.error ? <div className="text-[12.5px] text-crit">{errorText(open.error)}</div>
                 : !open.data ? <div className="text-[12.5px] text-ink-400">Loading open POs…</div>
-                  : <POLevel data={open.data} />}
+                  : <POLevel data={open.data} openUid={openUid} onClosePo={() => setOpenUid('')} />}
     </div>
   )
 }
 
 // ---- PO level ---------------------------------------------------------------------------------------------------------
-function POLevel({ data }: { data: OpwOpenPos }) {
+function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: string; onClosePo: () => void }) {
   const today = data.today
   const qc = useQueryClient()
   const canEdit = useCanEditOpw()
@@ -104,6 +109,7 @@ function POLevel({ data }: { data: OpwOpenPos }) {
     overrideReason: r.final?.isOverride ? r.final.reason ?? '' : '',
   })), [data])
   const rows = useMemo(() => (whF === 'All' ? all : all.filter((r) => (r.warehouse ?? '') === whF)), [all, whF])
+  const shown = sel ?? (openUid ? all.find((x) => String(x.uid) === openUid) ?? null : null)
   const sec = useSection<Row>(rows, ['poNumber', 'channel', 'location', 'city', 'saleOrderCode'])
   const opts = (k: 'channel' | 'group' | 'poTypeText' | 'status' | 'laneText') => [...new Set(all.map((r) => r[k]).filter(Boolean))].sort()
   const defs: FilterDef[] = [
@@ -215,7 +221,7 @@ function POLevel({ data }: { data: OpwOpenPos }) {
           ]}
         />
       )}
-      {sel && <PODrawer r={all.find((x) => x.uid === sel.uid) ?? sel} today={today} onClose={() => setSel(null)} onAct={canAct(sel) ? () => setActing(all.find((x) => x.uid === sel.uid) ?? sel) : undefined} />}
+      {shown && <PODrawer r={all.find((x) => x.uid === shown.uid) ?? shown} today={today} onClose={() => { setSel(null); onClosePo() }} onAct={canAct(shown) ? () => setActing(all.find((x) => x.uid === shown.uid) ?? shown) : undefined} />}
       {acting && data.engineRunId && <TakeActionModal r={acting} runId={data.engineRunId} mothers={mothers} onClose={() => setActing(null)} />}
     </div>
   )

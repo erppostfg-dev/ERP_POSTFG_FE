@@ -26,6 +26,8 @@ export const PO_WORKING_ENDPOINT = {
   FINAL_ACCEPT: `${BASE}/final-actions/accept`,
   FINAL_PO: (uid: number) => `${BASE}/final-actions/pos/${uid}`,
   FINAL_ACCURACY: `${BASE}/final-actions/accuracy`,
+  CAPACITY: `${BASE}/capacity`,
+  CAPACITY_POS: `${BASE}/capacity/pos`,
 } as const
 
 /** Admin / developer may always edit (the backend checks the same); anyone else needs Editor on the page. */
@@ -260,8 +262,6 @@ export const OPW_PO_TEXT = {
   STOCK_AS_OF: (d: string) => `Uniware open orders as of ${d}`,
   NO_STOCK: 'Uniware open orders: not loaded yet (Daily stock tab)',
   STEP: (n: number) => `Comes with step ${n}`,
-  CAPACITY_TITLE: 'Table capacity comes with step 8',
-  CAPACITY_SUB: "Units to pack per channel group for the next 7 days against each warehouse's packing tables (Masters & settings > Warehouses).",
 } as const
 /** Where each PO's deadline came from (backend OPW_OPEN.DEADLINE). */
 export const OPW_DEADLINE_LABEL: Record<string, string> = {
@@ -381,4 +381,40 @@ export const OPW_FINAL_TEXT = {
   FILTER_FINAL: 'Final action',
   FILTER_STATE: 'Decision',
   STATE: { NONE: 'Not decided', ACCEPTED: 'As recommended', OVERRIDDEN: 'Overridden', STALE: 'Recommendation changed', HOLD_PASSED: 'Hold date passed' },
+} as const
+
+/** Step 8 (2026-12-07): Table capacity tab (backend GET /po-working/capacity, API #187-188; read only). */
+export const OPW_CAP_COL = { LATER: 'later', NO_CLARITY: 'no_clarity', ALLOCATED: 'allocated', PUTAWAY: 'putaway' } as const
+export const OPW_CAP_UNIT = { UNITS: 'units', TABLES: 'tables' } as const
+export type OpwCapUnit = (typeof OPW_CAP_UNIT)[keyof typeof OPW_CAP_UNIT]
+export const OPW_CAP_TEXT = {
+  SUB: "Units to pack per channel group for the next 7 days, from the engine's newest plan, against each warehouse's packing tables. Click a number to see its POs.",
+  ALL: 'All',
+  COL: { later: 'Later', no_clarity: 'No clarity', allocated: 'Allocated in Uniware', putaway: 'Putaway pending' } as Record<string, string>,
+  COL_HELP: {
+    later: 'Pack day after the 7 days shown',
+    no_clarity: 'No plan yet: no recommendation, no deadline or nothing in stock; all it still needs',
+    allocated: 'Picked / in process in Uniware, not dispatched yet',
+    putaway: 'Stock waiting for putaway (daily stock)',
+  } as Record<string, string>,
+  UNIT: { units: 'Units', tables: 'Table-days' } as Record<string, string>,
+  TABLES_OFF: 'Table-days needs the packing tables in Masters & settings > Warehouses',
+  ROW: { TOTAL: 'Total', PLANNED: 'Planned', PARTIAL: 'Partial', UNSOLVED: 'Unsolved', OPEN: 'Open POs', GROUP: 'Channel group', GRAND: 'Grand total', CAPACITY: 'Capacity / day', UTIL: 'Utilisation' },
+  ROW_HELP: {
+    planned: 'POs the plan sends in full',
+    partial: 'POs the plan sends in part (the rest is in Unsolved)',
+    unsolved: 'Units the plan cannot send',
+  } as Record<string, string>,
+  CAPACITY: (tables: number, per: number, units: number) => `${tables.toLocaleString('en-IN')} tables x ${per.toLocaleString('en-IN')} units / table / day = ${units.toLocaleString('en-IN')} units / day`,
+  NOT_SET: (codes: string) => `Packing capacity not set for ${codes}: fill packing tables and units per table in Masters & settings > Warehouses (no utilisation until then).`,
+  HOW: "Load = units the engine plans to pack on its pack day (dispatch day minus buffer days; it moves a PO later when the tables are full). Overdue goes into today. Same plan as the PO level.",
+  NOT_RUN_TITLE: 'No plan yet',
+  NOT_RUN_SUB: 'Run the recommendations (Refresh on the Recommendations card) after the daily stock is loaded.',
+  RUN: (runDay: string, dataDay: string) => `Plan of ${runDay} · stock of ${dataDay}`,
+  CAP_SHORT: (n: number) => `${n} PO${n === 1 ? '' : 's'} could not fit in the tables before the last pack day`,
+  POS_TITLE: (col: string, group: string | null) => `${col}${group ? ` · ${group}` : ''}`,
+  POS_SUB: "POs in this cell, in the engine's order. Click a PO to open it.",
+  POS_TRUNCATED: (n: number) => `Showing the first ${n.toLocaleString('en-IN')} POs.`,
+  STATUS: { planned: 'Planned', partial: 'Partial' } as Record<string, string>,
+  CAPACITY_FULL: 'tables full',
 } as const
