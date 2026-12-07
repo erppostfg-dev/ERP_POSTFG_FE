@@ -52,3 +52,24 @@ export const applyOpwBulk = (type: string, rows: Record<string, string>[], remar
 export const getOpwSettings = (signal?: AbortSignal) => api<OpwSettingsAnswer>(E.SETTINGS, { signal })
 export const saveOpwSettings = (changes: Partial<OpwSettings>, remark?: string) => send<{ settings: OpwSettings; changed: string[] }>(E.SETTINGS, 'PUT', { changes, remark })
 export const getOpwSettingsHistory = (signal?: AbortSignal) => api<OpwHistoryItem[]>(E.SETTINGS_HISTORY, { signal })
+
+/* Daily stock (step 2, 2026-12-07). */
+export interface OpwStockLoad {
+  id: number; dataDay: string | null; status: string; trigger: string; error: string | null
+  files: Record<string, { day: string; key: string }>; counts: Record<string, unknown> | null; startedAt: string; finishedAt: string | null
+}
+export interface OpwStockStatus { current: OpwStockLoad | null; lastAttempt: OpwStockLoad | null; freshMonths: number; shortMonths: number; checkMinutes: number }
+export interface OpwStockRow {
+  warehouse: string; skuCode: string; productName: string | null
+  fresh: number; aged: number; short: number; expired: number; noExpiry: number; usable: number; blocked: number
+  leftOut: number; bad: number; qcRejected: number; allocationOff: number; syncOff: number
+  inventory: number; openSale: number; putawayPending: number; inTransfer: number; openPurchase: number
+}
+export interface OpwStockList {
+  load: OpwStockLoad | null; freshMonths: number; shortMonths: number
+  warehouses: { code: string; usable: number; fresh: number; leftOut: number; skus: number }[]
+  rows: OpwStockRow[]; total: number; page: number; size: number
+}
+export const getOpwStockStatus = (signal?: AbortSignal) => api<OpwStockStatus>(E.STOCK_STATUS, { signal })
+export const listOpwStock = (params: Record<string, string>, signal?: AbortSignal) => api<OpwStockList>(`${E.STOCK}?${new URLSearchParams(params).toString()}`, { signal })
+export const refreshOpwStock = () => send<{ loadId: number | null; dataDay: string; counts: Record<string, unknown> | null }>(E.STOCK_REFRESH, 'POST', {})
