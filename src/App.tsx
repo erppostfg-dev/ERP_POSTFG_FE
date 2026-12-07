@@ -19,7 +19,6 @@ import InventoryCalc from './pages/dp/InventoryCalc'
 import DrrAging from './pages/dp/DrrAging'
 import DPAnalytics from './pages/dp/DPAnalytics'
 import IntransitStock from './pages/dp/IntransitStock'
-import { CHANNEL_PRIORITY_DEFAULT } from './lib/ops'
 import { countPendingApprovals } from './api/approvals'
 import { APPROVALS_BADGE_REFRESH_MS } from './constants/poReview'
 import { useAuth, type User } from './auth/AuthContext'
@@ -81,7 +80,6 @@ export default function App() {
     else { setCollapsedState(true); saveCollapsed(true) }
   }
   const queryClient = useQueryClient()
-  const [prio, setPrio] = useState<Record<string, number>>(CHANNEL_PRIORITY_DEFAULT)
 
   // Sidebar shows only what the user may see: access "none" hides a page, and a group with nothing visible hides too.
   const canSee = (path: string) => auth.accessFor(path) !== ACCESS.NONE
@@ -110,7 +108,7 @@ export default function App() {
     ...Object.entries(MASTER_TAB_BY_PATH).map(([path, tab]): [string, ReactNode] => [path, <Masters tab={tab} />]),
     [PATHS.PO_OVERVIEW, <POOverview />],
     [PATHS.PO_REVIEW, <POProcessing />],
-    [PATHS.PO_WORKING, <POWorking prio={prio} setPrio={setPrio} />],
+    [PATHS.PO_WORKING, <POWorking />],
     [PATHS.D2C_TRANSFERS, <D2cTransfers />],
     [PATHS.AMAZON_INBOUND, <AmazonInbound />],
     [PATHS.OPS_ANALYTICS, <Analytics go={() => navigate(PATHS.INVENTORY)} />],

@@ -1,137 +1,352 @@
 import { useMemo, useState } from 'react'
-import { SlidersHorizontal, Truck } from 'lucide-react'
-import { Badge, Button, Drawer, PageTitle, SubTabs } from '../../components/ui'
-import { DataGrid, FilterPanel, PrimaryBtn, SectionToolbar, exportRows, inputCls, useSection, type FilterDef } from '../../components/kit'
+import type { ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { ArrowRight, BarChart3, Gauge, Inbox, Info, Lock, PackagePlus, Plane, RefreshCw, Sparkles, TrainFront, Truck } from 'lucide-react'
+import { listOpwOpenPos, type OpwOpenPo, type OpwOpenPos } from '../../api/poWorking'
+import { Badge, Button, Card, Drawer, PageTitle, SubTabs } from '../../components/ui'
+import { DataGrid, FilterPanel, SectionToolbar, exportRows, exportRowsExcel, useSection, type FilterDef } from '../../components/kit'
 import { Reveal } from '../../components/shell'
-import {
-  CITIES, FACILITIES, OPS_CHANNELS, SHIPMENTS, ST_WAREHOUSE, TRANSPORTERS, daysUntil, fmtDate, shipmentCriticality, type ColKind, type Shipment,
-} from '../../lib/ops'
-import { useUrlParam } from '../../lib/urlState'
+import { OPW_DEADLINE_LABEL, OPW_PO_TEXT as T } from '../../constants/poWorking'
 import { PATHS, PO_WORKING_TAB_LABEL, PO_WORKING_TAB_PARAM, PO_WORKING_TABS, type PoWorkingTab } from '../../constants/pages'
-import ShortSkus from './ShortSkus'
+import { errorText } from '../../lib/friendlyError'
+import { fmtDate, statusTone, type ColKind } from '../../lib/ops'
+import { useUrlParam } from '../../lib/urlState'
 import OpwMasters from './OpwMasters'
 import OpwStock from './OpwStock'
 
-type Row = Shipment & { priority: number; crit: 'Critical' | 'High' | 'Medium' | 'Low'; score: number; dLeft: number | null }
-const CRIT_TONE = { Critical: 'crit', High: 'warn', Medium: 'info', Low: 'neutral' } as const
+/*
+ * Open PO Working (2026-12-07): the design's PO Working screen (PM's .make, figma-make-postfg-erp/src/pages/ops/POWorking.tsx)
+ * on real data. PO level = open POs from PO Overview (GET /po-working/open-pos, read only): deadline in the agreed order
+ * (appointment -> first appointment -> PO expiry -> PO date + closing TAT) and critical dispatch = deadline - lane days.
+ * What needs the engine (fulfillable tags, recommendations, loss, final actions, packages) shows "—" / a locked button
+ * with the step it comes in; nothing is invented. Our own tabs Daily stock + Masters & settings stay.
+ */
 
-const COLS: [string, keyof Row, ColKind][] = [
-  ['PO Number', 'poNumber', 'mono'], ['UID', 'uid', 'mono'], ['Channel', 'channel', 'text'], ['Location', 'location', 'text'], ['Facility', 'facility', 'mono'],
-  ['Updated Qty', 'updatedQty', 'num'], ['Updated PoValue', 'updatedPoValue', 'money'], ['Current Appt', 'currentApptDate', 'date'],
-  ['Status (Warehouse)', 'statusWarehouse', 'status'], ['Status (Logistics)', 'statusLogistics', 'status'], ['Transporter', 't1', 'text'],
-  ['Rates/kg', 'ratePerKg', 'money'], ['Remarks (Planning)', 'remarksPlanning', 'text'],
-]
+type Row = OpwOpenPo & { poTypeText: string; deadlineText: string; laneText: string }
 
-/** Open PO Working (renamed 2026-12-01) with SKUs Short as its second tab (was its own page; layout to be designed later, user). */
-export default function POWorking({ prio, setPrio }: { prio: Record<string, number>; setPrio: (p: Record<string, number>) => void }) {
+const OPEN_KEY = ['po-working', 'open-pos']
+const DAY_MS = 86_400_000
+const WORKING_STATUSES = ['Picking', 'Packed', 'RTS', 'Label Pending']
+const fmtShort = (d: string | null) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: 'UTC' }) : '—')
+const num = (v: number) => v.toLocaleString('en-IN')
+const inrShort = (v: number) => (v >= 1e7 ? `₹${(v / 1e7).toFixed(2)} Cr` : v >= 1e5 ? `₹${(v / 1e5).toFixed(2)} L` : `₹${num(Math.round(v))}`)
+const daysTo = (d: string, today: string) => Math.round((Date.parse(`${d}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / DAY_MS)
+
+export default function POWorking() {
   const tabs = Object.values(PO_WORKING_TABS)
   const [tab, setTab] = useUrlParam<PoWorkingTab>(PATHS.PO_WORKING, PO_WORKING_TAB_PARAM, (v) => (tabs as string[]).includes(v), PO_WORKING_TABS.POS)
+  const open = useQuery({ queryKey: OPEN_KEY, queryFn: ({ signal }) => listOpwOpenPos(signal) })
+  const count = open.data?.rows.length
+
   return (
     <div className="space-y-5">
-      <SubTabs value={tab} onChange={setTab} tabs={tabs.map((k) => ({ key: k, label: PO_WORKING_TAB_LABEL[k] }))} />
-      {tab === PO_WORKING_TABS.SKUS_SHORT ? <ShortSkus priority={prio} /> : tab === PO_WORKING_TABS.MASTERS ? <OpwMasters /> : tab === PO_WORKING_TABS.STOCK ? <OpwStock /> : <OpenPos prio={prio} setPrio={setPrio} />}
+      <PageTitle title={T.TITLE} sub={T.SUB} />
+
+      <div className="grid gap-3 lg:grid-cols-[1fr_auto]">
+        <Card className="flex flex-wrap items-center gap-3 px-4 py-3">
+          <div className="flex size-9 items-center justify-center rounded-full bg-primary-soft text-primary"><Sparkles className="size-4" /></div>
+          <div className="min-w-0 flex-1">
+            <div className="text-[13px] font-semibold text-ink-900">{T.RECO_TITLE}</div>
+            <div className="text-[12px] text-ink-600">{T.RECO_SUB}</div>
+          </div>
+          <Locked step={4} size="md" icon={<RefreshCw className="size-4" />}>{T.RECO_BUTTON}</Locked>
+        </Card>
+        <Card className="flex items-center gap-4 px-4 py-3">
+          <div>
+            <div className="text-[11px] font-medium uppercase tracking-wide text-ink-400">{T.TRACK_TITLE}</div>
+            <div className="mt-0.5 max-w-[260px] text-[12.5px] text-ink-600">{T.TRACK_EMPTY}</div>
+            <div className="mt-1.5 h-1.5 w-56 rounded-full bg-alt" />
+          </div>
+          <span className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-ink-400" title={T.STEP(7)}>Breakdown <ArrowRight className="size-3.5" /></span>
+        </Card>
+      </div>
+
+      <SubTabs value={tab} onChange={setTab} tabs={tabs.map((k) => ({ key: k, label: PO_WORKING_TAB_LABEL[k], count: k === PO_WORKING_TABS.POS ? count : undefined }))} />
+
+      {tab === PO_WORKING_TABS.MASTERS ? <OpwMasters />
+        : tab === PO_WORKING_TABS.STOCK ? <OpwStock />
+          : tab === PO_WORKING_TABS.SKUS_SHORT ? <EmptyState icon={<BarChart3 className="size-5" />} title={T.SKU_SHORT_TITLE} sub={T.SKU_SHORT_SUB} />
+            : tab === PO_WORKING_TABS.CAPACITY ? <EmptyState icon={<Gauge className="size-5" />} title={T.CAPACITY_TITLE} sub={T.CAPACITY_SUB} />
+              : open.error ? <div className="text-[12.5px] text-crit">{errorText(open.error)}</div>
+                : !open.data ? <div className="text-[12.5px] text-ink-400">Loading open POs…</div>
+                  : <POLevel data={open.data} />}
     </div>
   )
 }
 
-function OpenPos({ prio, setPrio }: { prio: Record<string, number>; setPrio: (p: Record<string, number>) => void }) {
-  const [edits, setEdits] = useState<Record<string, Partial<Shipment>>>({})
-  const [prioOpen, setPrioOpen] = useState(false)
+// ---- PO level ---------------------------------------------------------------------------------------------------------
+function POLevel({ data }: { data: OpwOpenPos }) {
+  const today = data.today
+  const [whF, setWhF] = useState('All')
   const [sel, setSel] = useState<Row | null>(null)
-
-  const rows: Row[] = useMemo(
-    () => SHIPMENTS.filter((s) => !['Delivered', 'Closed', 'Cancelled'].includes(s.status))
-      .map((s) => ({ ...s, ...edits[s.uid] }))
-      .map((s) => { const p = prio[s.channel] ?? 3; const c = shipmentCriticality(s, p); return { ...s, priority: p, crit: c.level, score: c.score, dLeft: daysUntil(s.currentApptDate) } })
-      .sort((a, b) => b.score - a.score),
-    [prio, edits],
-  )
-  const s = useSection<Row>(rows, ['poNumber', 'uid', 'channel'])
-  const counts = { Critical: rows.filter((r) => r.crit === 'Critical').length, High: rows.filter((r) => r.crit === 'High').length }
-
+  const all: Row[] = useMemo(() => data.rows.map((r) => ({
+    ...r, poTypeText: r.poType ?? 'Not set', deadlineText: OPW_DEADLINE_LABEL[r.deadlineSource] ?? r.deadlineSource, laneText: r.laneMode ?? 'No lane',
+  })), [data])
+  const rows = useMemo(() => (whF === 'All' ? all : all.filter((r) => (r.warehouse ?? '') === whF)), [all, whF])
+  const sec = useSection<Row>(rows, ['poNumber', 'channel', 'location', 'city', 'saleOrderCode'])
+  const opts = (k: 'channel' | 'group' | 'poTypeText' | 'status' | 'laneText') => [...new Set(all.map((r) => r[k]).filter(Boolean))].sort()
   const defs: FilterDef[] = [
-    { key: 'crit', label: 'Criticality', type: 'multi', options: ['Critical', 'High', 'Medium', 'Low'] },
-    { key: 'channel', label: 'Channel', type: 'multi', options: OPS_CHANNELS },
-    { key: 'facility', label: 'Facility', type: 'multi', options: FACILITIES },
-    { key: 'location', label: 'Location', type: 'multi', options: CITIES },
-    { key: 'statusWarehouse', label: 'Status Warehouse', type: 'multi', options: ST_WAREHOUSE },
-    { key: 't1', label: 'Transporter', type: 'multi', options: TRANSPORTERS },
-    { key: 'currentApptDateFrom', label: 'Appt From', type: 'date' }, { key: 'currentApptDateTo', label: 'Appt To', type: 'date' },
+    { key: 'channel', label: 'Channel', type: 'multi', options: opts('channel') },
+    { key: 'group', label: 'Group', type: 'multi', options: opts('group') },
+    { key: 'poTypeText', label: 'PO type', type: 'multi', options: opts('poTypeText') },
+    { key: 'status', label: 'Status', type: 'multi', options: opts('status') },
+    { key: 'deadlineText', label: 'Date from', type: 'multi', options: Object.values(OPW_DEADLINE_LABEL) },
+    { key: 'laneText', label: 'Lane mode', type: 'multi', options: opts('laneText') },
+    { key: 'criticalDispatchFrom', label: 'Critical dispatch from', type: 'date' }, { key: 'criticalDispatchTo', label: 'Critical dispatch to', type: 'date' },
+    { key: 'poDateFrom', label: 'PO date from', type: 'date' }, { key: 'poDateTo', label: 'PO date to', type: 'date' },
+  ]
+  const f = sec.filtered
+  const due = f.filter((r) => r.criticalDispatch && r.criticalDispatch <= today).length
+  const working = f.filter((r) => WORKING_STATUSES.includes(r.status)).length
+
+  const cols: [string, keyof Row, ColKind][] = [
+    ['Critical dispatch', 'criticalDispatch', 'date'], ['PO number', 'poNumber', 'mono'], ['PO date', 'poDate', 'date'],
+    ['Channel', 'channel', 'text'], ['Location', 'location', 'text'], ['Warehouse', 'warehouse', 'mono'],
+  ]
+  const exportCols: [string, keyof Row, ColKind][] = [
+    ...cols, ['Status', 'status', 'text'], ['Group', 'group', 'text'], ['PO type', 'poTypeText', 'text'], ['City', 'city', 'text'], ['Rate city', 'rateCity', 'text'],
+    ['Deadline', 'deadline', 'date'], ['Deadline from', 'deadlineText', 'text'], ['Current appointment', 'currentAppointment', 'date'],
+    ['First appointment (COPT)', 'firstAppointment', 'date'], ['PO expiry', 'expiry', 'date'], ['Closing TAT (days)', 'closingTatDays', 'num'],
+    ['Lane mode', 'laneText', 'text'], ['Lane days', 'laneDays', 'num'], ['Ordered qty', 'orderedQty', 'num'], ['Ordered value', 'orderedValue', 'money'],
+    ['Lines', 'lines', 'num'], ['Sale order', 'saleOrderCode', 'mono'],
   ]
 
   return (
-    <div className="space-y-5">
-      <PageTitle title="Open PO Working" sub={<>All active POs until delivered · ranked by appointment urgency × channel priority · <span className="text-crit">{counts.Critical} critical</span>, {counts.High} high</>} />
+    <div className="space-y-4">
+      <Card className="grid grid-cols-2 divide-line sm:grid-cols-3 xl:grid-cols-6 xl:divide-x">
+        <Stat label="Open POs" value={num(f.length)} dot="bg-primary" hint={`${num(working)} picking / packed`} />
+        <Stat label="Due today / overdue" value={num(due)} dot="bg-crit" hint="critical dispatch" />
+        <Stat label="Fulfillable" value="—" dot="bg-ok" hint={T.STEP(4)} />
+        <Stat label="Partially fulfillable" value="—" dot="bg-warn" hint={T.STEP(4)} />
+        <Stat label="Open value" value={inrShort(f.reduce((a, r) => a + r.orderedValue, 0))} dot="bg-slate-400" hint={`${num(f.reduce((a, r) => a + r.orderedQty, 0))} units`} />
+        <Stat label="Loss if cancelled today" value="—" dot="bg-crit" hint={T.STEP(6)} />
+      </Card>
 
-      <SectionToolbar q={s.q} setQ={s.setQ} placeholder="Search PO number, UID, channel…" filtersOpen={s.open} onToggleFilters={() => s.setOpen(!s.open)} activeFilters={s.active}
-        entity="PO Working updates" onExport={(e) => exportRows('po_working', e, COLS, s.filtered)}
-        extra={<Button icon={<SlidersHorizontal className="size-3.5" />} onClick={() => setPrioOpen(true)}>Channel priority</Button>}
-        primary={<PrimaryBtn icon={<Truck className="size-4" />}>Bulk logistics update</PrimaryBtn>} />
-      <Reveal open={s.open}><FilterPanel defs={defs} value={s.filters} onApply={s.setFilters} onClose={() => s.setOpen(false)} /></Reveal>
+      <SectionToolbar q={sec.q} setQ={sec.setQ} placeholder={T.SEARCH} filtersOpen={sec.open} onToggleFilters={() => sec.setOpen(!sec.open)} activeFilters={sec.active}
+        entity="Open PO Working" hideUpload
+        onExport={(e) => (e === 'xls' ? exportRowsExcel(`open_po_working_${today}`, exportCols, f) : exportRows(`open_po_working_${today}`, e, exportCols, f))}
+        extra={<InfoTip label={T.RULES_LABEL}><Rules maxAge={data.maxAgeDays} /></InfoTip>} />
+      <Reveal open={sec.open}><FilterPanel defs={defs} value={sec.filters} onApply={sec.setFilters} onClose={() => sec.setOpen(false)} /></Reveal>
 
-      <DataGrid pageSizeKey="po-working" cols={COLS} rows={s.filtered} rowKey={(r) => r.uid} onRowClick={setSel}
-        rowClass={(r) => (r.crit === 'Critical' ? '[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-crit)]' : '')}
-        trailing={[
-          { label: 'Criticality', render: (r) => <Badge tone={CRIT_TONE[r.crit]}>{r.crit}</Badge> },
-          { label: 'Appt in', render: (r) => r.dLeft === null ? <span className="text-warn">Not booked</span> : <span className={`tnum ${r.dLeft <= 1 ? 'text-crit' : 'text-ink-600'}`}>{r.dLeft <= 0 ? 'Today/overdue' : `${r.dLeft}d`}</span> },
-          { label: 'Priority', render: (r) => <span className="tnum font-medium">{r.priority}</span> },
-        ]}
-        rowMenu={(r) => [{ label: 'Add remark', onClick: () => setSel(r) }, { label: 'Change appointment', onClick: () => setSel(r) }, { label: 'Logistics update', onClick: () => setSel(r) }]} />
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="mr-1 text-[11px] font-semibold uppercase tracking-wide text-ink-400">Warehouse</span>
+        {[{ code: 'All', count: all.length, isMother: true }, ...data.warehouses].map((w) => (
+          <button key={w.code || '-'} type="button" onClick={() => setWhF(w.code)} title={w.isMother ? undefined : 'Not a mother warehouse'}
+            className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-[12px] font-semibold transition-colors ${whF === w.code ? 'border-primary bg-primary text-white' : 'border-line bg-surface text-ink-600 hover:text-ink-900'} ${w.isMother ? '' : 'border-dashed'}`}>
+            {w.code || 'No warehouse'} <span className={`tnum text-[11px] ${whF === w.code ? 'text-white/80' : 'text-ink-400'}`}>{num(w.count)}</span>
+          </button>
+        ))}
+        <span className="ml-auto text-[11.5px] text-ink-400">{data.stock?.dataDay ? T.STOCK_AS_OF(data.stock.dataDay) : T.NO_STOCK}</span>
+      </div>
+      {data.truncated && <div className="text-[12px] text-warn">{T.TRUNCATED(data.rows.length)}</div>}
 
-      {prioOpen && (
-        <Drawer open onClose={() => setPrioOpen(false)} title="Channel priority" sub="Order channels by priority — 1 is served first. Same number = equal priority. Changes recompute criticality instantly and are logged to Approvals."
-          footer={<Button variant="primary" onClick={() => setPrioOpen(false)}>Done</Button>}>
-          <div className="divide-y divide-line">
-            {[...OPS_CHANNELS].sort((a, b) => (prio[a] ?? 99) - (prio[b] ?? 99)).map((c) => (
-              <div key={c} className="flex items-center gap-3 py-2.5">
-                <span className="tnum flex size-7 items-center justify-center rounded-full bg-primary-soft text-[12px] font-semibold text-primary">{prio[c]}</span>
-                <span className="flex-1 text-[13px] font-medium">{c}</span>
-                <span className="text-[12px] text-ink-400">Order</span>
-                <input type="number" min={1} max={OPS_CHANNELS.length} value={prio[c] ?? ''} onChange={(e) => setPrio({ ...prio, [c]: Math.max(1, Number(e.target.value) || 1) })} className={`${inputCls} tnum w-20 text-center`} />
-              </div>
-            ))}
-          </div>
-        </Drawer>
+      {all.length === 0 ? <EmptyState icon={<Inbox className="size-5" />} title={T.EMPTY_TITLE} sub={T.EMPTY_SUB} /> : (
+        <DataGrid<Row>
+          pageSizeKey="opw-open-pos" cols={cols} rows={f} rowKey={(r) => String(r.uid)} sticky={2} onRowClick={setSel}
+          renderCell={{
+            criticalDispatch: (r) => <CriticalDate d={r.criticalDispatch} today={today} />,
+            poDate: (r) => <span className="tnum text-[12.5px]">{fmtShort(r.poDate)}</span>,
+          }}
+          rowClass={(r) => (r.criticalDispatch && r.criticalDispatch <= today ? '[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-crit)]' : '')}
+          trailing={[
+            { label: 'Status', render: (r) => <Badge tone={statusTone(r.status)}>{r.status}</Badge>, sortValue: (r) => r.status },
+            { label: 'Appt / expiry', render: (r) => <Deadline r={r} />, sortValue: (r) => r.deadline ?? '9999' },
+            { label: 'Rec. mode', render: (r) => (r.laneMode ? <ModeChip m={r.laneMode} tat={r.laneDays} /> : <span className="text-[12px] text-ink-400" title="No lane for this warehouse x rate city (Masters & settings > Lanes)">No lane</span>) },
+            { label: 'Ordered', render: (r) => <QV q={r.orderedQty} v={r.orderedValue} />, sortValue: (r) => r.orderedValue },
+            { label: 'In Uniware', render: (r) => <UniwareCell r={r} /> },
+            { label: 'Tag', render: () => <Dash step={4} /> },
+            { label: 'Recommended action', render: () => <Dash step={6} /> },
+            { label: 'Final action', render: () => <Dash step={7} /> },
+            {
+              label: 'Actions', render: () => (
+                <div className="flex items-center gap-1.5">
+                  <Locked step={9} icon={<PackagePlus className="size-3.5" />}>Create packages & picklist</Locked>
+                  <Locked step={7} primary>Take action</Locked>
+                </div>
+              ),
+            },
+          ]}
+        />
       )}
-      {sel && <WorkDrawer row={sel} onClose={() => setSel(null)} onSave={(p) => { setEdits({ ...edits, [sel.uid]: { ...edits[sel.uid], ...p } }); setSel(null) }} />}
+      {sel && <PODrawer r={sel} today={today} onClose={() => setSel(null)} />}
     </div>
   )
 }
 
-function WorkDrawer({ row, onClose, onSave }: { row: Row; onClose: () => void; onSave: (p: Partial<Shipment>) => void }) {
-  const [f, setF] = useState({ currentApptDate: row.currentApptDate, reason: '', remarksPlanning: row.remarksPlanning, b2bRemarks: row.b2bRemarks, t1: row.t1, d1: row.d1, ratePerKg: String(row.ratePerKg), deliveryType: row.deliveryType, dedicatedVehicle: row.dedicatedVehicle })
-  const apptChanged = f.currentApptDate !== row.currentApptDate
-  const ok = !apptChanged || f.reason.trim().length > 0
-  const L = ({ children }: { children: string }) => <div className="mb-1 text-[12px] font-medium text-ink-600">{children}</div>
+// ---- PO drawer --------------------------------------------------------------------------------------------------------
+function PODrawer({ r, today, onClose }: { r: Row; today: string; onClose: () => void }) {
+  const dates: [string, string, string | null][] = [
+    ['appointment', 'Current appointment date', r.currentAppointment],
+    ['first_appointment', 'First appointment date (COPT)', r.firstAppointment],
+    ['expiry', 'PO expiry date', r.expiry],
+    ['closing_tat', `PO date + closing TAT${r.closingTatDays !== null ? ` (${r.closingTatDays} d)` : ' (not set)'}`, r.deadlineSource === 'closing_tat' ? r.deadline : null],
+  ]
   return (
-    <Drawer open onClose={onClose} title={<span className="font-mono">{row.poNumber}</span>} sub={<>{row.channel} · {row.location} · <Badge tone={CRIT_TONE[row.crit]}>{row.crit}</Badge></>}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={() => ok && onSave({ currentApptDate: f.currentApptDate, remarksPlanning: f.remarksPlanning, b2bRemarks: f.b2bRemarks, t1: f.t1, d1: f.d1, ratePerKg: Number(f.ratePerKg), deliveryType: f.deliveryType, dedicatedVehicle: f.dedicatedVehicle })}>Save</Button></>}>
-      <section className="space-y-3">
-        <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink-600">Appointment</h3>
-        <div className="grid grid-cols-2 gap-3">
-          <div><L>Current appointment</L><input type="date" value={f.currentApptDate} onChange={(e) => setF({ ...f, currentApptDate: e.target.value })} className={inputCls} /></div>
-          <div><L>First appointment</L><div className="tnum flex h-9 items-center text-[13px] text-ink-600">{fmtDate(row.firstApptDate)}</div></div>
+    <Drawer open onClose={onClose} wide
+      title={<span className="flex items-center gap-2"><span className="font-mono">{r.poNumber}</span><Badge tone={statusTone(r.status)}>{r.status}</Badge></span>}
+      sub={<>{r.channel} · {r.group}{r.poType ? ` · ${r.poType}` : ''}{r.saleOrderCode && <> · Sale order <span className="font-mono">{r.saleOrderCode}</span></>}</>}
+      footer={<>
+        <Button onClick={onClose}>Close</Button>
+        <Locked step={9} size="md" icon={<PackagePlus className="size-4" />}>Create packages & picklist</Locked>
+        <Locked step={7} size="md" primary>Take action</Locked>
+      </>}>
+      <div className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-[var(--radius-card)] bg-canvas p-4 sm:grid-cols-4">
+        <Fact label="Location">{r.location ?? '—'} <span className="text-ink-400">← {r.warehouse ?? '—'}</span></Fact>
+        <Fact label="City / rate city">{r.city ?? '—'} <span className="text-ink-400">· {r.rateCity ?? 'no rate city'}</span></Fact>
+        <Fact label="Critical dispatch"><span className={r.criticalDispatch && r.criticalDispatch <= today ? 'font-semibold text-crit' : ''}>{fmtShort(r.criticalDispatch)}</span></Fact>
+        <Fact label="Lane">{r.laneMode ? <ModeChip m={r.laneMode} tat={r.laneDays} /> : 'No lane'}</Fact>
+        <Fact label="PO date">{fmtDate(r.poDate)}{r.ageDays !== null && <span className="ml-1 text-[11px] text-ink-400">({r.ageDays} d old)</span>}</Fact>
+        <Fact label="Ordered">{num(r.orderedQty)} units · {inrShort(r.orderedValue)} <span className="text-ink-400">· {r.lines} lines</span></Fact>
+        <Fact label="Tag"><Dash step={4} /></Fact>
+        <Fact label="Recommended"><Dash step={6} /></Fact>
+      </div>
+
+      <section className="mt-6">
+        <SectionTitle>Dates (the first one filled wins)</SectionTitle>
+        <div className="divide-y divide-line rounded-[var(--radius-card)] border border-line text-[12.5px]">
+          {dates.map(([key, label, v]) => (
+            <div key={key} className={`flex items-center gap-3 px-3 py-2 ${r.deadlineSource === key ? 'bg-primary-soft/40' : ''}`}>
+              <span className="flex-1">{label}</span>
+              <span className="tnum">{v ? fmtDate(v) : <span className="text-ink-400">—</span>}</span>
+              {r.deadlineSource === key && <Badge tone="primary">Used</Badge>}
+            </div>
+          ))}
         </div>
-        {apptChanged && (
-          <div><L>Reason for change (required)</L><input value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder="e.g. Channel slot unavailable" className={`${inputCls} ${f.reason ? '' : 'border-crit/50'}`} /></div>
-        )}
+        <div className="mt-2 text-[11.5px] text-ink-400">Critical dispatch = deadline − lane days ({r.laneMode ?? 'no lane'}{r.laneDays !== null ? `, ${r.laneDays} d` : ''}). The engine (step 4) picks the cheapest mode that meets the date.</div>
       </section>
-      <section className="mt-6 space-y-3">
-        <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink-600">Remarks</h3>
-        <div><L>Remarks (Planning)</L><textarea rows={2} value={f.remarksPlanning} onChange={(e) => setF({ ...f, remarksPlanning: e.target.value })} className={`${inputCls} h-auto py-2`} /></div>
-        <div><L>B2B Working Team Remarks</L><textarea rows={2} value={f.b2bRemarks} onChange={(e) => setF({ ...f, b2bRemarks: e.target.value })} className={`${inputCls} h-auto py-2`} /></div>
+
+      <section className="mt-6">
+        <SectionTitle>Open sale order in Uniware</SectionTitle>
+        {r.uniware ? (
+          <div className="grid grid-cols-3 gap-3 rounded-[var(--radius-card)] border border-line p-3 text-[12.5px] sm:grid-cols-6">
+            {([['Total', r.uniware.total], ['Allocated', r.uniware.allocated], ['Unallocated', r.uniware.unallocated], ['In process', r.uniware.inProcess], ['Complete', r.uniware.complete], ['Cancelled', r.uniware.cancelled]] as const).map(([l, v]) => (
+              <Fact key={l} label={l}><span className="tnum">{num(v)}</span></Fact>
+            ))}
+          </div>
+        ) : <div className="text-[12.5px] text-ink-400">Not in the open B2B sale orders of the daily file (not created yet, already done, or the daily stock is not loaded).</div>}
       </section>
-      <section className="mt-6 space-y-3">
-        <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink-600">Logistics</h3>
-        <div className="grid grid-cols-2 gap-3">
-          <div><L>Pickup partner (first mile)</L><select value={f.t1} onChange={(e) => setF({ ...f, t1: e.target.value })} className={inputCls}><option value="">Not assigned</option>{TRANSPORTERS.map((t) => <option key={t}>{t}</option>)}</select></div>
-          <div><L>Docket / vehicle no.</L><input value={f.d1} onChange={(e) => setF({ ...f, d1: e.target.value })} className={`${inputCls} font-mono`} /></div>
-          <div><L>Rate / kg (₹)</L><input type="number" value={f.ratePerKg} onChange={(e) => setF({ ...f, ratePerKg: e.target.value })} className={`${inputCls} tnum`} /></div>
-          <div><L>Delivery type</L><select value={f.deliveryType} onChange={(e) => setF({ ...f, deliveryType: e.target.value })} className={inputCls}>{['Surface', 'Air', 'FTL'].map((t) => <option key={t}>{t}</option>)}</select></div>
-          <div><L>Dedicated vehicle</L><select value={f.dedicatedVehicle} onChange={(e) => setF({ ...f, dedicatedVehicle: e.target.value })} className={inputCls}><option>No</option><option>Yes</option></select></div>
-          <div><L>Est. freight</L><div className="tnum flex h-9 items-center text-[13px]">₹{(row.chargeableWeight * Number(f.ratePerKg || 0)).toLocaleString('en-IN')}<span className="ml-1 text-ink-400">· {row.chargeableWeight} kg</span></div></div>
+
+      <section className="mt-6">
+        <SectionTitle>SKUs, loss and packages</SectionTitle>
+        <div className="rounded-[var(--radius)] border border-dashed border-line px-4 py-6 text-center text-[12.5px] text-ink-400">
+          Required vs available per SKU (step 4), loss options (step 6), final action + activity log (step 7) and packages (step 9) appear here.
         </div>
       </section>
     </Drawer>
   )
 }
+
+// ---- small parts (as the design's working-ui) ------------------------------------------------------------------------
+function CriticalDate({ d, today }: { d: string | null; today: string }) {
+  if (!d) return <span className="text-[12px] text-ink-400" title="No appointment, expiry or closing TAT">No date</span>
+  const n = daysTo(d, today)
+  const late = n <= 0
+  return (
+    <div className="leading-tight">
+      <div className={`tnum text-[12.5px] font-semibold ${late ? 'text-crit' : 'text-ink-900'}`}>{fmtShort(d)}</div>
+      <div className={`text-[11px] ${late ? 'text-crit' : 'text-ink-400'}`}>{n < 0 ? `Overdue ${-n}d` : n === 0 ? 'Today' : `in ${n}d`}</div>
+    </div>
+  )
+}
+
+function Deadline({ r }: { r: Row }) {
+  return (
+    <div className="leading-tight">
+      <div className="tnum text-[12.5px]">{fmtShort(r.deadline)}</div>
+      <div className="text-[11px] text-ink-400">{r.deadlineText}</div>
+    </div>
+  )
+}
+
+const MODE_STYLE: Record<string, string> = {
+  PTL: 'border-slate-200 bg-white text-slate-700', FTL: 'border-sky-200 bg-sky-50 text-sky-700',
+  Train: 'border-violet-200 bg-violet-50 text-violet-700', Air: 'border-rose-200 bg-rose-50 text-rose-700',
+}
+function ModeChip({ m, tat }: { m: string; tat: number | null }) {
+  const Icon = m === 'Air' ? Plane : m === 'Train' ? TrainFront : Truck
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-semibold ${MODE_STYLE[m] ?? MODE_STYLE.PTL}`}>
+      <Icon className="size-3" /> {m}{tat !== null && <span className="tnum font-medium opacity-70">· {tat}d</span>}
+    </span>
+  )
+}
+
+const QV = ({ q, v }: { q: number; v: number }) => (
+  <div className="leading-tight">
+    <div className={`tnum text-[12.5px] font-medium ${q ? 'text-ink-900' : 'text-ink-400'}`}>{num(q)}</div>
+    <div className="tnum text-[11px] text-ink-400">{inrShort(v)}</div>
+  </div>
+)
+
+function UniwareCell({ r }: { r: Row }) {
+  if (!r.uniware) return <span className="text-[12px] text-ink-400">—</span>
+  const u = r.uniware
+  return (
+    <div className="leading-tight" title={`Total ${u.total} · allocated ${u.allocated} · unallocated ${u.unallocated} · in process ${u.inProcess} · complete ${u.complete} · cancelled ${u.cancelled}`}>
+      <div className="tnum text-[12.5px] font-medium text-ink-900">{num(u.allocated)} <span className="text-[11px] font-normal text-ink-400">allocated</span></div>
+      <div className="tnum text-[11px] text-ink-400">{num(u.unallocated)} unallocated</div>
+    </div>
+  )
+}
+
+const Dash = ({ step }: { step: number }) => <span className="text-ink-400" title={T.STEP(step)}>—</span>
+
+/** A button that is not built yet: disabled, the tooltip says which step brings it. */
+function Locked({ step, children, icon, primary, size = 'sm' }: { step: number; children: ReactNode; icon?: ReactNode; primary?: boolean; size?: 'sm' | 'md' }) {
+  const sz = size === 'md' ? 'h-9 px-3.5 text-[13px]' : 'h-7 px-2.5 text-[12px]'
+  return (
+    <span title={T.STEP(step)} className="inline-flex cursor-help" onClick={(e) => e.stopPropagation()}>
+      <button type="button" disabled className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-[var(--radius)] border font-semibold opacity-40 ${sz} ${primary ? 'border-transparent bg-primary text-white' : 'border-line bg-surface text-ink-900'}`}>
+        {icon ?? <Lock className="size-3" />}{children}
+      </button>
+    </span>
+  )
+}
+
+function InfoTip({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <span className="group relative inline-flex">
+      <button type="button" className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] px-2 text-[13px] font-medium text-primary hover:bg-primary-soft/60">
+        <Info className="size-4" /> {label}
+      </button>
+      <span className="invisible absolute left-0 top-full z-40 mt-1 w-[400px] rounded-[var(--radius-card)] border border-line bg-surface p-4 text-[12.5px] leading-relaxed text-ink-600 opacity-0 shadow-xl transition-opacity group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
+        {children}
+      </span>
+    </span>
+  )
+}
+
+function Rules({ maxAge }: { maxAge: number }) {
+  return (
+    <>
+      <span className="mb-2 block text-[13px] font-semibold text-ink-900">{T.RULES_LABEL}</span>
+      <ol className="list-decimal space-y-1.5 pl-4">
+        <li>Open PO = active in PO Overview, no dispatch date, not cancelled / dispatched / delivered, PO date in the last {maxAge} days.</li>
+        <li>Deadline = Current appointment date, else First appointment date (COPT), else PO expiry date, else PO date + the channel&apos;s closing TAT (Masters & settings).</li>
+        <li>Critical dispatch = deadline − lane days (warehouse → rate city of the location&apos;s pincode / city). Red = due today or overdue.</li>
+        <li>Coming next: stock allocation B2B › B2C › D2C with the 18-month shelf-life rule, tags, the cheapest mode that meets the date (step 4), recommendations with loss (step 6).</li>
+      </ol>
+    </>
+  )
+}
+
+function EmptyState({ icon, title, sub }: { icon: ReactNode; title: string; sub: string }) {
+  return (
+    <div className="flex flex-col items-center justify-center rounded-[var(--radius-card)] border border-dashed border-line bg-surface px-6 py-14 text-center">
+      <div className="mb-3 flex size-11 items-center justify-center rounded-full bg-alt text-ink-400">{icon}</div>
+      <div className="text-[14px] font-semibold text-ink-900">{title}</div>
+      <div className="mt-1 max-w-md text-[12.5px] text-ink-600">{sub}</div>
+    </div>
+  )
+}
+
+const Stat = ({ label, value, dot, hint }: { label: string; value: string; dot: string; hint?: string }) => (
+  <div className="px-4 py-2.5">
+    <div className="flex items-center gap-1.5 text-[10.5px] font-medium uppercase tracking-wide text-ink-400"><span className={`size-1.5 rounded-full ${dot}`} />{label}</div>
+    <div className="mt-0.5 flex items-baseline gap-1.5"><span className="tnum text-[17px] font-semibold text-ink-900">{value}</span>{hint && <span className="truncate text-[11px] text-ink-400">{hint}</span>}</div>
+  </div>
+)
+const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div className="min-w-0"><div className="text-[11px] text-ink-400">{label}</div><div className="mt-0.5 text-[13px] text-ink-900">{children}</div></div>
+)
+const SectionTitle = ({ children }: { children: ReactNode }) => <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-600">{children}</h3>

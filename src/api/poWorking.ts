@@ -72,4 +72,21 @@ export interface OpwStockList {
 }
 export const getOpwStockStatus = (signal?: AbortSignal) => api<OpwStockStatus>(E.STOCK_STATUS, { signal })
 export const listOpwStock = (params: Record<string, string>, signal?: AbortSignal) => api<OpwStockList>(`${E.STOCK}?${new URLSearchParams(params).toString()}`, { signal })
+/* PO level (step 3, 2026-12-07). */
+export interface OpwOpenPo {
+  uid: number; poNumber: string; poDate: string | null; ageDays: number | null
+  channel: string; group: string; poType: string | null; priority: number | null
+  location: string | null; city: string | null; pincode: string | null; rateCity: string | null
+  warehouse: string | null; isMother: boolean; status: string; statusPlanning: string | null; statusWarehouse: string | null
+  currentAppointment: string | null; firstAppointment: string | null; expiry: string | null
+  deadline: string | null; deadlineSource: string; closingTatDays: number | null
+  laneMode: string | null; laneDays: number | null; criticalDispatch: string | null
+  orderedQty: number; orderedValue: number; lines: number; saleOrderCode: string | null
+  uniware: { lines: number; total: number; allocated: number; unallocated: number; inProcess: number; complete: number; cancelled: number } | null
+}
+export interface OpwOpenPos {
+  today: string; maxAgeDays: number; stock: { loadId: number; dataDay: string | null } | null; truncated: boolean
+  warehouses: { code: string; isMother: boolean; count: number }[]; rows: OpwOpenPo[]
+}
+export const listOpwOpenPos = (signal?: AbortSignal) => api<OpwOpenPos>(E.OPEN_POS, { signal })
 export const refreshOpwStock = () => send<{ loadId: number | null; dataDay: string; counts: Record<string, unknown> | null }>(E.STOCK_REFRESH, 'POST', {})

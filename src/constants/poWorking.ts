@@ -16,6 +16,7 @@ export const PO_WORKING_ENDPOINT = {
   STOCK_STATUS: `${BASE}/stock/status`,
   STOCK: `${BASE}/stock`,
   STOCK_REFRESH: `${BASE}/stock/refresh`,
+  OPEN_POS: `${BASE}/open-pos`,
 } as const
 
 /** Admin / developer may always edit (the backend checks the same); anyone else needs Editor on the page. */
@@ -191,3 +192,31 @@ export const OPW_STOCK_TEXT = {
   NO_STOCK_WAREHOUSES: (w: string) => `No stock in the files for: ${w}`,
   SEARCH: 'SKU code or name…',
 } as const
+
+/* PO level tab (step 3, 2026-12-07): the design's PO Working screen on the open POs from PO Overview (read only). */
+export const OPW_PO_TEXT = {
+  TITLE: 'Open PO Working',
+  SUB: 'Plan every open PO against stock: recommendations, final actions, packages and picklists until the PO is dispatched.',
+  RECO_TITLE: 'Recommendations are not running yet',
+  RECO_SUB: 'The engine (step 4) will plan every open PO against stock, in-transit and virtual inventory each morning. Until then the list shows the open POs and their dates.',
+  RECO_BUTTON: 'Refresh recommendations',
+  TRACK_TITLE: 'Algorithm tracking · 30 days',
+  TRACK_EMPTY: 'Accepted vs overridden shows once final actions are taken (step 7).',
+  SEARCH: 'Search by PO, channel or location…',
+  RULES_LABEL: 'How is this worked out?',
+  EMPTY_TITLE: 'No open POs',
+  EMPTY_SUB: 'Every PO is dispatched, cancelled or older than the window. New POs appear here after PO Processing & Review.',
+  TRUNCATED: (n: number) => `Showing the first ${n.toLocaleString('en-IN')} open POs.`,
+  STOCK_AS_OF: (d: string) => `Uniware open orders as of ${d}`,
+  NO_STOCK: 'Uniware open orders: not loaded yet (Daily stock tab)',
+  STEP: (n: number) => `Comes with step ${n}`,
+  SKU_SHORT_TITLE: 'SKU short comes with step 5',
+  SKU_SHORT_SUB: 'SKUs whose open-PO demand is more than the usable stock, with the POs they hold up, in-transit and virtual stock, remarks.',
+  CAPACITY_TITLE: 'Table capacity comes with step 8',
+  CAPACITY_SUB: "Units to pack per channel group for the next 7 days against each warehouse's packing tables (Masters & settings > Warehouses).",
+} as const
+/** Where each PO's deadline came from (backend OPW_OPEN.DEADLINE). */
+export const OPW_DEADLINE_LABEL: Record<string, string> = {
+  appointment: 'Appointment', first_appointment: 'First appt (COPT)', expiry: 'PO expiry', closing_tat: 'PO date + closing TAT', none: 'No date',
+}
+

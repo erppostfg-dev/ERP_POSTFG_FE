@@ -51,6 +51,7 @@ const LIVE_PAGES: ReadonlySet<string> = new Set<string>([
   PATHS.PEP_SKUS, // GET /masters/pep-skus; fields with no DB column show NOT_IN_DB
   PATHS.CHANNEL_SKUS, // GET /masters/channel-skus; status has no DB column (NOT_IN_DB)
   PATHS.PO_OVERVIEW, // GET /po-overview/shipments + /lines + /filter-options (our POs)
+  PATHS.PO_WORKING, // GET /po-working/open-pos + /stock + /masters (2026-12-07); SKU short / Table capacity = empty states until steps 5 / 8
   PATHS.CHANNEL_CUSTOMERS, // GET /masters/channel-customers; legal name, type, GSTIN, terms, margin, PO source = NOT_IN_DB
   PATHS.CHANNEL_LOCATIONS, // GET /masters/channel-locations (details_channels)
   PATHS.WAREHOUSES, // GET /masters/warehouses/pep; no warehouse table, so most PEP facility fields = NOT_IN_DB
@@ -81,9 +82,9 @@ export const RAIL_PAGES: ReadonlySet<string> = new Set<string>([PATHS.PO_OVERVIE
 
 /** Open PO Working's tabs (2026-12-01): ?tab=skus-short = SKUs Short (was its own page). */
 export const PO_WORKING_TAB_PARAM = 'tab'
-export const PO_WORKING_TABS = { POS: 'pos', SKUS_SHORT: 'skus-short', STOCK: 'stock', MASTERS: 'masters' } as const
+export const PO_WORKING_TABS = { POS: 'pos', SKUS_SHORT: 'skus-short', CAPACITY: 'capacity', STOCK: 'stock', MASTERS: 'masters' } as const
 export type PoWorkingTab = (typeof PO_WORKING_TABS)[keyof typeof PO_WORKING_TABS]
-export const PO_WORKING_TAB_LABEL: Record<PoWorkingTab, string> = { pos: 'Open POs', 'skus-short': 'SKUs Short', stock: 'Daily stock', masters: 'Masters & settings' }
+export const PO_WORKING_TAB_LABEL: Record<PoWorkingTab, string> = { pos: 'PO level', 'skus-short': 'SKU short', capacity: 'Table capacity', stock: 'Daily stock', masters: 'Masters & settings' }
 
 /** Where the app opens after sign-in. */
 export const HOME_PATH = PATHS.PO_OVERVIEW
