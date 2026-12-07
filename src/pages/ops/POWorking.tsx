@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ArrowRight, BarChart3, Gauge, Inbox, Info, Lock, PackagePlus, Plane, RefreshCw, Sparkles, TrainFront, Truck } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Gauge, Inbox, Info, Lock, PackagePlus, Plane, RefreshCw, Sparkles, TrainFront, Truck } from 'lucide-react'
 import { getOpwEnginePo, getOpwEngineStatus, listOpwOpenPos, runOpwEngine, type OpwEngineStatus, type OpwOpenPo, type OpwOpenPos } from '../../api/poWorking'
 import { useAuth } from '../../auth/AuthContext'
 import { ACCESS } from '../../constants/auth'
@@ -14,6 +14,7 @@ import { errorText } from '../../lib/friendlyError'
 import { fmtDate, statusTone, type ColKind } from '../../lib/ops'
 import { useUrlParam } from '../../lib/urlState'
 import OpwMasters from './OpwMasters'
+import OpwSkuShort from './OpwSkuShort'
 import OpwStock from './OpwStock'
 
 /*
@@ -66,7 +67,7 @@ export default function POWorking() {
 
       {tab === PO_WORKING_TABS.MASTERS ? <OpwMasters />
         : tab === PO_WORKING_TABS.STOCK ? <OpwStock />
-          : tab === PO_WORKING_TABS.SKUS_SHORT ? <EmptyState icon={<BarChart3 className="size-5" />} title={T.SKU_SHORT_TITLE} sub={T.SKU_SHORT_SUB} />
+          : tab === PO_WORKING_TABS.SKUS_SHORT ? <OpwSkuShort />
             : tab === PO_WORKING_TABS.CAPACITY ? <EmptyState icon={<Gauge className="size-5" />} title={T.CAPACITY_TITLE} sub={T.CAPACITY_SUB} />
               : open.error ? <div className="text-[12.5px] text-crit">{errorText(open.error)}</div>
                 : !open.data ? <div className="text-[12.5px] text-ink-400">Loading open POs…</div>
@@ -383,7 +384,7 @@ function EnginePanel({ r }: { r: Row }) {
                     <td className="px-3 py-2 font-mono">{l.sku}<div className="text-[11px] font-sans text-ink-400">{num(l.ordered)} ordered{l.done ? ` · ${num(l.done)} done` : ''} · ₹{l.unitPrice.toFixed(2)}</div></td>
                     <td className="px-3 py-2 text-right tnum">{num(l.remaining)}</td>
                     <td className="px-3 py-2 text-right tnum">{num(l.now)}</td>
-                    <td className="px-3 py-2 text-[11.5px]">{l.coming.length ? l.coming.map((c) => `${num(c.qty)} on ${fmtShort(c.day)}`).join(', ') : '—'}</td>
+                    <td className="px-3 py-2 text-[11.5px]">{l.coming.length ? l.coming.map((c) => `${num(c.qty)} on ${fmtShort(c.day)}${c.what === 'virtual' ? ' (virtual)' : ''}`).join(', ') : '—'}</td>
                     <td className="px-3 py-2 text-[11.5px]">{l.transfers.length ? l.transfers.map((t) => `${num(t.qty)} from ${t.from}`).join(', ') : '—'}</td>
                     <td className={`px-3 py-2 text-right tnum ${l.short > 0 ? 'font-semibold text-crit' : 'text-ink-400'}`}>{num(Math.max(0, l.short))}</td>
                   </tr>

@@ -126,3 +126,29 @@ export interface OpwEnginePo {
 export const getOpwEngineStatus = (signal?: AbortSignal) => api<OpwEngineStatus>(E.ENGINE_STATUS, { signal })
 export const runOpwEngine = () => send<{ runId: number; summary: OpwEngineSummary }>(E.ENGINE_RUN, 'POST', {})
 export const getOpwEnginePo = (uid: number, signal?: AbortSignal) => api<OpwEnginePo>(E.ENGINE_PO(uid), { signal })
+
+/* SKU short (step 5, 2026-12-07, API #179-180): per mother warehouse x SKU from the engine's newest run. */
+export interface OpwSkuShortRow {
+  warehouse: string; sku: string; productName: string | null; pos: number; firstDispatch: string | null
+  required: number; onShelf: number; grossShort: number; fromShelf: number
+  coming: number; comingNext: { day: string; ref: string | null } | null; virtual: number; transfer: number; transferFrom: string[]
+  netShort: number; shortValue: number; coverage: number
+  latePurchase: { units: number; codes: string[] } | null
+  virtualEntry: { id: number; qty: number; receivedBy: string; note: string | null; isActive: boolean; passed: boolean } | null
+  remark: { id: number; remark: string | null } | null
+  action: string
+}
+export interface OpwSkuShort {
+  window: string; today: string; weekEnd: string; nextEnd: string
+  run: { id: number; runDay: string | null; dataDay: string | null } | null
+  counts: { all: number; week: number; next: number }
+  warehouses: { code: string; count: number }[]
+  rows: OpwSkuShortRow[]
+}
+export interface OpwSkuShortPo {
+  uid: number; poNumber: string; channel: string | null; tag: string; lastDispatch: string | null; remaining: number; unitPrice: number
+  fromShelf: number; coming: number; virtual: number; transfer: number; short: number; shortValue: number
+}
+export const getOpwSkuShort = (window: string, signal?: AbortSignal) => api<OpwSkuShort>(`${E.SKU_SHORT}?${new URLSearchParams({ window }).toString()}`, { signal })
+export const getOpwSkuShortPos = (p: { warehouse: string; sku: string; window: string }, signal?: AbortSignal) =>
+  api<{ window: string; warehouse: string; sku: string; pos: OpwSkuShortPo[]; truncated?: boolean }>(`${E.SKU_SHORT_POS}?${new URLSearchParams(p).toString()}`, { signal })

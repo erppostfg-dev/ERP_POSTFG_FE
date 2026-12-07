@@ -20,6 +20,8 @@ export const PO_WORKING_ENDPOINT = {
   ENGINE_STATUS: `${BASE}/engine/status`,
   ENGINE_RUN: `${BASE}/engine/run`,
   ENGINE_PO: (uid: number) => `${BASE}/engine/pos/${uid}`,
+  SKU_SHORT: `${BASE}/sku-short`,
+  SKU_SHORT_POS: `${BASE}/sku-short/pos`,
 } as const
 
 /** Admin / developer may always edit (the backend checks the same); anyone else needs Editor on the page. */
@@ -28,7 +30,9 @@ export const OPW_EDIT_ROLES: readonly string[] = ['admin', 'developer']
 export const OPW_MASTER = {
   CHANNEL_RULES: 'channel-rules', WAREHOUSES: 'warehouses', RATE_CITIES: 'rate-cities', LANES: 'lanes', PINCODES: 'pincodes', CITIES: 'cities', SKU_PACKS: 'sku-packs',
 } as const
-export type OpwMasterType = (typeof OPW_MASTER)[keyof typeof OPW_MASTER]
+/** Step 5 (2026-12-07): kept by the planners on the SKU short tab (not on Masters & settings). */
+export const OPW_SKU_MASTER = { VIRTUAL_STOCK: 'virtual-stock', SKU_REMARK: 'sku-remarks' } as const
+export type OpwMasterType = (typeof OPW_MASTER)[keyof typeof OPW_MASTER] | (typeof OPW_SKU_MASTER)[keyof typeof OPW_SKU_MASTER]
 export const OPW_SETTINGS_VIEW = 'settings'
 export type OpwView = OpwMasterType | typeof OPW_SETTINGS_VIEW
 export const OPW_VIEW_PARAM = 'master'
@@ -37,8 +41,8 @@ export const OPW_VIEW_PARAM = 'master'
 export interface OpwField {
   key: string
   label: string
-  /** yesNo = Yes / No (saved as 1 / 0; empty = not set). */
-  kind: 'int' | 'oneOf' | 'text' | 'yesNo'
+  /** yesNo = Yes / No (saved as 1 / 0; empty = not set); date = a day (yyyy-mm-dd; the file may also hold dd-mm-yyyy or an Excel date). */
+  kind: 'int' | 'oneOf' | 'text' | 'yesNo' | 'date'
   /** oneOf: a list from GET /options. */
   list?: 'poTypes' | 'rateCities'
   min?: number
@@ -47,7 +51,7 @@ export interface OpwField {
   help: string
 }
 /** A key of a master row (Add form: `key` with an id / text; bulk file: `fileKey` with a name / code people know). */
-export interface OpwKey { key: string; fileKey: string; label: string; pick: 'channel' | 'facility' | 'rateCity' | 'text'; help: string }
+export interface OpwKey { key: string; fileKey: string; label: string; pick: 'channel' | 'facility' | 'facilityCode' | 'rateCity' | 'text'; help: string }
 
 export interface OpwMasterDef {
   type: OpwMasterType
@@ -141,6 +145,35 @@ export const OPW_MASTERS: OpwMasterDef[] = [
 ]
 export const opwMasterDef = (type: string) => OPW_MASTERS.find((m) => m.type === type)
 
+const WH_SKU_KEYS: OpwKey[] = [
+  { key: 'warehouse', fileKey: 'warehouse', label: 'Mother warehouse', pick: 'facilityCode', help: 'Mother warehouse code, e.g. MUM_WAREHOUSE2' },
+  { key: 'pepCode', fileKey: 'pepCode', label: 'PEP code', pick: 'text', help: 'Our PEP code' },
+]
+/** Step 5: virtual stock + SKU remarks (one entry per mother warehouse x SKU; switched off, never deleted). */
+export const OPW_SKU_MASTERS: OpwMasterDef[] = [
+  {
+    type: OPW_SKU_MASTER.VIRTUAL_STOCK, label: 'Virtual stock', owner: 'Planning',
+    sub: "Stock promised but not in Uniware yet. The engine counts it from its received-by date (+ the warehouse's putaway days) until that date passes. Saving runs the engine again.",
+    keys: WH_SKU_KEYS,
+    fields: [
+      { key: 'qty', label: 'Units', kind: 'int', min: 1, max: 10000000, required: true, help: 'Whole number of units expected' },
+      { key: 'receivedBy', label: 'Received by', kind: 'date', required: true, help: 'Day the stock reaches the warehouse (yyyy-mm-dd or dd-mm-yyyy)' },
+      { key: 'note', label: 'Note', kind: 'text', max: 500, help: 'Where it comes from (production batch, vendor, transfer ...)' },
+    ],
+    extra: [{ key: 'productName', label: 'Product' }],
+    rowLabel: (r) => `${text(r.warehouse)} / ${text(r.pepCode)}`,
+  },
+  {
+    type: OPW_SKU_MASTER.SKU_REMARK, label: 'SKU remarks', owner: 'Planning',
+    sub: "The planners' note per mother warehouse x SKU, shown on the SKU short list.",
+    keys: WH_SKU_KEYS,
+    fields: [{ key: 'remark', label: 'Remark', kind: 'text', max: 500, help: 'What is being done about it' }],
+    extra: [{ key: 'productName', label: 'Product' }],
+    rowLabel: (r) => `${text(r.warehouse)} / ${text(r.pepCode)}`,
+  },
+]
+export const opwSkuMasterDef = (type: string) => OPW_SKU_MASTERS.find((m) => m.type === type)
+
 export const OPW_TEXT = {
   TAB_SUB: 'What Open PO Working reads: filled once from the planners\' Excel, then kept here by each team. Every change is in History.',
   NOT_SET: 'Not set',
@@ -225,8 +258,6 @@ export const OPW_PO_TEXT = {
   STOCK_AS_OF: (d: string) => `Uniware open orders as of ${d}`,
   NO_STOCK: 'Uniware open orders: not loaded yet (Daily stock tab)',
   STEP: (n: number) => `Comes with step ${n}`,
-  SKU_SHORT_TITLE: 'SKU short comes with step 5',
-  SKU_SHORT_SUB: 'SKUs whose open-PO demand is more than the usable stock, with the POs they hold up, in-transit and virtual stock, remarks.',
   CAPACITY_TITLE: 'Table capacity comes with step 8',
   CAPACITY_SUB: "Units to pack per channel group for the next 7 days against each warehouse's packing tables (Masters & settings > Warehouses).",
 } as const
@@ -251,3 +282,33 @@ export const OPW_TAG: Record<string, { label: string; tone: 'ok' | 'warn' | 'cri
 export const OPW_OPTION_LABEL: Record<string, string> = {
   send_now: 'Send now', hold: 'Hold for stock', transfer: 'Hold + transfer', appointment_change: 'Move the appointment',
 }
+
+/* SKU short tab (step 5, 2026-12-07): per mother warehouse x SKU from the engine's newest run (backend API #179-180). */
+export const OPW_SKU_WINDOW = { ALL: 'all', WEEK: 'week', NEXT: 'next' } as const
+export type OpwSkuWindow = (typeof OPW_SKU_WINDOW)[keyof typeof OPW_SKU_WINDOW]
+export const OPW_SKU_VIEW = { SHORT: 'short', VIRTUAL: 'virtual-stock', REMARKS: 'sku-remarks' } as const
+export type OpwSkuView = (typeof OPW_SKU_VIEW)[keyof typeof OPW_SKU_VIEW]
+export const OPW_SKU_VIEW_PARAM = 'sku'
+export const OPW_SKU_WINDOW_PARAM = 'window'
+export const OPW_SKU_TEXT = {
+  SUB: 'SKUs whose stock on the shelf does not cover what the open POs still need, per mother warehouse: what is coming, what can be moved, what is still short and the value at risk. Same plan as the PO level.',
+  VIEW: { short: 'Short SKUs', 'virtual-stock': 'Virtual stock', 'sku-remarks': 'Remarks' } as Record<string, string>,
+  WINDOW: { all: 'All open POs', week: 'This week', next: 'Next week' } as Record<string, string>,
+  WINDOW_HELP: (week: string, next: string) => `By the PO's last dispatch day: this week = up to ${week}, next week = up to ${next}`,
+  NOT_RUN_TITLE: 'No plan yet',
+  NOT_RUN_SUB: "SKU short reads the engine's plan: press Refresh recommendations on the PO level tab first.",
+  EMPTY_TITLE: 'Nothing short',
+  EMPTY_SUB: 'The shelf covers every open PO in this window.',
+  RUN: (day: string | null, data: string | null) => `Plan of ${day ?? '—'} on Uniware data of ${data ?? '—'}`,
+  SEARCH: 'SKU code or name…',
+  DRR: 'Channel DRR / days of cover comes later (backlog C15)',
+  POS_SUB: 'Open POs that need this SKU here, in the order the engine gives out stock.',
+  POS_TRUNCATED: (n: number) => `Showing the first ${n} POs.`,
+  ADD_VIRTUAL: 'Add virtual stock',
+  EDIT_VIRTUAL: 'Change virtual stock',
+  ADD_REMARK: 'Add remark',
+  EDIT_REMARK: 'Change remark',
+  VIRTUAL_PASSED: 'Date passed: not counted',
+  VIRTUAL_OFF: 'Switched off',
+  RERUN_NOTE: 'Saved. The engine runs again with it; the numbers update in a minute (Refresh).',
+} as const
