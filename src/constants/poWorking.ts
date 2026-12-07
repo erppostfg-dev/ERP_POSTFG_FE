@@ -22,6 +22,10 @@ export const PO_WORKING_ENDPOINT = {
   ENGINE_PO: (uid: number) => `${BASE}/engine/pos/${uid}`,
   SKU_SHORT: `${BASE}/sku-short`,
   SKU_SHORT_POS: `${BASE}/sku-short/pos`,
+  FINAL_ACTIONS: `${BASE}/final-actions`,
+  FINAL_ACCEPT: `${BASE}/final-actions/accept`,
+  FINAL_PO: (uid: number) => `${BASE}/final-actions/pos/${uid}`,
+  FINAL_ACCURACY: `${BASE}/final-actions/accuracy`,
 } as const
 
 /** Admin / developer may always edit (the backend checks the same); anyone else needs Editor on the page. */
@@ -248,8 +252,6 @@ export const OPW_PO_TEXT = {
   RECO_BUTTON: 'Refresh recommendations',
   RECO_RUNNING: 'Working out…',
   RECO_MISSING: (n: number) => `${n} rule${n === 1 ? '' : 's'} not set in Masters & settings: the engine works on without them`,
-  TRACK_TITLE: 'Algorithm tracking · 30 days',
-  TRACK_EMPTY: 'Accepted vs overridden shows once final actions are taken (step 7).',
   SEARCH: 'Search by PO, channel or location…',
   RULES_LABEL: 'How is this worked out?',
   EMPTY_TITLE: 'No open POs',
@@ -335,3 +337,48 @@ export const opwOptionText = (o: { option: string; days?: number | null; from?: 
   if (o.option === 'transfer' && o.from?.length) return `${name} from ${o.from.join(', ')}`
   return name
 }
+
+/* Step 7 (2026-12-07): final actions = the planner's decision per PO, a record only (never Uniware / PO tables). */
+/** What a planner can pick (backend OPW_FINAL.ACTIONS), in the dialog's order. */
+export const OPW_FINAL_ACTIONS = ['allocate', 'cancel_short', 'hold', 'transfer', 'appointment_change'] as const
+export const OPW_FINAL_TEXT = {
+  TAKE: 'Take action',
+  TITLE: (po: string) => `Take action · ${po}`,
+  SUB: 'Choose the final action. The recommendation is picked; anything else is an override and needs a reason and a remark. Saved in the activity log only: nothing is changed in Uniware or the PO.',
+  RECOMMENDED: 'Recommended',
+  OVERRIDE_TITLE: 'Override: not the recommendation',
+  REASON: 'Reason',
+  REASON_PICK: 'Pick a reason…',
+  REMARK: 'Remark',
+  REMARK_HINT: 'Why not the recommendation (required for an override)',
+  REMARK_OPTIONAL: 'Remark (optional)',
+  HOLD_DAYS: 'Hold for (days)',
+  RECALL_FROM: 'Recall from',
+  APPOINTMENT: 'New appointment date',
+  SAVE: 'Save final action',
+  SAVING: 'Saving…',
+  LOGGED: 'Logged to the activity log',
+  NOT_DECIDED: 'Not decided',
+  OVERRIDDEN: 'Overridden',
+  STALE: 'A newer run recommends something else: look again',
+  HOLD_PASSED: 'The hold date has passed: decide again',
+  ACCEPT: (n: number) => `Accept recommended (${n})`,
+  ACCEPTING: 'Accepting…',
+  ACCEPT_DONE: (n: number, skipped: number) => `${n} final action${n === 1 ? '' : 's'} saved${skipped ? ` · ${skipped} skipped` : ''}`,
+  NO_RUN: 'Run the engine first (Refresh recommendations)',
+  LOG_TITLE: 'Activity log',
+  LOG_EMPTY: 'No final action yet.',
+  LOG_RECO: 'Engine recommended',
+  LOG_FINAL: 'Final action',
+  CURRENT: 'Final action',
+  TRACK_TITLE: (d: number) => `Recommendation accuracy · ${d} days`,
+  TRACK_EMPTY: 'Accepted vs overridden shows once final actions are taken.',
+  TRACK_LINE: (pct: number | null, total: number) => `${pct === null ? '—' : `${pct}%`} accepted · ${total.toLocaleString('en-IN')} decision${total === 1 ? '' : 's'}`,
+  BREAKDOWN: 'Breakdown',
+  BY_REASON: 'Overrides by reason',
+  BY_ACTION: 'Accepted by recommended action',
+  REASONS_HELP: 'One reason per line (1 to 15, up to 60 characters each). Planners pick one when the final action is not the recommendation.',
+  FILTER_FINAL: 'Final action',
+  FILTER_STATE: 'Decision',
+  STATE: { NONE: 'Not decided', ACCEPTED: 'As recommended', OVERRIDDEN: 'Overridden', STALE: 'Recommendation changed', HOLD_PASSED: 'Hold date passed' },
+} as const

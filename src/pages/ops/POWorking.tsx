@@ -1,18 +1,18 @@
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ArrowRight, Gauge, Inbox, Info, Lock, PackagePlus, Plane, RefreshCw, Sparkles, TrainFront, Truck } from 'lucide-react'
-import { getOpwEnginePo, getOpwEngineStatus, listOpwOpenPos, runOpwEngine, type OpwEngineStatus, type OpwOpenPo, type OpwOpenPos } from '../../api/poWorking'
-import { useAuth } from '../../auth/AuthContext'
-import { ACCESS } from '../../constants/auth'
+import { AlertTriangle, CheckCheck, Gauge, Inbox, Info, Lock, PackagePlus, Plane, RefreshCw, Sparkles, TrainFront, Truck } from 'lucide-react'
+import { acceptOpwRecommended, getOpwEnginePo, getOpwEngineStatus, listOpwOpenPos, runOpwEngine, type OpwEngineStatus, type OpwOpenPo, type OpwOpenPos } from '../../api/poWorking'
 import { Badge, Button, Card, Drawer, PageTitle, SubTabs } from '../../components/ui'
 import { DataGrid, FilterPanel, SectionToolbar, exportRows, exportRowsExcel, useSection, type FilterDef } from '../../components/kit'
 import { Reveal } from '../../components/shell'
-import { OPW_DEADLINE_LABEL, OPW_EDIT_ROLES, OPW_OPTION_LABEL, OPW_PO_TEXT as T, OPW_RECO_TEXT as RT, OPW_TAG, opwOptionText } from '../../constants/poWorking'
+import { OPW_DEADLINE_LABEL, OPW_FINAL_TEXT as F, OPW_OPTION_LABEL, OPW_PO_TEXT as T, OPW_RECO_TEXT as RT, OPW_TAG, opwOptionText } from '../../constants/poWorking'
 import { PATHS, PO_WORKING_TAB_LABEL, PO_WORKING_TAB_PARAM, PO_WORKING_TABS, type PoWorkingTab } from '../../constants/pages'
 import { errorText } from '../../lib/friendlyError'
+import { finalState, OPW_KEYS, useCanEditOpw } from '../../lib/opwFinal'
 import { fmtDate, statusTone, type ColKind } from '../../lib/ops'
 import { useUrlParam } from '../../lib/urlState'
+import { AccuracyCard, ActivityLog, FinalCell, FinalFact, TakeActionModal } from './OpwFinalAction'
 import OpwMasters from './OpwMasters'
 import OpwSkuShort from './OpwSkuShort'
 import OpwStock from './OpwStock'
@@ -29,10 +29,12 @@ import OpwStock from './OpwStock'
  * with the step it comes in; nothing is invented. Our own tabs Daily stock + Masters & settings stay.
  */
 
-type Row = OpwOpenPo & { poTypeText: string; deadlineText: string; laneText: string; tagText: string; recText: string }
+type Row = OpwOpenPo & { poTypeText: string; deadlineText: string; laneText: string; tagText: string; recText: string; finalText: string; finalState: string; overrideReason: string }
+/** Tags with nothing to decide (backend: no final action). */
+const NO_ACTION_TAGS = ['done', 'not_mother']
 
-const OPEN_KEY = ['po-working', 'open-pos']
-const ENGINE_KEY = ['po-working', 'engine-status']
+const OPEN_KEY = OPW_KEYS.OPEN
+const ENGINE_KEY = OPW_KEYS.ENGINE
 const NOT_RUN = 'Not run'
 const DAY_MS = 86_400_000
 const WORKING_STATUSES = ['Picking', 'Packed', 'RTS', 'Label Pending']
@@ -53,14 +55,7 @@ export default function POWorking() {
 
       <div className="grid gap-3 lg:grid-cols-[1fr_auto]">
         <RecoCard today={open.data?.today ?? null} />
-        <Card className="flex items-center gap-4 px-4 py-3">
-          <div>
-            <div className="text-[11px] font-medium uppercase tracking-wide text-ink-400">{T.TRACK_TITLE}</div>
-            <div className="mt-0.5 max-w-[260px] text-[12.5px] text-ink-600">{T.TRACK_EMPTY}</div>
-            <div className="mt-1.5 h-1.5 w-56 rounded-full bg-alt" />
-          </div>
-          <span className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-ink-400" title={T.STEP(7)}>Breakdown <ArrowRight className="size-3.5" /></span>
-        </Card>
+        <AccuracyCard />
       </div>
 
       <SubTabs value={tab} onChange={setTab} tabs={tabs.map((k) => ({ key: k, label: PO_WORKING_TAB_LABEL[k], count: k === PO_WORKING_TABS.POS ? count : undefined }))} />
@@ -79,13 +74,34 @@ export default function POWorking() {
 // ---- PO level ---------------------------------------------------------------------------------------------------------
 function POLevel({ data }: { data: OpwOpenPos }) {
   const today = data.today
+  const qc = useQueryClient()
+  const canEdit = useCanEditOpw()
   const [whF, setWhF] = useState('All')
   const [sel, setSel] = useState<Row | null>(null)
+  const [acting, setActing] = useState<Row | null>(null)
+  const [ticked, setTicked] = useState<Set<string>>(new Set())
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [bulkNote, setBulkNote] = useState('')
+  const mothers = data.warehouses.filter((w) => w.isMother && w.code).map((w) => w.code)
+  const canAct = (r: Row) => canEdit && !!data.engineRunId && !!r.engine && !NO_ACTION_TAGS.includes(r.engine.tag)
+  const acceptTicked = async () => {
+    if (!data.engineRunId) return
+    setBulkBusy(true); setBulkNote('')
+    try {
+      const res = await acceptOpwRecommended(data.engineRunId, [...ticked].map(Number))
+      setBulkNote(F.ACCEPT_DONE(res.saved, res.skipped.length)); setTicked(new Set())
+      void qc.invalidateQueries({ queryKey: OPEN_KEY }); void qc.invalidateQueries({ queryKey: OPW_KEYS.ACCURACY })
+    } catch (e) { setBulkNote(errorText(e)) } finally { setBulkBusy(false) }
+  }
   const all: Row[] = useMemo(() => data.rows.map((r) => ({
     ...r, poTypeText: r.poType ?? 'Not set', deadlineText: OPW_DEADLINE_LABEL[r.deadlineSource] ?? r.deadlineSource, laneText: r.laneMode ?? 'No lane',
     // a PO with no answer while a run exists came in after that run (step 6: awaiting recommendation)
     tagText: r.engine ? OPW_TAG[r.engine.tag]?.label ?? r.engine.tag : data.engineRunId ? RT.AWAITING : NOT_RUN,
     recText: r.engine?.recommended ? OPW_OPTION_LABEL[r.engine.recommended] ?? r.engine.recommended : r.engine ? 'None' : data.engineRunId ? RT.AWAITING : NOT_RUN,
+    // step 7: the final action (a record only)
+    finalText: r.final ? OPW_OPTION_LABEL[r.final.action] ?? r.final.action : F.NOT_DECIDED,
+    finalState: finalState(r.final),
+    overrideReason: r.final?.isOverride ? r.final.reason ?? '' : '',
   })), [data])
   const rows = useMemo(() => (whF === 'All' ? all : all.filter((r) => (r.warehouse ?? '') === whF)), [all, whF])
   const sec = useSection<Row>(rows, ['poNumber', 'channel', 'location', 'city', 'saleOrderCode'])
@@ -93,6 +109,8 @@ function POLevel({ data }: { data: OpwOpenPos }) {
   const defs: FilterDef[] = [
     { key: 'tagText', label: 'Tag', type: 'multi', options: [...new Set(all.map((r) => r.tagText))].sort() },
     { key: 'recText', label: 'Recommended', type: 'multi', options: [...new Set(all.map((r) => r.recText))].sort() },
+    { key: 'finalText', label: F.FILTER_FINAL, type: 'multi', options: [...new Set(all.map((r) => r.finalText))].sort() },
+    { key: 'finalState', label: F.FILTER_STATE, type: 'multi', options: Object.values(F.STATE) },
     { key: 'channel', label: 'Channel', type: 'multi', options: opts('channel') },
     { key: 'group', label: 'Group', type: 'multi', options: opts('group') },
     { key: 'poTypeText', label: 'PO type', type: 'multi', options: opts('poTypeText') },
@@ -121,6 +139,7 @@ function POLevel({ data }: { data: OpwOpenPos }) {
     ['First appointment (COPT)', 'firstAppointment', 'date'], ['PO expiry', 'expiry', 'date'], ['Closing TAT (days)', 'closingTatDays', 'num'],
     ['Lane mode', 'laneText', 'text'], ['Lane days', 'laneDays', 'num'], ['Ordered qty', 'orderedQty', 'num'], ['Ordered value', 'orderedValue', 'money'],
     ['Lines', 'lines', 'num'], ['Sale order', 'saleOrderCode', 'mono'], ['Tag', 'tagText', 'text'], ['Recommended', 'recText', 'text'],
+    ['Final action', 'finalText', 'text'], ['Decision', 'finalState', 'text'], ['Override reason', 'overrideReason', 'text'],
   ]
 
   return (
@@ -152,10 +171,23 @@ function POLevel({ data }: { data: OpwOpenPos }) {
       </div>
       {ran && <ActionPills rows={rows} value={sec.filters.recText} onPick={(v) => { const { recText: _old, ...rest } = sec.filters; sec.setFilters(v ? { ...rest, recText: v } : rest) }} />}
       {data.truncated && <div className="text-[12px] text-warn">{T.TRUNCATED(data.rows.length)}</div>}
+      {canEdit && (ticked.size > 0 || bulkNote) && (
+        <div className="flex flex-wrap items-center gap-2 rounded-[var(--radius-card)] border border-primary/30 bg-primary-soft/40 px-3 py-2 text-[12.5px]">
+          {ticked.size > 0 && (
+            <Button variant="primary" icon={<CheckCheck className="size-3.5" />} disabled={bulkBusy || !data.engineRunId} onClick={() => void acceptTicked()}>
+              {bulkBusy ? F.ACCEPTING : F.ACCEPT(ticked.size)}
+            </Button>
+          )}
+          {ticked.size > 0 && <Button onClick={() => setTicked(new Set())}>Clear</Button>}
+          {!data.engineRunId && <span className="text-warn">{F.NO_RUN}</span>}
+          {bulkNote && <span className="text-ink-600">{bulkNote}</span>}
+        </div>
+      )}
 
       {all.length === 0 ? <EmptyState icon={<Inbox className="size-5" />} title={T.EMPTY_TITLE} sub={T.EMPTY_SUB} /> : (
         <DataGrid<Row>
           pageSizeKey="opw-open-pos" cols={cols} rows={f} rowKey={(r) => String(r.uid)} sticky={2} onRowClick={setSel}
+          selected={canEdit && data.engineRunId ? ticked : undefined} onSelectedChange={canEdit && data.engineRunId ? setTicked : undefined}
           renderCell={{
             criticalDispatch: (r) => <CriticalDate d={r.criticalDispatch} today={today} />,
             poDate: (r) => <span className="tnum text-[12.5px]">{fmtShort(r.poDate)}</span>,
@@ -171,25 +203,26 @@ function POLevel({ data }: { data: OpwOpenPos }) {
             { label: 'Recommended action', render: (r) => <RecCell r={r} />, sortValue: (r) => r.recText },
             { label: 'Can send', render: (r) => (r.engine ? <QV q={r.engine.sendUnits} v={r.engine.sendValue} /> : <span className="text-ink-400">—</span>), sortValue: (r) => r.engine?.sendValue ?? -1 },
             { label: 'Loss', render: (r) => <LossCell r={r} />, sortValue: (r) => r.engine?.lossValue ?? -1 },
-            { label: 'Final action', render: () => <Dash step={7} /> },
+            { label: 'Final action', render: (r) => <FinalCell f={r.final} />, sortValue: (r) => `${r.finalState} ${r.finalText}` },
             {
-              label: 'Actions', render: () => (
+              label: 'Actions', render: (r) => (
                 <div className="flex items-center gap-1.5">
                   <Locked step={9} icon={<PackagePlus className="size-3.5" />}>Create packages & picklist</Locked>
-                  <Locked step={7} primary>Take action</Locked>
+                  {canAct(r) && <ActBtn onClick={() => setActing(r)} />}
                 </div>
               ),
             },
           ]}
         />
       )}
-      {sel && <PODrawer r={sel} today={today} onClose={() => setSel(null)} />}
+      {sel && <PODrawer r={all.find((x) => x.uid === sel.uid) ?? sel} today={today} onClose={() => setSel(null)} onAct={canAct(sel) ? () => setActing(all.find((x) => x.uid === sel.uid) ?? sel) : undefined} />}
+      {acting && data.engineRunId && <TakeActionModal r={acting} runId={data.engineRunId} mothers={mothers} onClose={() => setActing(null)} />}
     </div>
   )
 }
 
 // ---- PO drawer --------------------------------------------------------------------------------------------------------
-function PODrawer({ r, today, onClose }: { r: Row; today: string; onClose: () => void }) {
+function PODrawer({ r, today, onClose, onAct }: { r: Row; today: string; onClose: () => void; onAct?: () => void }) {
   const dates: [string, string, string | null][] = [
     ['appointment', 'Current appointment date', r.currentAppointment],
     ['first_appointment', 'First appointment date (COPT)', r.firstAppointment],
@@ -203,7 +236,7 @@ function PODrawer({ r, today, onClose }: { r: Row; today: string; onClose: () =>
       footer={<>
         <Button onClick={onClose}>Close</Button>
         <Locked step={9} size="md" icon={<PackagePlus className="size-4" />}>Create packages & picklist</Locked>
-        <Locked step={7} size="md" primary>Take action</Locked>
+        {onAct && <Button variant="primary" onClick={onAct}>{F.TAKE}</Button>}
       </>}>
       <div className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-[var(--radius-card)] bg-canvas p-4 sm:grid-cols-4">
         <Fact label="Location">{r.location ?? '—'} <span className="text-ink-400">← {r.warehouse ?? '—'}</span></Fact>
@@ -214,7 +247,10 @@ function PODrawer({ r, today, onClose }: { r: Row; today: string; onClose: () =>
         <Fact label="Ordered">{num(r.orderedQty)} units · {inrShort(r.orderedValue)} <span className="text-ink-400">· {r.lines} lines</span></Fact>
         <Fact label="Tag"><TagBadge r={r} /></Fact>
         <Fact label="Recommended"><RecCell r={r} /></Fact>
+        <Fact label={F.CURRENT}><FinalFact f={r.final} /></Fact>
+        {r.final?.isOverride && <Fact label={F.OVERRIDDEN}>{r.final.reason}{r.final.remark && <span className="text-ink-400"> · {r.final.remark}</span>}</Fact>}
       </div>
+      {(r.final?.stale || r.final?.holdPassed) && <div className="mt-2 flex items-center gap-1.5 text-[12px] font-medium text-warn"><AlertTriangle className="size-3.5" />{r.final.stale ? F.STALE : F.HOLD_PASSED}</div>}
 
       <section className="mt-6">
         <SectionTitle>Dates (the first one filled wins)</SectionTitle>
@@ -242,14 +278,18 @@ function PODrawer({ r, today, onClose }: { r: Row; today: string; onClose: () =>
       </section>
 
       <EnginePanel r={r} />
+
+      <section className="mt-6">
+        <SectionTitle>{F.LOG_TITLE}</SectionTitle>
+        <ActivityLog uid={r.uid} />
+      </section>
     </Drawer>
   )
 }
 
 // ---- engine parts (step 4) --------------------------------------------------------------------------------------------
 function RecoCard({ today }: { today: string | null }) {
-  const auth = useAuth()
-  const canEdit = (auth.status === 'signedIn' && auth.user.roles.some((x) => OPW_EDIT_ROLES.includes(x))) || auth.accessFor(PATHS.PO_WORKING) === ACCESS.EDITOR
+  const canEdit = useCanEditOpw()
   const qc = useQueryClient()
   const st = useQuery({ queryKey: ENGINE_KEY, queryFn: ({ signal }) => getOpwEngineStatus(signal) })
   const [busy, setBusy] = useState(false)
@@ -422,7 +462,7 @@ function EnginePanel({ r }: { r: Row }) {
           </div>
         </section>
       )}
-      <div className="mt-6 text-[11.5px] text-ink-400">Final action + activity log (step 7) and packages (step 9) come later. Plan from the run of {fmtShort(d.runDay)} on Uniware data of {fmtShort(d.dataDay)}.</div>
+      <div className="mt-6 text-[11.5px] text-ink-400">Packages (step 9) come later. Plan from the run of {fmtShort(d.runDay)} on Uniware data of {fmtShort(d.dataDay)}.</div>
     </>
   )
 }
@@ -480,7 +520,13 @@ function UniwareCell({ r }: { r: Row }) {
   )
 }
 
-const Dash = ({ step }: { step: number }) => <span className="text-ink-400" title={T.STEP(step)}>—</span>
+/** Take action (step 7): opens the dialog; a click never opens the row too. */
+const ActBtn = ({ onClick }: { onClick: () => void }) => (
+  <button type="button" onClick={(e) => { e.stopPropagation(); onClick() }}
+    className="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius)] border border-transparent bg-primary px-2.5 text-[12px] font-semibold text-white hover:opacity-90">
+    {F.TAKE}
+  </button>
+)
 
 /** A button that is not built yet: disabled, the tooltip says which step brings it. */
 function Locked({ step, children, icon, primary, size = 'sm' }: { step: number; children: ReactNode; icon?: ReactNode; primary?: boolean; size?: 'sm' | 'md' }) {
