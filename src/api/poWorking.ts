@@ -33,8 +33,10 @@ export interface OpwSettings {
   b2bMinShelfMonths: number; b2cReplenishDays: number; recallCostPerUnit: number; transferDays: number; ftlMinKg: number; dailyRunTime: string
   /** Step 6: option order on the same loss, comma-separated (hold,transfer,appointment_change,cancel_short). */
   tieOrderB2b: string; tieOrderB2c: string
+  /** Step 7: reasons for an override, ';'-separated. */
+  overrideReasons: string
 }
-export type OpwTextSetting = 'dailyRunTime' | 'tieOrderB2b' | 'tieOrderB2c'
+export type OpwTextSetting = 'dailyRunTime' | 'tieOrderB2b' | 'tieOrderB2c' | 'overrideReasons'
 export interface OpwSettingsAnswer {
   settings: OpwSettings
   labels: Record<keyof OpwSettings, string>
@@ -88,6 +90,8 @@ export interface OpwOpenPo {
   uniware: { lines: number; total: number; allocated: number; unallocated: number; inProcess: number; complete: number; cancelled: number } | null
   /** The latest engine run's answer (null = not run yet / PO not in that run). */
   engine: OpwEngineBrief | null
+  /** Step 7: the current final action (null = not decided). */
+  final: OpwFinal | null
 }
 export interface OpwOpenPos {
   today: string; maxAgeDays: number; stock: { loadId: number; dataDay: string | null } | null; truncated: boolean
@@ -159,3 +163,27 @@ export interface OpwSkuShortPo {
 export const getOpwSkuShort = (window: string, signal?: AbortSignal) => api<OpwSkuShort>(`${E.SKU_SHORT}?${new URLSearchParams({ window }).toString()}`, { signal })
 export const getOpwSkuShortPos = (p: { warehouse: string; sku: string; window: string }, signal?: AbortSignal) =>
   api<{ window: string; warehouse: string; sku: string; pos: OpwSkuShortPo[]; truncated?: boolean }>(`${E.SKU_SHORT_POS}?${new URLSearchParams(p).toString()}`, { signal })
+
+/* Final actions (step 7, 2026-12-07): a decision record only (backend opw-final-actions.ts, API #181-184). */
+export interface OpwFinalBrief {
+  id: number; action: string; actionText: string; recommended: string | null; recommendedText: string | null; runId: number | null
+  isOverride: boolean; reason: string | null; remark: string | null; holdUntil: string | null; recallFrom: string | null; appointmentDate: string | null
+  lossValue: number | null; source: string; by: string | null; at: string
+}
+/** On the PO list: + stale (a newer run recommends something else) and holdPassed (the hold date has passed). */
+export interface OpwFinal extends OpwFinalBrief { stale: boolean; holdPassed: boolean }
+export interface OpwFinalBody { uid: number; runId: number; action: string; days?: number; from?: string; date?: string; reason?: string; remark?: string }
+export type OpwLogItem =
+  | ({ kind: 'final'; isCurrent: boolean; recommendedLoss: number | null } & OpwFinalBrief)
+  | { kind: 'recommendation'; runId: number; at: string; trigger: string; tag: string; recommended: string | null; text: string | null; loss: number }
+export interface OpwFinalLog { uid: number; current: (OpwFinalBrief & { isCurrent: boolean }) | null; items: OpwLogItem[] }
+export interface OpwAccuracy {
+  days: number; total: number; accepted: number; overridden: number; acceptedPct: number | null
+  byReason: { reason: string; count: number }[]
+  byAction: { recommended: string; label: string; total: number; accepted: number; acceptedPct: number | null }[]
+}
+export const takeOpwFinalAction = (body: OpwFinalBody) => send<{ final: OpwFinalBrief | null }>(E.FINAL_ACTIONS, 'POST', body)
+export const acceptOpwRecommended = (runId: number, uids: number[]) =>
+  send<{ saved: number; skipped: { uid: number; poNumber: string | null; why: string }[] }>(E.FINAL_ACCEPT, 'POST', { runId, uids })
+export const getOpwFinalLog = (uid: number, signal?: AbortSignal) => api<OpwFinalLog>(E.FINAL_PO(uid), { signal })
+export const getOpwAccuracy = (days: number, signal?: AbortSignal) => api<OpwAccuracy>(`${E.FINAL_ACCURACY}?${new URLSearchParams({ days: String(days) }).toString()}`, { signal })

@@ -13,7 +13,7 @@ import { DataGrid, Field, inputCls, textareaCls } from '../../components/kit'
 import { ACCESS } from '../../constants/auth'
 import { PATHS } from '../../constants/pages'
 import {
-  OPW_ACTION_LABEL, OPW_EDIT_ROLES, OPW_MASTER, OPW_MASTERS, OPW_OPTION_LABEL, OPW_RECO_TEXT, OPW_SETTINGS_VIEW, OPW_SOURCE_LABEL, OPW_TEXT as T, OPW_TIE_OPTIONS,
+  OPW_ACTION_LABEL, OPW_EDIT_ROLES, OPW_FINAL_TEXT, OPW_MASTER, OPW_MASTERS, OPW_OPTION_LABEL, OPW_RECO_TEXT, OPW_SETTINGS_VIEW, OPW_SOURCE_LABEL, OPW_TEXT as T, OPW_TIE_OPTIONS,
   OPW_TIE_SETTINGS, OPW_VIEW_PARAM,
   opwMasterDef, type OpwField, type OpwMasterDef, type OpwView,
 } from '../../constants/poWorking'
@@ -420,6 +420,8 @@ function SettingsView({ canEdit }: { canEdit: boolean }) {
           <Field key={k} label={labels[k]}>
             {(OPW_TIE_SETTINGS as readonly string[]).includes(k)
               ? <TieOrder value={vals[k]} disabled={!canEdit} onChange={(v) => setDraft({ ...vals, [k]: v })} />
+              : k === 'overrideReasons'
+              ? <OverrideReasons value={vals[k]} disabled={!canEdit} onChange={(v) => setDraft({ ...vals, [k]: v })} />
               : k === 'dailyRunTime'
               ? <input type="time" disabled={!canEdit} value={vals[k]} onChange={(e) => setDraft({ ...vals, [k]: e.target.value })} className={`${inputCls} w-40`} />
               : <input type="number" disabled={!canEdit} min={r?.min} max={r?.max} step={r?.int ? 1 : 'any'} value={vals[k]} onChange={(e) => setDraft({ ...vals, [k]: e.target.value })} className={`${inputCls} tnum w-40`} />}
@@ -443,7 +445,17 @@ function SettingsView({ canEdit }: { canEdit: boolean }) {
   )
 }
 
-const isTextSetting = (k: keyof OpwSettings): k is OpwTextSetting => k === 'dailyRunTime' || (OPW_TIE_SETTINGS as readonly string[]).includes(k)
+const isTextSetting = (k: keyof OpwSettings): k is OpwTextSetting => k === 'dailyRunTime' || k === 'overrideReasons' || (OPW_TIE_SETTINGS as readonly string[]).includes(k)
+
+/** Step 7: the override reasons, one per line on the screen (stored ';'-separated). */
+function OverrideReasons({ value, disabled, onChange }: { value: string; disabled: boolean; onChange: (v: string) => void }) {
+  return (
+    <div>
+      <textarea rows={5} disabled={disabled} value={value.split(';').join('\n')} onChange={(e) => onChange(e.target.value.split('\n').join(';'))} className={`${inputCls} h-auto py-2`} />
+      <div className="mt-0.5 text-[11px] text-ink-400">{OPW_FINAL_TEXT.REASONS_HELP}</div>
+    </div>
+  )
+}
 
 /** Step 6: the order options win in when they lose the same; picking an option for a place swaps it with the one there. */
 function TieOrder({ value, disabled, onChange }: { value: string; disabled: boolean; onChange: (v: string) => void }) {
