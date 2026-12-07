@@ -280,7 +280,9 @@ export const OPW_TAG: Record<string, { label: string; tone: 'ok' | 'warn' | 'cri
 }
 /** Engine options (backend OPW_ENGINE.OPTION). */
 export const OPW_OPTION_LABEL: Record<string, string> = {
-  send_now: 'Send now', hold: 'Hold for stock', transfer: 'Hold + transfer', appointment_change: 'Move the appointment',
+  allocate: 'Allocate', cancel_short: 'Cancel short qty', hold: 'Hold', transfer: 'Recall', appointment_change: 'Appointment change',
+  /** runs before step 6 */
+  send_now: 'Send now',
 }
 
 /* SKU short tab (step 5, 2026-12-07): per mother warehouse x SKU from the engine's newest run (backend API #179-180). */
@@ -312,3 +314,24 @@ export const OPW_SKU_TEXT = {
   VIRTUAL_OFF: 'Switched off',
   RERUN_NOTE: 'Saved. The engine runs again with it; the numbers update in a minute (Refresh).',
 } as const
+
+/* Step 6 (2026-12-07): recommendations explained + tie order on the same loss (settings tieOrderB2b / tieOrderB2c). */
+/** The options a tie order lists (backend OPW_TIE_OPTIONS); Allocate is always first. */
+export const OPW_TIE_OPTIONS = ['hold', 'transfer', 'appointment_change', 'cancel_short'] as const
+export const OPW_TIE_SETTINGS = ['tieOrderB2b', 'tieOrderB2c'] as const
+export const OPW_RECO_TEXT = {
+  AWAITING: 'Awaiting recommendation',
+  AWAITING_HELP: 'New since the last run: Refresh recommendations (or the next run) plans it.',
+  HOW_TITLE: 'How is this recommended?',
+  HOW_SUB: 'Every option with its loss. The feasible one with the lowest loss wins; on the same loss Allocate first, then the order in Masters & settings.',
+  BY_ACTION: 'Recommended',
+  TIE_HELP: 'When two options lose the same, the higher one here wins (Allocate always first).',
+} as const
+/** "Hold 3 days" / "Recall from MUM" (as the backend names it in its explanations). */
+export const opwOptionText = (o: { option: string; days?: number | null; from?: string[] }) => {
+  const name = OPW_OPTION_LABEL[o.option] ?? o.option
+  if (o.option === 'hold' && o.days === 0) return `${name} for today's putaway`
+  if (o.option === 'hold' && o.days != null) return `${name} ${o.days} day${o.days === 1 ? '' : 's'}`
+  if (o.option === 'transfer' && o.from?.length) return `${name} from ${o.from.join(', ')}`
+  return name
+}
