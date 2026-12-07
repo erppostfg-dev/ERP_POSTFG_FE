@@ -1,4 +1,4 @@
-import { api, apiWithMeta } from './client'
+import { api, apiUrl, apiWithMeta } from './client'
 import { PO_OVERVIEW_ENDPOINT } from '../constants/poOverview'
 
 /*
@@ -90,6 +90,37 @@ const qs = (params: ListParams) => {
     else if (v !== undefined && v !== '') s.set(k, String(v))
   }
   return s.toString()
+}
+
+/*
+ * Download every row of the filtered list (2026-12-07, user: "all rows after the filter, no load on the server"): the
+ * server reads the list in small batches and streams the file. First a check (= row count, and the server's refusals:
+ * another download running, too many rows for Excel), then the browser downloads the file itself (straight to disk).
+ */
+export type ExportKind = 'shipments' | 'lines'
+export type ExportFormat = 'csv' | 'xlsx'
+export type ExportCol = { field: string; kind: string; label: string }
+
+const exportQuery = (params: ListParams, cols: ExportCol[], format: ExportFormat, name: string) => {
+  const s = new URLSearchParams(qs(params))
+  for (const c of cols) s.append('col', `${c.field}|${c.kind}|${c.label}`)
+  s.set('format', format)
+  s.set('name', name)
+  return s.toString()
+}
+
+/** Checks, then starts the browser download; answers how many rows the file will have. */
+export const downloadAllRows = async (kind: ExportKind, params: ListParams, cols: ExportCol[], format: ExportFormat, name: string): Promise<number> => {
+  const path = kind === 'shipments' ? PO_OVERVIEW_ENDPOINT.SHIPMENTS_EXPORT : PO_OVERVIEW_ENDPOINT.LINES_EXPORT
+  const query = exportQuery(params, cols, format, name)
+  const { rows } = await api<{ rows: number }>(`${path}?${query}&check=1`)
+  const a = document.createElement('a')
+  a.href = apiUrl(`${path}?${query}`)
+  a.rel = 'noopener'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  return rows
 }
 
 export const listShipments = (params: ListParams, signal?: AbortSignal) =>

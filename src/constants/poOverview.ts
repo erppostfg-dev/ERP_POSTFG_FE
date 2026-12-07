@@ -14,6 +14,9 @@ export const PO_OVERVIEW_ENDPOINT = {
   UNIWARE_SYNC: '/po-overview/uniware-sync',
   /** The sync's ON / OFF switch (2026-12-01): GET state, PUT { enabled } (admin / developer). */
   UNIWARE_SYNC_SETTINGS: '/po-overview/uniware-sync/settings',
+  /** Download every row of the filtered list (2026-12-07): ?check=1 = { rows } first, then the file (streamed by the server). */
+  SHIPMENTS_EXPORT: '/po-overview/shipments/export',
+  LINES_EXPORT: '/po-overview/lines/export',
   /** PEPIMS -> POST_FG sync (2026-11-16): GET last run; POST start (admin / developer). */
 } as const
 
@@ -30,6 +33,9 @@ export const PO_OVERVIEW_ROWS = { DEFAULT: 50, MAX: 500 } as const
  */
 export const LIVE_LIST_REFRESH_MS = 60_000
 export const LIVE_ROW_BURST = 10
+
+/** The download note under the toolbar stays this long (2026-12-07). */
+export const EXPORT_NOTE_MS = 15_000
 
 /** Wait this long after typing before searching. */
 export const SEARCH_DELAY_MS = 350

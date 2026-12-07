@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Boxes, Database, Maximize2, Minimize2, Pencil, PencilLine, Upload } from 'lucide-react'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Drawer, Button, PageTitle } from '../../components/ui'
-import { DataGrid, Field, FilterPanel, SectionToolbar, exportRows, countActive, Cell, type FilterDef, type FilterValues } from '../../components/kit'
+import { DataGrid, Field, FilterPanel, SectionToolbar, countActive, Cell, type FilterDef, type FilterValues } from '../../components/kit'
 import { PO_LINE_COLS, type ColKind, type POLineRow } from '../../lib/ops'
-import { getColumns, getFilterOptions, listLines, listShipments, type ColumnDef, type FilterOptions, type LineItem, type ListParams, type PoOverviewColumns, type ShipmentItem, type TeamColumns } from '../../api/poOverview'
-import { COLUMN_GROUP_LABEL, FACILITY_SCOPE_NOTE, NOT_ASSIGNED_DATES, OVERVIEW_TAB, UNIWARE_TAB, PO_OVERVIEW_ROWS, SEARCH_DELAY_MS, STATUS_POPUP } from '../../constants/poOverview'
+import { downloadAllRows, getColumns, getFilterOptions, listLines, listShipments, type ColumnDef, type ExportCol, type ExportKind, type FilterOptions, type LineItem, type ListParams, type PoOverviewColumns, type ShipmentItem, type TeamColumns } from '../../api/poOverview'
+import { COLUMN_GROUP_LABEL, EXPORT_NOTE_MS, FACILITY_SCOPE_NOTE, NOT_ASSIGNED_DATES, OVERVIEW_TAB, UNIWARE_TAB, PO_OVERVIEW_ROWS, SEARCH_DELAY_MS, STATUS_POPUP } from '../../constants/poOverview'
 import { StatusCell } from './StatusPopup'
 import { UniwareSyncButton } from '../../components/UniwareSyncButton'
 import { TABLE_HEIGHT } from '../../constants/ui'
@@ -38,6 +38,48 @@ const lineRow = (l: LineItem): LineRow => ({
   productWeight: l.productWeightG, workingDate: l.workingDatePlanner, dispatchDate: l.dispatchDate, currentApptDate: l.currentAppointmentDate,
   statusPlanning: l.statusPlanning, statusWarehouse: l.statusWarehouse, statusLogistics: l.statusLogistics, status: l.statusFinal,
 })
+
+/** PO Format Data columns (screen keys) -> the API's line fields, for the download (2026-12-07). */
+const LINE_FIELD: Partial<Record<keyof LineRow, keyof LineItem>> = {
+  brand: 'brandName', quantity: 'qty', updatedQuantity: 'updatedQty', productWeight: 'productWeightG', workingDate: 'workingDatePlanner',
+  currentApptDate: 'currentAppointmentDate', status: 'statusFinal',
+}
+const LINE_EXPORT_COLS: ExportCol[] = PO_LINE_COLS.map(([label, key, kind]) => ({ field: String(LINE_FIELD[key] ?? key), kind, label }))
+
+/**
+ * Download = EVERY row of the filtered list (2026-12-07, user: was only the ~400 loaded rows): the server streams the
+ * file in small batches; the note says how many rows are coming (or why it was refused).
+ */
+function useFullDownload() {
+  const [note, setNote] = useState<{ text: string; error?: boolean } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const show = (text: string, error?: boolean) => {
+    setNote({ text, error })
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setNote(null), EXPORT_NOTE_MS)
+  }
+  const run = async (kind: ExportKind, params: ListParams, cols: ExportCol[], ext: 'csv' | 'xls', name: string) => {
+    if (busy) return
+    setBusy(true)
+    show('Preparing the download...')
+    try {
+      const rows = await downloadAllRows(kind, params, cols, ext === 'xls' ? 'xlsx' : 'csv', name)
+      show(`Downloading all ${rows.toLocaleString('en-IN')} rows (${ext === 'xls' ? 'Excel' : 'CSV'}): the file is written in small batches, so a big list takes a minute or two. It appears in your browser's downloads.`)
+    } catch (e) {
+      show(`Could not download: ${errorText(e)}`, true)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return { note, run }
+}
+
+function DownloadNote({ note }: { note: { text: string; error?: boolean } | null }) {
+  if (!note) return null
+  return <div className={`rounded-[var(--radius)] border px-3 py-2 text-[12px] ${note.error ? 'border-crit/30 bg-crit-soft text-crit' : 'border-line bg-surface text-ink-600'}`}>{note.text}</div>
+}
 
 /** Filter keys = the API's query names, so the panel's values go to the server as they are. */
 const multi = (key: string, label: string, options: readonly string[]): FilterDef => ({ key, label, type: 'multi', options, placeholder: `Select ${label.toLowerCase()}` })
@@ -119,7 +161,7 @@ function useServerList<I, R>(
   }, [rows.length, hasNextPage, isFetching, fetchNextPage])
   const err = query.error
   return {
-    key, setPerPage, q, setQ, filters, setFilters, open, setOpen, rows, total, active: countActive(filters),
+    key, setPerPage, q, setQ, search, filters, setFilters, open, setOpen, rows, total, active: countActive(filters),
     state: { loading: query.isPending || query.isFetchingNextPage, error: err ? errorText(err) : undefined },
     more: query.hasNextPage, loadMore: () => void query.fetchNextPage(), retry: () => void query.refetch(),
     needRows,
@@ -291,6 +333,7 @@ const shipmentToRow = (i: ShipmentItem): Row => i
 
 function ShipmentTab({ options, columns, onTotal, tableHeight, flash, active }: { options: FilterOptions | null; columns: PoOverviewColumns | null; onTotal: (n: number) => void; tableHeight: string; flash: Record<string, number>; active: boolean }) {
   const s = useServerList('po-overview-shipments', listShipments, shipmentToRow, active)
+  const dl = useFullDownload()
   const [sel, setSel] = useState<Row | null>(null)
   const [historyOf, setHistoryOf] = useState<Row | null>(null)
   const teams = useMemo(() => (columns ? orderedTeams(columns.teams) : []), [columns])
@@ -313,9 +356,10 @@ function ShipmentTab({ options, columns, onTotal, tableHeight, flash, active }: 
     <div className="space-y-3">
       <SectionToolbar
         q={s.q} setQ={s.setQ} placeholder="Search by PO Number or UID…" filtersOpen={s.open} onToggleFilters={() => s.setOpen(!s.open)} activeFilters={s.active}
-        entity="Shipment Status" onExport={(e) => exportRows(`shipment_status_${tab}`, e, cols, s.rows)}
+        entity="Shipment Status" onExport={(e) => void dl.run('shipments', { ...s.filters, q: s.search }, cols.map(([label, field, kind]) => ({ field: String(field), kind, label })), e, `shipment_status_${tab}`)}
         primary={disabled('Bulk Edit', <PencilLine className="size-4" />)}
       />
+      <DownloadNote note={dl.note} />
       {/* Uniware sale order status (2026-11-06): synced every 30 min; Sync now for people who edit a team's columns */}
       <UniwareSyncButton canSync={!!columns?.teams.some((t) => t.access === 'edit')} />
       <Reveal open={s.open}><FilterPanel defs={defs} value={s.filters} onApply={(f) => { s.setFilters(f); s.setOpen(false) }} onClose={() => s.setOpen(false)} /></Reveal>
@@ -345,6 +389,7 @@ const LINE_FIXED_WIDTHS = [96, 104, 100, 110, 150, 104, 150]
 
 function LinesTab({ options, columns, onTotal, tableHeight, active }: { options: FilterOptions | null; columns: PoOverviewColumns | null; onTotal: (n: number) => void; tableHeight: string; active: boolean }) {
   const s = useServerList('po-overview-lines', listLines, lineRow, active)
+  const dl = useFullDownload()
   useFacilityPreset(columns, s)
   const [sel, setSel] = useState<LineRow | null>(null)
   const defs = useMemo(() => lineFilters(options), [options])
@@ -353,9 +398,10 @@ function LinesTab({ options, columns, onTotal, tableHeight, active }: { options:
     <div className="space-y-3">
       <SectionToolbar
         q={s.q} setQ={s.setQ} placeholder="Search by PO Number or Shipment UID…" filtersOpen={s.open} onToggleFilters={() => s.setOpen(!s.open)} activeFilters={s.active}
-        entity="PO Format Data" onExport={(e) => exportRows('po_format_data', e, PO_LINE_COLS, s.rows)}
+        entity="PO Format Data" onExport={(e) => void dl.run('lines', { ...s.filters, q: s.search }, LINE_EXPORT_COLS, e, 'po_format_data')}
         primary={disabled('Bulk SKU Update', <Upload className="size-4" />)}
       />
+      <DownloadNote note={dl.note} />
       <Reveal open={s.open}><FilterPanel defs={defs} value={s.filters} onApply={(f) => { s.setFilters(f); s.setOpen(false) }} onClose={() => s.setOpen(false)} /></Reveal>
       <ListStatus s={s} entity="PO lines" />
       <DataGrid
