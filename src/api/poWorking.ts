@@ -83,10 +83,46 @@ export interface OpwOpenPo {
   laneMode: string | null; laneDays: number | null; criticalDispatch: string | null
   orderedQty: number; orderedValue: number; lines: number; saleOrderCode: string | null
   uniware: { lines: number; total: number; allocated: number; unallocated: number; inProcess: number; complete: number; cancelled: number } | null
+  /** The latest engine run's answer (null = not run yet / PO not in that run). */
+  engine: OpwEngineBrief | null
 }
 export interface OpwOpenPos {
   today: string; maxAgeDays: number; stock: { loadId: number; dataDay: string | null } | null; truncated: boolean
-  warehouses: { code: string; isMother: boolean; count: number }[]; rows: OpwOpenPo[]
+  warehouses: { code: string; isMother: boolean; count: number }[]; rows: OpwOpenPo[]; engineRunId: number | null
 }
 export const listOpwOpenPos = (signal?: AbortSignal) => api<OpwOpenPos>(E.OPEN_POS, { signal })
 export const refreshOpwStock = () => send<{ loadId: number | null; dataDay: string; counts: Record<string, unknown> | null }>(E.STOCK_REFRESH, 'POST', {})
+
+/* Engine (step 4, 2026-12-07): loss-minimising plan per open PO (backend opw-engine.ts, API #176-178). */
+export interface OpwEngineBrief {
+  tag: string; recommended: string | null; dispatchDay: string | null; mode: string | null; sendUnits: number; sendValue: number
+  lossValue: number; remainingUnits: number; remainingValue: number; fillPct: number | null; missing: number
+}
+export interface OpwEngineSummary {
+  pos: number; byTag: Record<string, { pos: number; lossValue: number; remainingValue: number }>; recommended: Record<string, number>
+  missing: Record<string, number>; sendUnits: number; sendValue: number; lossValue: number; remainingValue: number
+  capacity: Record<string, { day: string; units: number; capacity: number | null }[]>; overduePurchases: { units: number; lines: number }
+}
+export interface OpwEngineRun {
+  id: number; loadId: number | null; dataDay: string | null; runDay: string | null; status: string; trigger: string; error: string | null
+  summary: OpwEngineSummary | null; startedAt: string; finishedAt: string | null
+}
+export interface OpwEngineStatus {
+  current: OpwEngineRun | null; lastAttempt: OpwEngineRun | null; recent: OpwEngineRun[]
+  stock: { id: number; dataDay: string | null } | null; stale: boolean; keepDays: number
+}
+export interface OpwEngineOption { option: string; feasible: boolean; dispatchDay: string | null; mode: string | null; units: number; value: number; loss: number | null; note: string }
+export interface OpwEngineLine {
+  sku: string; ordered: number; done: number; cancelled: number; remaining: number; unitPrice: number; now: number
+  coming: { day: string; qty: number; what: string; ref: string | null }[]; transfers: { from: string; qty: number }[]; short: number
+}
+export interface OpwEnginePo {
+  runId: number; runDay: string | null; dataDay: string | null; uid: number; poNumber: string; warehouse: string | null; tag: string
+  recommended: string | null; dispatchDay: string | null; mode: string | null; remainingUnits: number; remainingValue: number
+  sendUnits: number; sendValue: number; lossValue: number; lastDispatch?: string | null; packDay?: string | null; fillPct?: number | null
+  missing?: string[]; reasons?: string[]; capacityShort?: boolean; rescued?: boolean
+  lines?: OpwEngineLine[]; timeline?: { day: string; units: number; value: number; loss: number; note: string }[]; options?: OpwEngineOption[]
+}
+export const getOpwEngineStatus = (signal?: AbortSignal) => api<OpwEngineStatus>(E.ENGINE_STATUS, { signal })
+export const runOpwEngine = () => send<{ runId: number; summary: OpwEngineSummary }>(E.ENGINE_RUN, 'POST', {})
+export const getOpwEnginePo = (uid: number, signal?: AbortSignal) => api<OpwEnginePo>(E.ENGINE_PO(uid), { signal })

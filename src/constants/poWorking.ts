@@ -17,6 +17,9 @@ export const PO_WORKING_ENDPOINT = {
   STOCK: `${BASE}/stock`,
   STOCK_REFRESH: `${BASE}/stock/refresh`,
   OPEN_POS: `${BASE}/open-pos`,
+  ENGINE_STATUS: `${BASE}/engine/status`,
+  ENGINE_RUN: `${BASE}/engine/run`,
+  ENGINE_PO: (uid: number) => `${BASE}/engine/pos/${uid}`,
 } as const
 
 /** Admin / developer may always edit (the backend checks the same); anyone else needs Editor on the page. */
@@ -34,7 +37,8 @@ export const OPW_VIEW_PARAM = 'master'
 export interface OpwField {
   key: string
   label: string
-  kind: 'int' | 'oneOf' | 'text'
+  /** yesNo = Yes / No (saved as 1 / 0; empty = not set). */
+  kind: 'int' | 'oneOf' | 'text' | 'yesNo'
   /** oneOf: a list from GET /options. */
   list?: 'poTypes' | 'rateCities'
   min?: number
@@ -66,24 +70,29 @@ const text = (v: unknown) => (typeof v === 'string' ? v : typeof v === 'number' 
 export const OPW_MASTERS: OpwMasterDef[] = [
   {
     type: OPW_MASTER.CHANNEL_RULES, label: 'Channel rules', owner: 'Planning',
-    sub: 'Per channel: PO type (B2B / B2C / D2C), priority (1 = served first) and the closing TAT. Every active channel is listed; "Not set" = no rule yet.',
+    sub: 'Per channel: PO type (B2B / B2C / D2C), priority (1 = served first) the closing TAT, the minimum fill % and whether a partial dispatch is taken. Every active channel is listed; "Not set" = no rule yet.',
     keys: [{ key: 'channelId', fileKey: 'channel', label: 'Channel', pick: 'channel', help: 'Our channel name as in Masters > Channels' }],
     fields: [
       { key: 'poType', label: 'PO type', kind: 'oneOf', list: 'poTypes', help: 'B2B, B2C or D2C' },
       { key: 'priority', label: 'Priority', kind: 'int', min: 1, max: 9, help: '1 = served first (1 to 9; same number = equal)' },
       { key: 'closingTatDays', label: 'Closing TAT (days)', kind: 'int', ...TAT, help: 'Days the channel gives us to deliver (0 to 60)' },
       { key: 'channelGroup', label: 'Channel group', kind: 'text', max: 50, help: 'e.g. Quick Commerce, Offline (as in the planners\' sheet)' },
+      // step 4 (2026-12-07): the rules team decides; empty = not set (the engine flags it on every PO)
+      { key: 'minFillPct', label: 'Minimum fill %', kind: 'int', min: 1, max: 100, help: 'Below this share of the PO the channel cancels all of it (1 to 100; empty = not set)' },
+      { key: 'partialAllowed', label: 'Partial dispatch allowed', kind: 'yesNo', help: 'Yes / No: No = only the full PO can go' },
     ],
     extra: [{ key: 'masterChannelType', label: 'Type in Masters' }],
     rowLabel: (r) => text(r.channel),
   },
   {
     type: OPW_MASTER.WAREHOUSES, label: 'Warehouses', owner: 'Warehouse',
-    sub: 'Per warehouse: packing capacity (tables x units per table per day).',
+    sub: 'Per warehouse: packing capacity (tables x units per table per day), buffer days (packed -> dispatched) and putaway days (arrived -> pickable).',
     keys: [{ key: 'facilityId', fileKey: 'warehouse', label: 'Warehouse', pick: 'facility', help: 'Warehouse code exactly as in Masters > Warehouses (upper / lower case matter)' }],
     fields: [
       { key: 'packingTables', label: 'Packing tables', kind: 'int', min: 0, max: 500, help: 'Tables packing B2B orders (0 to 500)' },
       { key: 'unitsPerTableDay', label: 'Units per table per day', kind: 'int', min: 1, max: 100000, help: 'Units one table packs in a day' },
+      { key: 'bufferDays', label: 'Buffer days', kind: 'int', min: 0, max: 30, help: 'Days from packing to dispatch (0 to 30)' },
+      { key: 'putawayDays', label: 'Putaway days', kind: 'int', min: 0, max: 30, help: 'Days from stock arriving to it being pickable (0 to 30)' },
     ],
     rowLabel: (r) => text(r.warehouse),
   },
@@ -197,9 +206,15 @@ export const OPW_STOCK_TEXT = {
 export const OPW_PO_TEXT = {
   TITLE: 'Open PO Working',
   SUB: 'Plan every open PO against stock: recommendations, final actions, packages and picklists until the PO is dispatched.',
-  RECO_TITLE: 'Recommendations are not running yet',
-  RECO_SUB: 'The engine (step 4) will plan every open PO against stock, in-transit and virtual inventory each morning. Until then the list shows the open POs and their dates.',
+  RECO_TITLE: 'Recommendations',
+  RECO_NONE: 'Not run yet. The engine plans every open PO against the daily stock, the stock coming in and the other mother warehouses, to keep the cancelled value lowest.',
+  RECO_RUN: (day: string, data: string | null, pos: number) => `Run ${day} on Uniware data of ${data ?? '—'} · ${pos.toLocaleString('en-IN')} POs`,
+  RECO_STALE: 'Newer daily stock is loaded: run again',
+  RECO_OLD_DATA: (days: number) => `The Uniware data is ${days} days old: dates and stock may have moved`,
+  RECO_FAILED: (err: string) => `The last run failed (the list shows the last good run): ${err}`,
   RECO_BUTTON: 'Refresh recommendations',
+  RECO_RUNNING: 'Working out…',
+  RECO_MISSING: (n: number) => `${n} rule${n === 1 ? '' : 's'} not set in Masters & settings: the engine works on without them`,
   TRACK_TITLE: 'Algorithm tracking · 30 days',
   TRACK_EMPTY: 'Accepted vs overridden shows once final actions are taken (step 7).',
   SEARCH: 'Search by PO, channel or location…',
@@ -220,3 +235,19 @@ export const OPW_DEADLINE_LABEL: Record<string, string> = {
   appointment: 'Appointment', first_appointment: 'First appt (COPT)', expiry: 'PO expiry', closing_tat: 'PO date + closing TAT', none: 'No date',
 }
 
+/** Engine tags (backend OPW_ENGINE.TAG): label, badge tone, what it means. */
+export const OPW_TAG: Record<string, { label: string; tone: 'ok' | 'warn' | 'crit' | 'info' | 'neutral' | 'primary'; help: string }> = {
+  ready: { label: 'Ready', tone: 'ok', help: 'Everything still to send is on the shelf' },
+  hold: { label: 'Hold', tone: 'info', help: 'Wait for stock coming in before the last dispatch day' },
+  transfer: { label: 'Transfer', tone: 'primary', help: 'Move stock from another mother warehouse in time' },
+  short: { label: 'Short', tone: 'warn', help: 'Only part can go (or nothing), even with stock coming in' },
+  at_risk: { label: 'At risk', tone: 'crit', help: 'Cannot reach the channel\'s minimum fill in time: its stock goes to POs it can save' },
+  late: { label: 'Late', tone: 'crit', help: 'The last dispatch day has passed' },
+  done: { label: 'Done in Uniware', tone: 'neutral', help: 'Uniware has everything allocated / in process / complete' },
+  not_mother: { label: 'Not mother WH', tone: 'neutral', help: 'B2B POs go from the mother warehouses only' },
+  no_deadline: { label: 'No date', tone: 'warn', help: 'No appointment, expiry or closing TAT' },
+}
+/** Engine options (backend OPW_ENGINE.OPTION). */
+export const OPW_OPTION_LABEL: Record<string, string> = {
+  send_now: 'Send now', hold: 'Hold for stock', transfer: 'Hold + transfer', appointment_change: 'Move the appointment',
+}

@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { ArrowRight, BarChart3, Gauge, Inbox, Info, Lock, PackagePlus, Plane, RefreshCw, Sparkles, TrainFront, Truck } from 'lucide-react'
-import { listOpwOpenPos, type OpwOpenPo, type OpwOpenPos } from '../../api/poWorking'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { AlertTriangle, ArrowRight, BarChart3, Gauge, Inbox, Info, Lock, PackagePlus, Plane, RefreshCw, Sparkles, TrainFront, Truck } from 'lucide-react'
+import { getOpwEnginePo, getOpwEngineStatus, listOpwOpenPos, runOpwEngine, type OpwEngineStatus, type OpwOpenPo, type OpwOpenPos } from '../../api/poWorking'
+import { useAuth } from '../../auth/AuthContext'
+import { ACCESS } from '../../constants/auth'
 import { Badge, Button, Card, Drawer, PageTitle, SubTabs } from '../../components/ui'
 import { DataGrid, FilterPanel, SectionToolbar, exportRows, exportRowsExcel, useSection, type FilterDef } from '../../components/kit'
 import { Reveal } from '../../components/shell'
-import { OPW_DEADLINE_LABEL, OPW_PO_TEXT as T } from '../../constants/poWorking'
+import { OPW_DEADLINE_LABEL, OPW_EDIT_ROLES, OPW_OPTION_LABEL, OPW_PO_TEXT as T, OPW_TAG } from '../../constants/poWorking'
 import { PATHS, PO_WORKING_TAB_LABEL, PO_WORKING_TAB_PARAM, PO_WORKING_TABS, type PoWorkingTab } from '../../constants/pages'
 import { errorText } from '../../lib/friendlyError'
 import { fmtDate, statusTone, type ColKind } from '../../lib/ops'
@@ -15,6 +17,10 @@ import OpwMasters from './OpwMasters'
 import OpwStock from './OpwStock'
 
 /*
+ * Step 4 (2026-12-07): each row carries the engine's latest answer (tag, recommended option, what can go, loss); the
+ * Recommendations card shows the run and runs it again (editors); the drawer shows the PO's day-by-day stock, every option
+ * with its loss, the SKU split and the rules still missing in Masters & settings.
+ *
  * Open PO Working (2026-12-07): the design's PO Working screen (PM's .make, figma-make-postfg-erp/src/pages/ops/POWorking.tsx)
  * on real data. PO level = open POs from PO Overview (GET /po-working/open-pos, read only): deadline in the agreed order
  * (appointment -> first appointment -> PO expiry -> PO date + closing TAT) and critical dispatch = deadline - lane days.
@@ -22,9 +28,11 @@ import OpwStock from './OpwStock'
  * with the step it comes in; nothing is invented. Our own tabs Daily stock + Masters & settings stay.
  */
 
-type Row = OpwOpenPo & { poTypeText: string; deadlineText: string; laneText: string }
+type Row = OpwOpenPo & { poTypeText: string; deadlineText: string; laneText: string; tagText: string; recText: string }
 
 const OPEN_KEY = ['po-working', 'open-pos']
+const ENGINE_KEY = ['po-working', 'engine-status']
+const NOT_RUN = 'Not run'
 const DAY_MS = 86_400_000
 const WORKING_STATUSES = ['Picking', 'Packed', 'RTS', 'Label Pending']
 const fmtShort = (d: string | null) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: 'UTC' }) : '—')
@@ -43,14 +51,7 @@ export default function POWorking() {
       <PageTitle title={T.TITLE} sub={T.SUB} />
 
       <div className="grid gap-3 lg:grid-cols-[1fr_auto]">
-        <Card className="flex flex-wrap items-center gap-3 px-4 py-3">
-          <div className="flex size-9 items-center justify-center rounded-full bg-primary-soft text-primary"><Sparkles className="size-4" /></div>
-          <div className="min-w-0 flex-1">
-            <div className="text-[13px] font-semibold text-ink-900">{T.RECO_TITLE}</div>
-            <div className="text-[12px] text-ink-600">{T.RECO_SUB}</div>
-          </div>
-          <Locked step={4} size="md" icon={<RefreshCw className="size-4" />}>{T.RECO_BUTTON}</Locked>
-        </Card>
+        <RecoCard today={open.data?.today ?? null} />
         <Card className="flex items-center gap-4 px-4 py-3">
           <div>
             <div className="text-[11px] font-medium uppercase tracking-wide text-ink-400">{T.TRACK_TITLE}</div>
@@ -81,11 +82,15 @@ function POLevel({ data }: { data: OpwOpenPos }) {
   const [sel, setSel] = useState<Row | null>(null)
   const all: Row[] = useMemo(() => data.rows.map((r) => ({
     ...r, poTypeText: r.poType ?? 'Not set', deadlineText: OPW_DEADLINE_LABEL[r.deadlineSource] ?? r.deadlineSource, laneText: r.laneMode ?? 'No lane',
+    tagText: r.engine ? OPW_TAG[r.engine.tag]?.label ?? r.engine.tag : NOT_RUN,
+    recText: r.engine?.recommended ? OPW_OPTION_LABEL[r.engine.recommended] ?? r.engine.recommended : r.engine ? 'None' : NOT_RUN,
   })), [data])
   const rows = useMemo(() => (whF === 'All' ? all : all.filter((r) => (r.warehouse ?? '') === whF)), [all, whF])
   const sec = useSection<Row>(rows, ['poNumber', 'channel', 'location', 'city', 'saleOrderCode'])
   const opts = (k: 'channel' | 'group' | 'poTypeText' | 'status' | 'laneText') => [...new Set(all.map((r) => r[k]).filter(Boolean))].sort()
   const defs: FilterDef[] = [
+    { key: 'tagText', label: 'Tag', type: 'multi', options: [...new Set(all.map((r) => r.tagText))].sort() },
+    { key: 'recText', label: 'Recommended', type: 'multi', options: [...new Set(all.map((r) => r.recText))].sort() },
     { key: 'channel', label: 'Channel', type: 'multi', options: opts('channel') },
     { key: 'group', label: 'Group', type: 'multi', options: opts('group') },
     { key: 'poTypeText', label: 'PO type', type: 'multi', options: opts('poTypeText') },
@@ -98,6 +103,11 @@ function POLevel({ data }: { data: OpwOpenPos }) {
   const f = sec.filtered
   const due = f.filter((r) => r.criticalDispatch && r.criticalDispatch <= today).length
   const working = f.filter((r) => WORKING_STATUSES.includes(r.status)).length
+  const ran = f.some((r) => r.engine)
+  const ready = f.filter((r) => r.engine?.tag === 'ready')
+  const partial = f.filter((r) => r.engine && ['hold', 'transfer', 'short'].includes(r.engine.tag))
+  const lossSum = f.reduce((a, r) => a + (r.engine?.lossValue ?? 0), 0)
+  const atRisk = f.filter((r) => r.engine && ['at_risk', 'late'].includes(r.engine.tag)).length
 
   const cols: [string, keyof Row, ColKind][] = [
     ['Critical dispatch', 'criticalDispatch', 'date'], ['PO number', 'poNumber', 'mono'], ['PO date', 'poDate', 'date'],
@@ -108,7 +118,7 @@ function POLevel({ data }: { data: OpwOpenPos }) {
     ['Deadline', 'deadline', 'date'], ['Deadline from', 'deadlineText', 'text'], ['Current appointment', 'currentAppointment', 'date'],
     ['First appointment (COPT)', 'firstAppointment', 'date'], ['PO expiry', 'expiry', 'date'], ['Closing TAT (days)', 'closingTatDays', 'num'],
     ['Lane mode', 'laneText', 'text'], ['Lane days', 'laneDays', 'num'], ['Ordered qty', 'orderedQty', 'num'], ['Ordered value', 'orderedValue', 'money'],
-    ['Lines', 'lines', 'num'], ['Sale order', 'saleOrderCode', 'mono'],
+    ['Lines', 'lines', 'num'], ['Sale order', 'saleOrderCode', 'mono'], ['Tag', 'tagText', 'text'], ['Recommended', 'recText', 'text'],
   ]
 
   return (
@@ -116,10 +126,10 @@ function POLevel({ data }: { data: OpwOpenPos }) {
       <Card className="grid grid-cols-2 divide-line sm:grid-cols-3 xl:grid-cols-6 xl:divide-x">
         <Stat label="Open POs" value={num(f.length)} dot="bg-primary" hint={`${num(working)} picking / packed`} />
         <Stat label="Due today / overdue" value={num(due)} dot="bg-crit" hint="critical dispatch" />
-        <Stat label="Fulfillable" value="—" dot="bg-ok" hint={T.STEP(4)} />
-        <Stat label="Partially fulfillable" value="—" dot="bg-warn" hint={T.STEP(4)} />
+        <Stat label="Fulfillable" value={ran ? num(ready.length) : '—'} dot="bg-ok" hint={ran ? inrShort(ready.reduce((a, r) => a + (r.engine?.sendValue ?? 0), 0)) : T.RECO_BUTTON} />
+        <Stat label="Hold / transfer / short" value={ran ? num(partial.length) : '—'} dot="bg-warn" hint={ran ? `${num(atRisk)} at risk / late` : T.RECO_BUTTON} />
         <Stat label="Open value" value={inrShort(f.reduce((a, r) => a + r.orderedValue, 0))} dot="bg-slate-400" hint={`${num(f.reduce((a, r) => a + r.orderedQty, 0))} units`} />
-        <Stat label="Loss if cancelled today" value="—" dot="bg-crit" hint={T.STEP(6)} />
+        <Stat label="Expected loss" value={ran ? inrShort(lossSum) : '—'} dot="bg-crit" hint={ran ? 'after the recommended actions' : T.RECO_BUTTON} />
       </Card>
 
       <SectionToolbar q={sec.q} setQ={sec.setQ} placeholder={T.SEARCH} filtersOpen={sec.open} onToggleFilters={() => sec.setOpen(!sec.open)} activeFilters={sec.active}
@@ -154,8 +164,10 @@ function POLevel({ data }: { data: OpwOpenPos }) {
             { label: 'Rec. mode', render: (r) => (r.laneMode ? <ModeChip m={r.laneMode} tat={r.laneDays} /> : <span className="text-[12px] text-ink-400" title="No lane for this warehouse x rate city (Masters & settings > Lanes)">No lane</span>) },
             { label: 'Ordered', render: (r) => <QV q={r.orderedQty} v={r.orderedValue} />, sortValue: (r) => r.orderedValue },
             { label: 'In Uniware', render: (r) => <UniwareCell r={r} /> },
-            { label: 'Tag', render: () => <Dash step={4} /> },
-            { label: 'Recommended action', render: () => <Dash step={6} /> },
+            { label: 'Tag', render: (r) => <TagBadge r={r} />, sortValue: (r) => r.tagText },
+            { label: 'Recommended action', render: (r) => <RecCell r={r} />, sortValue: (r) => r.recText },
+            { label: 'Can send', render: (r) => (r.engine ? <QV q={r.engine.sendUnits} v={r.engine.sendValue} /> : <span className="text-ink-400">—</span>), sortValue: (r) => r.engine?.sendValue ?? -1 },
+            { label: 'Loss', render: (r) => <LossCell r={r} />, sortValue: (r) => r.engine?.lossValue ?? -1 },
             { label: 'Final action', render: () => <Dash step={7} /> },
             {
               label: 'Actions', render: () => (
@@ -197,8 +209,8 @@ function PODrawer({ r, today, onClose }: { r: Row; today: string; onClose: () =>
         <Fact label="Lane">{r.laneMode ? <ModeChip m={r.laneMode} tat={r.laneDays} /> : 'No lane'}</Fact>
         <Fact label="PO date">{fmtDate(r.poDate)}{r.ageDays !== null && <span className="ml-1 text-[11px] text-ink-400">({r.ageDays} d old)</span>}</Fact>
         <Fact label="Ordered">{num(r.orderedQty)} units · {inrShort(r.orderedValue)} <span className="text-ink-400">· {r.lines} lines</span></Fact>
-        <Fact label="Tag"><Dash step={4} /></Fact>
-        <Fact label="Recommended"><Dash step={6} /></Fact>
+        <Fact label="Tag"><TagBadge r={r} /></Fact>
+        <Fact label="Recommended"><RecCell r={r} /></Fact>
       </div>
 
       <section className="mt-6">
@@ -226,13 +238,163 @@ function PODrawer({ r, today, onClose }: { r: Row; today: string; onClose: () =>
         ) : <div className="text-[12.5px] text-ink-400">Not in the open B2B sale orders of the daily file (not created yet, already done, or the daily stock is not loaded).</div>}
       </section>
 
-      <section className="mt-6">
-        <SectionTitle>SKUs, loss and packages</SectionTitle>
-        <div className="rounded-[var(--radius)] border border-dashed border-line px-4 py-6 text-center text-[12.5px] text-ink-400">
-          Required vs available per SKU (step 4), loss options (step 6), final action + activity log (step 7) and packages (step 9) appear here.
-        </div>
-      </section>
+      <EnginePanel r={r} />
     </Drawer>
+  )
+}
+
+// ---- engine parts (step 4) --------------------------------------------------------------------------------------------
+function RecoCard({ today }: { today: string | null }) {
+  const auth = useAuth()
+  const canEdit = (auth.status === 'signedIn' && auth.user.roles.some((x) => OPW_EDIT_ROLES.includes(x))) || auth.accessFor(PATHS.PO_WORKING) === ACCESS.EDITOR
+  const qc = useQueryClient()
+  const st = useQuery({ queryKey: ENGINE_KEY, queryFn: ({ signal }) => getOpwEngineStatus(signal) })
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState('')
+  const run = async () => {
+    setBusy(true); setNote('')
+    try { await runOpwEngine() } catch (e) { setNote(errorText(e)) } finally {
+      setBusy(false)
+      void qc.invalidateQueries({ queryKey: ENGINE_KEY }); void qc.invalidateQueries({ queryKey: OPEN_KEY })
+    }
+  }
+  const cur = st.data?.current ?? null
+  const old = cur?.dataDay && today ? daysTo(cur.dataDay, today) : 0
+  const missing = cur?.summary ? Object.entries(cur.summary.missing).sort((a, b) => b[1] - a[1]) : []
+  return (
+    <Card className="flex flex-wrap items-center gap-3 px-4 py-3">
+      <div className="flex size-9 items-center justify-center rounded-full bg-primary-soft text-primary"><Sparkles className="size-4" /></div>
+      <div className="min-w-0 flex-1">
+        <div className="text-[13px] font-semibold text-ink-900">{T.RECO_TITLE}</div>
+        <div className="text-[12px] text-ink-600">{cur?.runDay ? T.RECO_RUN(fmtShort(cur.runDay), cur.dataDay ? fmtShort(cur.dataDay) : null, cur.summary?.pos ?? 0) : T.RECO_NONE}</div>
+        <EngineWarnings st={st.data} old={old} missing={missing} note={note} />
+      </div>
+      {canEdit && <Button icon={<RefreshCw className={`size-4 ${busy ? 'animate-spin' : ''}`} />} disabled={busy} onClick={() => void run()}>{busy ? T.RECO_RUNNING : T.RECO_BUTTON}</Button>}
+    </Card>
+  )
+}
+
+function EngineWarnings({ st, old, missing, note }: { st?: OpwEngineStatus; old: number; missing: [string, number][]; note: string }) {
+  const lines: ReactNode[] = []
+  if (note) lines.push(<span className="text-crit">{note}</span>)
+  if (st?.lastAttempt?.status === 'failed') lines.push(<span className="text-crit">{T.RECO_FAILED(st.lastAttempt.error ?? '')}</span>)
+  if (st?.stale) lines.push(<span className="text-warn">{T.RECO_STALE}</span>)
+  if (old > 2) lines.push(<span className="text-warn">{T.RECO_OLD_DATA(old)}</span>)
+  if (missing.length) lines.push(<span className="text-ink-600" title={missing.map(([k, n]) => `${k}: ${n} POs`).join('\n')}>{T.RECO_MISSING(missing.length)} ({missing.map(([k]) => k).join(', ')})</span>)
+  if (!lines.length) return null
+  return <div className="mt-1 flex flex-col gap-0.5 text-[11.5px]">{lines.map((l, i) => <div key={i} className="flex items-start gap-1"><AlertTriangle className="mt-0.5 size-3 shrink-0" />{l}</div>)}</div>
+}
+
+function TagBadge({ r }: { r: Row }) {
+  if (!r.engine) return <span className="text-[12px] text-ink-400" title={T.RECO_NONE}>—</span>
+  const t = OPW_TAG[r.engine.tag]
+  return <span title={`${t?.help ?? ''}${r.engine.missing ? `\n${r.engine.missing} rule(s) not set` : ''}`}><Badge tone={t?.tone ?? 'neutral'}>{t?.label ?? r.engine.tag}</Badge></span>
+}
+
+function RecCell({ r }: { r: Row }) {
+  const e = r.engine
+  if (!e) return <span className="text-ink-400">—</span>
+  if (!e.recommended) return <span className="text-[12px] text-ink-400">None</span>
+  return (
+    <div className="leading-tight">
+      <div className="text-[12.5px] font-medium text-ink-900">{OPW_OPTION_LABEL[e.recommended] ?? e.recommended}</div>
+      <div className="flex items-center gap-1 text-[11px] text-ink-400">{e.dispatchDay ? `dispatch ${fmtShort(e.dispatchDay)}` : ''}{e.mode && <ModeChip m={e.mode} tat={null} />}</div>
+    </div>
+  )
+}
+
+function LossCell({ r }: { r: Row }) {
+  const e = r.engine
+  if (!e) return <span className="text-ink-400">—</span>
+  return (
+    <div className="leading-tight">
+      <div className={`tnum text-[12.5px] font-semibold ${e.lossValue > 0 ? 'text-crit' : 'text-ink-400'}`}>{e.lossValue > 0 ? inrShort(e.lossValue) : '₹0'}</div>
+      {e.fillPct !== null && <div className="tnum text-[11px] text-ink-400">{e.fillPct}% filled</div>}
+    </div>
+  )
+}
+
+function EnginePanel({ r }: { r: Row }) {
+  const q = useQuery({ queryKey: ['po-working', 'engine-po', r.uid, r.engine ? 1 : 0], queryFn: ({ signal }) => getOpwEnginePo(r.uid, signal), enabled: !!r.engine })
+  if (!r.engine) return <section className="mt-6"><SectionTitle>Plan</SectionTitle><div className="text-[12.5px] text-ink-400">{T.RECO_NONE}</div></section>
+  if (q.error) return <div className="mt-6 text-[12.5px] text-crit">{errorText(q.error)}</div>
+  const d = q.data
+  if (!d) return <div className="mt-6 text-[12.5px] text-ink-400">Loading the plan…</div>
+  return (
+    <>
+      {(d.reasons?.length || d.missing?.length) ? (
+        <section className="mt-6">
+          <SectionTitle>Why</SectionTitle>
+          <ul className="list-disc space-y-1 pl-5 text-[12.5px] text-ink-600">{(d.reasons ?? []).map((x) => <li key={x}>{x}</li>)}</ul>
+          {!!d.missing?.length && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11.5px]"><span className="text-ink-400">Not set in Masters & settings:</span>
+              {d.missing.map((m) => <Badge key={m} tone="warn">{m}</Badge>)}</div>
+          )}
+        </section>
+      ) : null}
+
+      <section className="mt-6">
+        <SectionTitle>Options (lowest loss is recommended)</SectionTitle>
+        <div className="overflow-x-auto rounded-[var(--radius-card)] border border-line">
+          <table className="w-full text-[12.5px]">
+            <thead className="bg-canvas text-left text-[11px] uppercase tracking-wide text-ink-400"><tr><th className="px-3 py-2">Option</th><th className="px-3 py-2">Dispatch</th><th className="px-3 py-2 text-right">Units</th><th className="px-3 py-2 text-right">Value</th><th className="px-3 py-2 text-right">Loss</th><th className="px-3 py-2">Note</th></tr></thead>
+            <tbody className="divide-y divide-line">
+              {(d.options ?? []).map((o) => (
+                <tr key={o.option} className={o.option === d.recommended ? 'bg-primary-soft/40' : o.feasible ? '' : 'text-ink-400'}>
+                  <td className="px-3 py-2 font-medium">{OPW_OPTION_LABEL[o.option] ?? o.option}{o.option === d.recommended && <span className="ml-1.5"><Badge tone="primary">Recommended</Badge></span>}{!o.feasible && <span className="ml-1.5 text-[11px]">(not in time)</span>}</td>
+                  <td className="px-3 py-2 tnum">{fmtShort(o.dispatchDay)}{o.mode && <span className="ml-1"><ModeChip m={o.mode} tat={null} /></span>}</td>
+                  <td className="px-3 py-2 text-right tnum">{num(o.units)}</td>
+                  <td className="px-3 py-2 text-right tnum">{inrShort(o.value)}</td>
+                  <td className={`px-3 py-2 text-right tnum ${o.loss ? 'text-crit' : ''}`}>{o.loss === null ? 'depends on channel' : inrShort(o.loss)}</td>
+                  <td className="px-3 py-2 text-ink-600">{o.note}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="mt-1.5 text-[11.5px] text-ink-400">Last dispatch day {fmtShort(d.lastDispatch ?? null)}{d.packDay ? ` · pack on ${fmtShort(d.packDay)}` : ''}{d.capacityShort ? ' · packing capacity full' : ''}. Loss = value not sent; below the channel's minimum fill the whole PO counts.</div>
+      </section>
+
+      {!!d.timeline?.length && (
+        <section className="mt-6">
+          <SectionTitle>Day by day: what can go</SectionTitle>
+          <div className="divide-y divide-line rounded-[var(--radius-card)] border border-line text-[12.5px]">
+            {d.timeline.map((t) => (
+              <div key={`${t.day}-${t.note}`} className="flex items-center gap-3 px-3 py-2">
+                <span className="w-16 tnum font-medium">{fmtShort(t.day)}</span>
+                <span className="flex-1 text-ink-600">{t.note}</span>
+                <span className="tnum">{num(t.units)} units · {inrShort(t.value)}</span>
+                <span className={`w-24 text-right tnum ${t.loss ? 'text-crit' : 'text-ink-400'}`}>loss {inrShort(t.loss)}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {!!d.lines?.length && (
+        <section className="mt-6">
+          <SectionTitle>SKUs: still to send vs stock</SectionTitle>
+          <div className="overflow-x-auto rounded-[var(--radius-card)] border border-line">
+            <table className="w-full text-[12.5px]">
+              <thead className="bg-canvas text-left text-[11px] uppercase tracking-wide text-ink-400"><tr><th className="px-3 py-2">SKU</th><th className="px-3 py-2 text-right">To send</th><th className="px-3 py-2 text-right">On shelf</th><th className="px-3 py-2">Coming</th><th className="px-3 py-2">Transfer</th><th className="px-3 py-2 text-right">Short</th></tr></thead>
+              <tbody className="divide-y divide-line">
+                {d.lines.map((l) => (
+                  <tr key={l.sku}>
+                    <td className="px-3 py-2 font-mono">{l.sku}<div className="text-[11px] font-sans text-ink-400">{num(l.ordered)} ordered{l.done ? ` · ${num(l.done)} done` : ''} · ₹{l.unitPrice.toFixed(2)}</div></td>
+                    <td className="px-3 py-2 text-right tnum">{num(l.remaining)}</td>
+                    <td className="px-3 py-2 text-right tnum">{num(l.now)}</td>
+                    <td className="px-3 py-2 text-[11.5px]">{l.coming.length ? l.coming.map((c) => `${num(c.qty)} on ${fmtShort(c.day)}`).join(', ') : '—'}</td>
+                    <td className="px-3 py-2 text-[11.5px]">{l.transfers.length ? l.transfers.map((t) => `${num(t.qty)} from ${t.from}`).join(', ') : '—'}</td>
+                    <td className={`px-3 py-2 text-right tnum ${l.short > 0 ? 'font-semibold text-crit' : 'text-ink-400'}`}>{num(Math.max(0, l.short))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+      <div className="mt-6 text-[11.5px] text-ink-400">Final action + activity log (step 7) and packages (step 9) come later. Plan from the run of {fmtShort(d.runDay)} on Uniware data of {fmtShort(d.dataDay)}.</div>
+    </>
   )
 }
 
@@ -324,7 +486,8 @@ function Rules({ maxAge }: { maxAge: number }) {
         <li>Open PO = active in PO Overview, no dispatch date, not cancelled / dispatched / delivered, PO date in the last {maxAge} days.</li>
         <li>Deadline = Current appointment date, else First appointment date (COPT), else PO expiry date, else PO date + the channel&apos;s closing TAT (Masters & settings).</li>
         <li>Critical dispatch = deadline − lane days (warehouse → rate city of the location&apos;s pincode / city). Red = due today or overdue.</li>
-        <li>Coming next: stock allocation B2B › B2C › D2C with the 18-month shelf-life rule, tags, the cheapest mode that meets the date (step 4), recommendations with loss (step 6).</li>
+        <li>Engine: POs in order of last dispatch day, partial picklist first, channel priority, bigger value. Stock on the shelf first (B2B only fresh stock), then stock coming in time (purchase orders, putaway), then a transfer from another mother warehouse.</li>
+        <li>A PO that cannot reach its channel&apos;s minimum fill in time gives its stock to POs it can save; it is saved again only when the total loss goes down. Loss = value not sent (the whole PO below the minimum fill).</li>
       </ol>
     </>
   )
