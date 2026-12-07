@@ -187,3 +187,25 @@ export const acceptOpwRecommended = (runId: number, uids: number[]) =>
   send<{ saved: number; skipped: { uid: number; poNumber: string | null; why: string }[] }>(E.FINAL_ACCEPT, 'POST', { runId, uids })
 export const getOpwFinalLog = (uid: number, signal?: AbortSignal) => api<OpwFinalLog>(E.FINAL_PO(uid), { signal })
 export const getOpwAccuracy = (days: number, signal?: AbortSignal) => api<OpwAccuracy>(`${E.FINAL_ACCURACY}?${new URLSearchParams({ days: String(days) }).toString()}`, { signal })
+
+/* Table capacity (step 8, 2026-12-07): read only (backend opw-capacity.ts, API #187-188). */
+export interface OpwCapWarehouse { code: string; tables: number | null; unitsPerTable: number | null; capacity: number | null }
+export interface OpwCapacity {
+  today: string; days: string[]; columns: string[]; warehouse: string; warehouses: OpwCapWarehouse[]
+  capacity: { units: number | null; tables: number | null; unitsPerTable: number | null; notSet: string[] }
+  warnPct: number; fullPct: number
+  run: { id: number; runDay: string | null; dataDay: string | null } | null
+  groups: { name: string; cells: Record<string, number>; total: number }[]
+  status: { planned: Record<string, number>; partial: Record<string, number>; unsolved: Record<string, number> }
+  openPos: Record<string, number>; totals: Record<string, number>
+  perDay: { day: string; units: number; capacity: number | null; utilisationPct: number | null; capacityShortPos: number }[]
+}
+export interface OpwCapPo {
+  uid: number; poNumber: string; channel: string | null; group: string; warehouse: string; tag: string; recommended: string | null
+  packDay: string | null; lastDispatch: string | null; units: number; status: string | null; short: number; capacityShort: boolean
+}
+export const getOpwCapacity = (warehouse: string, signal?: AbortSignal) => api<OpwCapacity>(`${E.CAPACITY}?${new URLSearchParams({ warehouse }).toString()}`, { signal })
+export const getOpwCapacityPos = (p: { warehouse: string; col: string; group?: string }, signal?: AbortSignal) =>
+  api<{ warehouse: string; col: string; group: string | null; pos: OpwCapPo[]; truncated: boolean }>(
+    `${E.CAPACITY_POS}?${new URLSearchParams({ warehouse: p.warehouse, col: p.col, ...(p.group ? { group: p.group } : {}) }).toString()}`, { signal })
+
