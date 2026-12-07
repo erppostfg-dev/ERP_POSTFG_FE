@@ -13,6 +13,9 @@ export const PO_WORKING_ENDPOINT = {
   ACTIVE: (type: string, id: number) => `${BASE}/masters/${type}/${id}/active`,
   HISTORY: (type: string, id: number) => `${BASE}/masters/${type}/${id}/history`,
   BULK: (type: string, step: 'check' | 'apply') => `${BASE}/masters/${type}/bulk/${step}`,
+  STOCK_STATUS: `${BASE}/stock/status`,
+  STOCK: `${BASE}/stock`,
+  STOCK_REFRESH: `${BASE}/stock/refresh`,
 } as const
 
 /** Admin / developer may always edit (the backend checks the same); anyone else needs Editor on the page. */
@@ -167,3 +170,24 @@ export const OPW_TEXT = {
 
 export const OPW_ACTION_LABEL: Record<string, string> = { created: 'Added', updated: 'Changed', activated: 'Switched on', deactivated: 'Switched off' }
 export const OPW_SOURCE_LABEL: Record<string, string> = { screen: 'Screen', bulk_upload: 'Bulk upload', excel_load: 'Excel load' }
+
+/** Daily stock tab (step 2, 2026-12-07; backend GET /po-working/stock, /stock/status, POST /stock/refresh). */
+export const OPW_STOCK_TEXT = {
+  SUB: "Stock in the mother warehouses, from Uniware's daily files (the in-transit robot's copies, looked for every hour; nothing is written to Uniware). Usable = good stock on shelves open for allocation and sync.",
+  AS_OF: (day: string) => `Data as of ${day}`,
+  NONE: 'No daily stock loaded yet. An editor can press Refresh now; the server also looks for new files every hour.',
+  REFRESH: 'Refresh now',
+  REFRESHING: 'Reading the files…',
+  REFRESHED: (day: string) => `Loaded the files of ${day}`,
+  FAILED: (err: string) => `The last try did not load (the stock below is from the last good load): ${err}`,
+  FRESH: (m: number) => `Fresh (${m}+ m)`,
+  AGED: (s: number, m: number) => `Aged (${s}-${m} m)`,
+  SHORT: (s: number) => `Short (< ${s} m)`,
+  ALL_WAREHOUSES: 'All warehouses',
+  ONLY_ALL: 'All SKUs',
+  ONLY_LEFT_OUT: 'Stock left out',
+  ONLY_SHORT: 'Short / expired',
+  LEFT_OUT_HELP: 'Left out = bad, QC rejected, or on a shelf switched off for allocation / sync in Uniware',
+  NO_STOCK_WAREHOUSES: (w: string) => `No stock in the files for: ${w}`,
+  SEARCH: 'SKU code or name…',
+} as const
