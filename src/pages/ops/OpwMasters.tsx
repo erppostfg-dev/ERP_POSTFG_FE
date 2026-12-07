@@ -7,18 +7,17 @@ import {
   saveOpwSettings, setOpwRowActive, type OpwBulkResult, type OpwHistoryItem, type OpwOptions, type OpwRow, type OpwSettings, type OpwTextSetting, type OpwValue,
 } from '../../api/poWorking'
 import type { HistoryItem } from '../../api/poOverview'
-import { useAuth } from '../../auth/AuthContext'
 import { Badge, Button, Drawer, Modal, PillToggle } from '../../components/ui'
 import { DataGrid, Field, inputCls, textareaCls } from '../../components/kit'
-import { ACCESS } from '../../constants/auth'
 import { PATHS } from '../../constants/pages'
 import {
-  OPW_ACTION_LABEL, OPW_EDIT_ROLES, OPW_FINAL_TEXT, OPW_MASTER, OPW_MASTERS, OPW_OPTION_LABEL, OPW_RECO_TEXT, OPW_SETTINGS_VIEW, OPW_SOURCE_LABEL, OPW_TEXT as T, OPW_TIE_OPTIONS,
+  OPW_ACTION_LABEL, OPW_FINAL_TEXT, OPW_MASTER, OPW_MASTERS, OPW_OPTION_LABEL, OPW_RECO_TEXT, OPW_SETTINGS_VIEW, OPW_SOURCE_LABEL, OPW_TEXT as T, OPW_TIE_OPTIONS,
   OPW_TIE_SETTINGS, OPW_VIEW_PARAM,
   opwMasterDef, type OpwField, type OpwMasterDef, type OpwView,
 } from '../../constants/poWorking'
 import { downloadExcel } from '../../lib/excelExport'
 import { errorText } from '../../lib/friendlyError'
+import { useCanEditOpwRules } from '../../lib/opwFinal'
 import type { ColKind } from '../../lib/ops'
 import { useUrlParam } from '../../lib/urlState'
 import { Timeline } from './ShipmentHistory'
@@ -42,8 +41,7 @@ const toHistory = (h: OpwHistoryItem): HistoryItem => ({
 })
 
 export default function OpwMasters() {
-  const auth = useAuth()
-  const canEdit = (auth.status === 'signedIn' && auth.user.roles.some((r) => OPW_EDIT_ROLES.includes(r))) || auth.accessFor(PATHS.PO_WORKING) === ACCESS.EDITOR
+  const canEdit = useCanEditOpwRules()
   const views: { key: OpwView; label: string }[] = [...OPW_MASTERS.map((m) => ({ key: m.type, label: m.label })), { key: OPW_SETTINGS_VIEW, label: T.SETTINGS_TITLE }]
   const [view, setView] = useUrlParam<OpwView>(PATHS.PO_WORKING, OPW_VIEW_PARAM, (v) => views.some((x) => x.key === v), OPW_MASTER.CHANNEL_RULES)
   const options = useQuery({ queryKey: OPTIONS_KEY, queryFn: ({ signal }) => getOpwOptions(signal) })
