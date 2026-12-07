@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, CheckCheck, Inbox, Info, Lock, PackagePlus, Plane, RefreshCw, Sparkles, TrainFront, Truck } from 'lucide-react'
+import { AlertTriangle, CheckCheck, Inbox, Boxes, Info, Plane, RefreshCw, Sparkles, TrainFront, Truck } from 'lucide-react'
 import { acceptOpwRecommended, getOpwEnginePo, getOpwEngineStatus, listOpwOpenPos, runOpwEngine, type OpwEngineStatus, type OpwOpenPo, type OpwOpenPos } from '../../api/poWorking'
 import { Badge, Button, Card, Drawer, PageTitle, SubTabs } from '../../components/ui'
 import { DataGrid, FilterPanel, SectionToolbar, exportRows, exportRowsExcel, useSection, type FilterDef } from '../../components/kit'
 import { Reveal } from '../../components/shell'
-import { OPW_DEADLINE_LABEL, OPW_FINAL_TEXT as F, OPW_OPTION_LABEL, OPW_PO_TEXT as T, OPW_RECO_TEXT as RT, OPW_TAG, opwOptionText } from '../../constants/poWorking'
+import { OPW_DEADLINE_LABEL, OPW_FINAL_TEXT as F, OPW_OPTION_LABEL, OPW_PACK_STAGE, OPW_PACK_TEXT as PK, OPW_PO_TEXT as T, OPW_RECO_TEXT as RT, OPW_TAG, opwOptionText } from '../../constants/poWorking'
 import { PATHS, PO_WORKING_TAB_LABEL, PO_WORKING_TAB_PARAM, PO_WORKING_TABS, type PoWorkingTab } from '../../constants/pages'
 import { errorText } from '../../lib/friendlyError'
 import { finalState, OPW_KEYS, useCanEditOpw } from '../../lib/opwFinal'
@@ -15,6 +15,7 @@ import { useUrlParam } from '../../lib/urlState'
 import { AccuracyCard, ActivityLog, FinalCell, FinalFact, TakeActionModal } from './OpwFinalAction'
 import OpwCapacity from './OpwCapacity'
 import OpwMasters from './OpwMasters'
+import { PackagesPanel, StageBadge } from './OpwPackages'
 import OpwSkuShort from './OpwSkuShort'
 import OpwStock from './OpwStock'
 
@@ -30,7 +31,7 @@ import OpwStock from './OpwStock'
  * with the step it comes in; nothing is invented. Our own tabs Daily stock + Masters & settings stay.
  */
 
-type Row = OpwOpenPo & { poTypeText: string; deadlineText: string; laneText: string; tagText: string; recText: string; finalText: string; finalState: string; overrideReason: string }
+type Row = OpwOpenPo & { stageText: string; poTypeText: string; deadlineText: string; laneText: string; tagText: string; recText: string; finalText: string; finalState: string; overrideReason: string }
 /** Tags with nothing to decide (backend: no final action). */
 const NO_ACTION_TAGS = ['done', 'not_mother']
 
@@ -107,6 +108,8 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
     finalText: r.final ? OPW_OPTION_LABEL[r.final.action] ?? r.final.action : F.NOT_DECIDED,
     finalState: finalState(r.final),
     overrideReason: r.final?.isOverride ? r.final.reason ?? '' : '',
+    // step 9: stage from Uniware (read only)
+    stageText: OPW_PACK_STAGE[r.pack.stage]?.label ?? r.pack.stage,
   })), [data])
   const rows = useMemo(() => (whF === 'All' ? all : all.filter((r) => (r.warehouse ?? '') === whF)), [all, whF])
   const shown = sel ?? (openUid ? all.find((x) => String(x.uid) === openUid) ?? null : null)
@@ -117,6 +120,7 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
     { key: 'recText', label: 'Recommended', type: 'multi', options: [...new Set(all.map((r) => r.recText))].sort() },
     { key: 'finalText', label: F.FILTER_FINAL, type: 'multi', options: [...new Set(all.map((r) => r.finalText))].sort() },
     { key: 'finalState', label: F.FILTER_STATE, type: 'multi', options: Object.values(F.STATE) },
+    { key: 'stageText', label: PK.FILTER, type: 'multi', options: Object.values(OPW_PACK_STAGE).map((x) => x.label) },
     { key: 'channel', label: 'Channel', type: 'multi', options: opts('channel') },
     { key: 'group', label: 'Group', type: 'multi', options: opts('group') },
     { key: 'poTypeText', label: 'PO type', type: 'multi', options: opts('poTypeText') },
@@ -146,6 +150,7 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
     ['Lane mode', 'laneText', 'text'], ['Lane days', 'laneDays', 'num'], ['Ordered qty', 'orderedQty', 'num'], ['Ordered value', 'orderedValue', 'money'],
     ['Lines', 'lines', 'num'], ['Sale order', 'saleOrderCode', 'mono'], ['Tag', 'tagText', 'text'], ['Recommended', 'recText', 'text'],
     ['Final action', 'finalText', 'text'], ['Decision', 'finalState', 'text'], ['Override reason', 'overrideReason', 'text'],
+    ['Stage (Uniware)', 'stageText', 'text'], ['Pick list no', 'pickListNo', 'mono'],
   ]
 
   return (
@@ -210,10 +215,11 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
             { label: 'Can send', render: (r) => (r.engine ? <QV q={r.engine.sendUnits} v={r.engine.sendValue} /> : <span className="text-ink-400">—</span>), sortValue: (r) => r.engine?.sendValue ?? -1 },
             { label: 'Loss', render: (r) => <LossCell r={r} />, sortValue: (r) => r.engine?.lossValue ?? -1 },
             { label: 'Final action', render: (r) => <FinalCell f={r.final} />, sortValue: (r) => `${r.finalState} ${r.finalText}` },
+            { label: PK.FILTER, render: (r) => <StageBadge pack={r.pack} />, sortValue: (r) => r.stageText },
             {
               label: 'Actions', render: (r) => (
                 <div className="flex items-center gap-1.5">
-                  <Locked step={9} icon={<PackagePlus className="size-3.5" />}>Create packages & picklist</Locked>
+                  <PackBtn n={r.pack.packages} onClick={() => setSel(r)} />
                   {canAct(r) && <ActBtn onClick={() => setActing(r)} />}
                 </div>
               ),
@@ -241,7 +247,6 @@ function PODrawer({ r, today, onClose, onAct }: { r: Row; today: string; onClose
       sub={<>{r.channel} · {r.group}{r.poType ? ` · ${r.poType}` : ''}{r.saleOrderCode && <> · Sale order <span className="font-mono">{r.saleOrderCode}</span></>}</>}
       footer={<>
         <Button onClick={onClose}>Close</Button>
-        <Locked step={9} size="md" icon={<PackagePlus className="size-4" />}>Create packages & picklist</Locked>
         {onAct && <Button variant="primary" onClick={onAct}>{F.TAKE}</Button>}
       </>}>
       <div className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-[var(--radius-card)] bg-canvas p-4 sm:grid-cols-4">
@@ -281,6 +286,11 @@ function PODrawer({ r, today, onClose, onAct }: { r: Row; today: string; onClose
             ))}
           </div>
         ) : <div className="text-[12.5px] text-ink-400">Not in the open B2B sale orders of the daily file (not created yet, already done, or the daily stock is not loaded).</div>}
+      </section>
+
+      <section className="mt-6">
+        <SectionTitle>{PK.TITLE}</SectionTitle>
+        <PackagesPanel uid={r.uid} pack={r.pack} pickListNo={r.pickListNo} />
       </section>
 
       <EnginePanel r={r} />
@@ -534,17 +544,13 @@ const ActBtn = ({ onClick }: { onClick: () => void }) => (
   </button>
 )
 
-/** A button that is not built yet: disabled, the tooltip says which step brings it. */
-function Locked({ step, children, icon, primary, size = 'sm' }: { step: number; children: ReactNode; icon?: ReactNode; primary?: boolean; size?: 'sm' | 'md' }) {
-  const sz = size === 'md' ? 'h-9 px-3.5 text-[13px]' : 'h-7 px-2.5 text-[12px]'
-  return (
-    <span title={T.STEP(step)} className="inline-flex cursor-help" onClick={(e) => e.stopPropagation()}>
-      <button type="button" disabled className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-[var(--radius)] border font-semibold opacity-40 ${sz} ${primary ? 'border-transparent bg-primary text-white' : 'border-line bg-surface text-ink-900'}`}>
-        {icon ?? <Lock className="size-3" />}{children}
-      </button>
-    </span>
-  )
-}
+/** Step 9: opens the PO drawer at its Packages section (packages are made in Uniware; read only here). */
+const PackBtn = ({ n, onClick }: { n: number; onClick: () => void }) => (
+  <button type="button" onClick={(e) => { e.stopPropagation(); onClick() }}
+    className="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius)] border border-line bg-surface px-2.5 text-[12px] font-semibold text-ink-900 hover:border-primary hover:text-primary">
+    <Boxes className="size-3.5" />{PK.BUTTON(n)}
+  </button>
+)
 
 function InfoTip({ label, children }: { label: string; children: ReactNode }) {
   return (

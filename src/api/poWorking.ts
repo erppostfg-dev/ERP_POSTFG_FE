@@ -87,15 +87,21 @@ export interface OpwOpenPo {
   deadline: string | null; deadlineSource: string; closingTatDays: number | null
   laneMode: string | null; laneDays: number | null; criticalDispatch: string | null
   orderedQty: number; orderedValue: number; lines: number; saleOrderCode: string | null
+  /** PO Overview Pick List No (typed by the warehouse; "/ PP" = partial picklist). */
+  pickListNo: string | null
   uniware: { lines: number; total: number; allocated: number; unallocated: number; inProcess: number; complete: number; cancelled: number } | null
   /** The latest engine run's answer (null = not run yet / PO not in that run). */
   engine: OpwEngineBrief | null
   /** Step 7: the current final action (null = not decided). */
   final: OpwFinal | null
+  /** Step 9: stage + packages from Uniware (read only). */
+  pack: OpwPack
 }
 export interface OpwOpenPos {
   today: string; maxAgeDays: number; stock: { loadId: number; dataDay: string | null } | null; truncated: boolean
   warehouses: { code: string; isMother: boolean; count: number }[]; rows: OpwOpenPo[]; engineRunId: number | null
+  /** Step 9: when the PO Uniware sync last ran (null = never). */
+  uniwareSyncAt: string | null
 }
 export const listOpwOpenPos = (signal?: AbortSignal) => api<OpwOpenPos>(E.OPEN_POS, { signal })
 export const refreshOpwStock = () => send<{ loadId: number | null; dataDay: string; counts: Record<string, unknown> | null }>(E.STOCK_REFRESH, 'POST', {})
@@ -208,4 +214,15 @@ export const getOpwCapacity = (warehouse: string, signal?: AbortSignal) => api<O
 export const getOpwCapacityPos = (p: { warehouse: string; col: string; group?: string }, signal?: AbortSignal) =>
   api<{ warehouse: string; col: string; group: string | null; pos: OpwCapPo[]; truncated: boolean }>(
     `${E.CAPACITY_POS}?${new URLSearchParams({ warehouse: p.warehouse, col: p.col, ...(p.group ? { group: p.group } : {}) }).toString()}`, { signal })
+
+/* Packages from Uniware (step 9, 2026-12-07): read only (backend opw-packages.ts, API #189). */
+export interface OpwPack { stage: string; packages: number; rtsPackages: number; allSent: boolean; allRts: boolean; ready: boolean; changedAt: string | null }
+export interface OpwUniPackage { code: string; status: string; step: string | null }
+export interface OpwUniState {
+  soCode: string; soStatus: string | null; warehouseStep: string | null; fullyDispatched: boolean
+  qtyOrdered: number; qtyCancelled: number; qtyDispatched: number; packages: OpwUniPackage[]; packagesCut: boolean
+  couriers: string | null; awbs: string | null; invoices: string | null; invoiceDate: string | null
+  rtsSeenAt: string | null; dispatchDate: string | null; deliveredDate: string | null; trackingLink: string | null; changedAt: string | null
+}
+export const getOpwPackages = (uid: number, signal?: AbortSignal) => api<{ uid: number; syncAt: string | null; state: OpwUniState | null }>(E.PACKAGES_PO(uid), { signal })
 
