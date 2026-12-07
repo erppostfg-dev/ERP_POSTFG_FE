@@ -76,9 +76,11 @@ function MasterView({ def, canEdit, options }: { def: OpwMasterDef; canEdit: boo
   ], [def])
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase()
-    const all = (list.data ?? []) as Row[]
+    // Yes / No fields show as Yes / No (the list sends true / false / null)
+    const yesNo = def.fields.filter((f) => f.kind === 'yesNo')
+    const all = ((list.data ?? []) as Row[]).map((r) => (yesNo.length ? { ...r, ...Object.fromEntries(yesNo.map((f) => [f.key, formValue(f, r[f.key]) || null])) } : r))
     return needle ? all.filter((r) => cols.some(([, k]) => str(r[k]).toLowerCase().includes(needle))) : all
-  }, [list.data, q, cols])
+  }, [list.data, q, cols, def.fields])
   const toggle = async (r: Row) => {
     if (r.id === null) return
     try { await setOpwRowActive(def.type, r.id, !r.isActive); setNote(T.SAVED); reload() } catch (e) { setNote(errorText(e)) }
@@ -143,14 +145,16 @@ function MasterView({ def, canEdit, options }: { def: OpwMasterDef; canEdit: boo
 }
 
 // ---- Add / Edit ----------------------------------------------------------------------------------------------------
-const fieldValue = (f: OpwField, raw: string): OpwValue => (raw.trim() === '' ? null : f.kind === 'int' ? Number(raw) : raw.trim())
+const fieldValue = (f: OpwField, raw: string): OpwValue => (raw.trim() === '' ? null : f.kind === 'int' ? Number(raw) : f.kind === 'yesNo' ? (raw === 'Yes' ? 1 : 0) : raw.trim())
+/** A row value as the form shows it (yesNo: true / false -> Yes / No). */
+const formValue = (f: OpwField, v: unknown): string => (f.kind === 'yesNo' ? (v === true || v === 1 || v === 'Yes' ? 'Yes' : v === false || v === 0 || v === 'No' ? 'No' : '') : str(v))
 
 function RowForm({ def, row, preset, options, onClose, onSaved, onConflict }: {
   def: OpwMasterDef; row: Row | null; preset?: Record<string, string>; options?: OpwOptions; onClose: () => void; onSaved: (m: string) => void; onConflict: () => void
 }) {
   // channel rules: every channel is listed, so "Set rule" on a channel with no rule = an Add with its channel
   const adding = !row || row.id === null
-  const start = Object.fromEntries(def.fields.map((f) => [f.key, row ? str(row[f.key]) : '']))
+  const start = Object.fromEntries(def.fields.map((f) => [f.key, row ? formValue(f, row[f.key]) : '']))
   const [vals, setVals] = useState<Record<string, string>>(start)
   const [keys, setKeys] = useState<Record<string, string>>(() => {
     if (row) return Object.fromEntries(def.keys.map((k) => [k.key, str(row[k.key] ?? row[k.fileKey])]))
@@ -196,6 +200,7 @@ function RowForm({ def, row, preset, options, onClose, onSaved, onConflict }: {
   }
   const fieldInput = (f: OpwField) => {
     const set = (v: string) => setVals({ ...vals, [f.key]: v })
+    if (f.kind === 'yesNo') return <select value={vals[f.key]} onChange={(e) => set(e.target.value)} className={inputCls}><option value="">—</option><option>Yes</option><option>No</option></select>
     if (f.kind === 'oneOf') {
       const list = (f.list && options?.[f.list]) ?? []
       return <select value={vals[f.key]} onChange={(e) => set(e.target.value)} className={inputCls}><option value="">—</option>{list.map((v) => <option key={v}>{v}</option>)}</select>
@@ -250,7 +255,7 @@ function BulkDialog({ def, canEdit, options, current, onClose, onSaved }: {
   // the file's columns: the keys by the names people know (channel, warehouse code ...), then the fields
   const cols = useMemo(() => [
     ...def.keys.map((k) => ({ key: k.fileKey, label: k.label, help: k.help, list: k.pick === 'rateCity' ? options?.rateCities : undefined })),
-    ...def.fields.map((f) => ({ key: f.key, label: f.label, help: f.help, list: f.list ? options?.[f.list] : undefined })),
+    ...def.fields.map((f) => ({ key: f.key, label: f.label, help: f.help, list: f.kind === 'yesNo' ? ['Yes', 'No'] : f.list ? options?.[f.list] : undefined })),
   ], [def, options])
   const [file, setFile] = useState<{ name: string; rows: Record<string, string>[] } | null>(null)
   const [plan, setPlan] = useState<OpwBulkResult | null>(null)
@@ -259,7 +264,7 @@ function BulkDialog({ def, canEdit, options, current, onClose, onSaved }: {
   const [error, setError] = useState('')
 
   const download = async (withData: boolean) => {
-    const rows = withData ? current.filter((r) => r.id !== null || def.type === OPW_MASTER.CHANNEL_RULES).map((r) => cols.map((c) => str(r[c.key]))) : []
+    const rows = withData ? current.filter((r) => r.id !== null || def.type === OPW_MASTER.CHANNEL_RULES).map((r) => cols.map((c) => (typeof r[c.key] === 'boolean' ? (r[c.key] ? 'Yes' : 'No') : str(r[c.key])))) : []
     await downloadExcel(`open_po_working_${def.type}_${withData ? 'current' : 'blank'}_${new Date().toISOString().slice(0, 10)}`, [
       { name: 'Fill here', header: cols.map((c) => c.label), rows, lists: cols.flatMap((c, i) => (c.list?.length ? [{ col: i, values: c.list, prompt: c.help }] : [])) },
       { name: 'How to fill', header: ['Column', 'What to enter'], rows: [...cols.map((c) => [c.label, c.help]), ['', ''], ['', T.BULK_SUB]] },
