@@ -15,7 +15,7 @@ export default function BulkLocations({ rights }: { rights: BulkRights }) {
   const qc = useQueryClient()
   const [type, setType] = useState<BulkType>(rights.view[0])
   const [f, setF] = useState(EMPTY)
-  usePincodeFill(f.pincode, (p) => setF((x) => withPincode(x, p)))
+  usePincodeFill(f.pincode, (p, ch) => setF((x) => withPincode(x, p, ch)))
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const list = useQuery({ queryKey: ['bulk', 'locations', type], queryFn: () => listBulkLocations(type) })
   const canAdd = rights.create.includes(type)

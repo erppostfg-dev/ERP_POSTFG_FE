@@ -116,7 +116,7 @@ function ReceiverCard({ n, r, skus, locations, show, onChange, onRemove }: {
   const pinErr = r.address.pincode ? (seen('pin') && !PIN_RE.test(r.address.pincode) ? BULK_TEXT.ERR_PIN : undefined) : need('pin', r.address.pincode, BULK_TEXT.NEED.PIN)
   const cls = (e: string | undefined) => `${input} ${e ? 'border-crit' : ''}`
   const units = skus.reduce((t, s) => t + (receiverQty(r.qty[s.pepCode] ?? '') ?? 0), 0)
-  usePincodeFill(r.where === 'new' ? r.address.pincode : '', (p) => { const a = withPincode(r.address, p); if (a !== r.address) onChange({ address: a }) })
+  usePincodeFill(r.where === 'new' ? r.address.pincode : '', (p, ch) => { const a = withPincode(r.address, p, ch); if (a !== r.address) onChange({ address: a }) })
   return (
     <div className="mt-3 rounded-md border border-line p-3">
       <div className="mb-2 flex items-center gap-2">
@@ -268,8 +268,8 @@ export default function BulkCreateOrder({ types, initial, onClose, onCreated }: 
   }))
   const setI = (patch: Partial<typeof inst>) => setInst((x) => ({ ...x, ...patch }))
   // 2026-12-08: a full pincode fills the state (and an empty city) from our pincode list
-  usePincodeFill(where === 'new' ? address.pincode : '', (p) => setAddress((a) => withPincode(a, p)))
-  usePincodeFill(inst.same ? '' : inst.billing.pincode, (p) => setInst((x) => { const billing = withPincode(x.billing, p); return billing === x.billing ? x : { ...x, billing } }))
+  usePincodeFill(where === 'new' ? address.pincode : '', (p, ch) => setAddress((a) => withPincode(a, p, ch)))
+  usePincodeFill(inst.same ? '' : inst.billing.pincode, (p, ch) => setInst((x) => { const billing = withPincode(x.billing, p, ch); return billing === x.billing ? x : { ...x, billing } }))
   // v2 piece 5a: an Institutional order for a saved customer ('' = details typed as before)
   const [customerId, setCustomerId] = useState<string>(initial?.institution?.customerId ?? '')
   const customers = useQuery({ queryKey: ['bulk', 'customers'], queryFn: listInstCustomers, enabled: type === BULK_TYPE.INSTITUTIONAL })
