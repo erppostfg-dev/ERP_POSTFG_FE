@@ -587,3 +587,75 @@ html.pf-theme-switching *::after {
   .opw-select-pop.pf-pop-in, .opw-select-pop.pf-pop-out { animation-duration: 1ms; }
   .opw-select-arrow { transition: none; }
 }
+
+/* ---- Open PO Working attention design (2026-12-08, user: "it all looks like text all over; show what the user needs") ----
+   Loud only where a person must act: the attention strip (tinted tiles, big numbers, a coloured edge, "Show" filters);
+   calm tiles go grey with a tick. Totals = one quiet line. Help text folds away. Rows with nothing to do step back. */
+.opw-attn { border: 1px solid var(--color-line); border-radius: var(--radius-card); background: var(--color-surface); padding: 14px; }
+.opw-attn-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.opw-attn-title { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; color: var(--color-ink-900); letter-spacing: -0.005em; }
+.opw-attn[data-clear] .opw-attn-title { color: var(--color-ok); }
+.opw-attn-aside { margin-left: auto; font-size: 12px; color: var(--color-ink-600); }
+.opw-attn-pulse { position: relative; width: 8px; height: 8px; border-radius: 999px; background: var(--color-crit); }
+.opw-attn-pulse::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--color-crit); animation: opw-pulse 1.8s ease-out infinite; }
+@keyframes opw-pulse { from { transform: scale(1); opacity: 0.55; } to { transform: scale(2.6); opacity: 0; } }
+.opw-attn-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.opw-attn-item {
+  position: relative; display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px 12px 16px; text-align: left; overflow: hidden;
+  border-radius: 10px; border: 1px solid color-mix(in oklab, var(--t) 28%, var(--color-line));
+  background: color-mix(in oklab, var(--t) 7%, var(--color-surface));
+  transition: transform 160ms ease, box-shadow 220ms ease, border-color 200ms ease, background-color 200ms ease;
+}
+.opw-attn-item::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--t); }
+.opw-attn-item[data-calm] { background: var(--color-surface); border-color: var(--color-line); }
+.opw-attn-item[data-calm]::before { background: color-mix(in oklab, var(--color-ok) 55%, transparent); }
+button.opw-attn-item { cursor: pointer; }
+button.opw-attn-item:hover { transform: translateY(-1px); box-shadow: 0 6px 18px -8px color-mix(in oklab, var(--t) 60%, transparent); border-color: color-mix(in oklab, var(--t) 50%, var(--color-line)); }
+button.opw-attn-item:active { transform: none; }
+button.opw-attn-item[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--t); }
+button.opw-attn-item:focus-visible { outline: 2px solid var(--t); outline-offset: 2px; }
+.opw-attn-icon { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 9px; color: var(--t); background: color-mix(in oklab, var(--t) 15%, var(--color-surface)); }
+.opw-attn-icon svg { width: 16px; height: 16px; }
+.opw-attn-item[data-calm] .opw-attn-icon { color: var(--color-ok); background: color-mix(in oklab, var(--color-ok) 10%, var(--color-surface)); }
+.opw-attn-value { display: block; font-size: 22px; line-height: 1.1; font-weight: 700; color: var(--t); letter-spacing: -0.01em; }
+.opw-attn-item[data-calm] .opw-attn-value { font-size: 15px; font-weight: 600; color: var(--color-ink-400); padding-top: 3px; }
+.opw-attn-label { display: block; margin-top: 3px; font-size: 12.5px; font-weight: 600; color: var(--color-ink-900); }
+.opw-attn-item[data-calm] .opw-attn-label { color: var(--color-ink-600); font-weight: 500; }
+.opw-attn-hint { display: block; margin-top: 1px; font-size: 11.5px; color: var(--color-ink-600); }
+.opw-attn-go { margin-left: auto; align-self: center; display: inline-flex; align-items: center; gap: 2px; font-size: 11.5px; font-weight: 600; color: var(--t); opacity: 0.75; transition: opacity 160ms ease, transform 200ms ease; }
+button.opw-attn-item:hover .opw-attn-go { opacity: 1; transform: translateX(2px); }
+
+.opw-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; font-size: 12.5px; color: var(--color-ink-600); }
+.opw-summary-v { font-weight: 700; color: var(--color-ink-900); }
+
+.opw-help-btn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px 4px 6px; margin-left: -6px; border-radius: 7px; font-size: 12px; font-weight: 600; color: var(--color-ink-600); transition: color 160ms ease, background-color 160ms ease; }
+.opw-help-btn:hover { color: var(--color-primary); background: color-mix(in oklab, var(--color-primary) 7%, transparent); }
+.opw-help-arrow { transition: transform 260ms cubic-bezier(0.16, 1, 0.3, 1); }
+.opw-help[data-open] .opw-help-arrow { transform: rotate(180deg); }
+.opw-help-body { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 320ms cubic-bezier(0.16, 1, 0.3, 1), opacity 240ms ease; }
+.opw-help[data-open] .opw-help-body { grid-template-rows: 1fr; opacity: 1; }
+.opw-help-text { margin-top: 6px; max-width: 64rem; padding: 10px 12px; border-left: 3px solid color-mix(in oklab, var(--color-primary) 35%, var(--color-line)); border-radius: 0 8px 8px 0; background: var(--color-canvas); font-size: 12.5px; line-height: 1.6; color: var(--color-ink-600); }
+
+.opw-heading { display: flex; align-items: flex-end; gap: 12px; margin-bottom: 10px; }
+.opw-heading h3 { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; color: var(--color-ink-900); letter-spacing: -0.005em; }
+.opw-heading[data-tone] h3::before { content: ""; width: 3px; height: 14px; border-radius: 2px; background: var(--t); }
+.opw-heading-sub { margin-top: 2px; font-size: 12px; color: var(--color-ink-600); }
+
+/* the decision on top of a PO drawer */
+.opw-hero { display: grid; gap: 14px; grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)); padding: 16px; border-radius: var(--radius-card);
+  border: 1px solid color-mix(in oklab, var(--t) 30%, var(--color-line)); background: color-mix(in oklab, var(--t) 6%, var(--color-surface)); }
+.opw-hero-k { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-ink-600); }
+.opw-hero-v { margin-top: 4px; font-size: 17px; font-weight: 700; line-height: 1.2; color: var(--color-ink-900); }
+.opw-hero-main .opw-hero-v { font-size: 20px; color: var(--t); }
+.opw-hero-s { margin-top: 2px; font-size: 12px; color: var(--color-ink-600); }
+@media (max-width: 640px) { .opw-hero { grid-template-columns: 1fr 1fr; } .opw-hero-main { grid-column: 1 / -1; } }
+
+/* rows with nothing to decide step back */
+.opw tr.opw-row-quiet > td { color: var(--color-ink-400); }
+.opw tr.opw-row-quiet > td :is(.text-ink-900, .font-medium, .font-semibold) { color: var(--color-ink-600); }
+.opw tr.opw-row-quiet:hover > td { color: var(--color-ink-600); }
+
+@media (prefers-reduced-motion: reduce) {
+  .opw-attn-pulse::after { animation: none; }
+  .opw-help-body, .opw-help-arrow, .opw-attn-item { transition: none; }
+}

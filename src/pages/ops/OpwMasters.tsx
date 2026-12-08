@@ -21,7 +21,7 @@ import { useCanEditOpwRules } from '../../lib/opwFinal'
 import type { ColKind } from '../../lib/ops'
 import { useUrlParam } from '../../lib/urlState'
 import { Timeline } from './ShipmentHistory'
-import { OpwBadge as Badge, OpwLoading, OpwSeg, OpwSelect } from './OpwUi'
+import { OpwBadge as Badge, OpwHelp, OpwLoading, OpwSeg, OpwSelect } from './OpwUi'
 
 /*
  * Open PO Working > Masters & settings (2026-12-02, step 1): the masters the engine reads (channel rules, warehouses,
@@ -49,9 +49,9 @@ export default function OpwMasters() {
   const def = opwMasterDef(view)
   return (
     <div className="space-y-4">
-      <p className="text-[12.5px] text-ink-600">{T.TAB_SUB}</p>
+      <OpwHelp>{T.TAB_SUB}</OpwHelp>
       <OpwSeg value={view} onChange={setView} options={views} />
-      {!canEdit && <div className="text-[12px] text-ink-400">{T.VIEW_ONLY}</div>}
+      {!canEdit && <div><Badge tone="neutral">{T.VIEW_ONLY}</Badge></div>}
       {options.error && <div className="text-[12.5px] text-crit">{errorText(options.error)}</div>}
       {def ? <MasterView key={def.type} def={def} canEdit={canEdit} options={options.data} /> : <SettingsView canEdit={canEdit} />}
     </div>

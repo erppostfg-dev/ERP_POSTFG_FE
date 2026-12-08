@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Gauge, Info, RefreshCw } from 'lucide-react'
+import { AlertTriangle, Gauge, PackageX, RefreshCw, Settings2 } from 'lucide-react'
 import { getOpwCapacity, getOpwCapacityPos, type OpwCapacity as Cap } from '../../api/poWorking'
-import { Button, Card, Drawer } from '../../components/ui'
+import { Button, Drawer } from '../../components/ui'
 import { OPW_CAP_COL, OPW_CAP_TEXT as T, OPW_CAP_UNIT, OPW_OPTION_LABEL, OPW_TAG, type OpwCapUnit } from '../../constants/poWorking'
 import { errorText } from '../../lib/friendlyError'
-import { OpwBadge as Badge, OpwChip, OpwEmpty, OpwLabel, OpwLoading, OpwNote, OpwSeg, OpwFade } from './OpwUi'
+import { OpwAttention, OpwBadge as Badge, OpwChip, OpwEmpty, OpwHelp, OpwLabel, OpwLoading, OpwNote, OpwSeg, OpwFade } from './OpwUi'
 
 /*
  * Open PO Working > Table capacity (step 8, 2026-12-07): the design's grid (figma-make-postfg-erp TableCapacity.tsx) on
@@ -37,10 +37,13 @@ export default function OpwCapacity({ onOpenPo }: { onOpenPo: (uid: number) => v
   const asTables = unit === OPW_CAP_UNIT.TABLES && !!per
   const fmt = (v: number | undefined) => (!v ? '' : asTables ? (v / per).toFixed(1) : num(v))
   const colName = (c: string) => (d.days.includes(c) ? dayLabel(c) : T.COL[c] ?? c)
+  const unsolved = Object.values(d.status.unsolved).reduce((a, v) => a + (v ?? 0), 0)
+  const overCap = d.perDay.reduce((a, p) => a + p.capacityShortPos, 0)
+  const fullDays = d.perDay.filter((p) => p.capacityShortPos > 0).length
 
   return (
     <div className="space-y-5">
-      <p className="max-w-4xl text-[12.5px] leading-relaxed text-ink-600">{T.SUB}</p>
+      <OpwHelp>{T.SUB} {T.HOW}</OpwHelp>
       <div className="flex flex-wrap items-center gap-2">
         <OpwLabel className="mr-1">Warehouse</OpwLabel>
         {[ALL, ...d.warehouses.map((w) => w.code)].map((w) => (
@@ -55,12 +58,13 @@ export default function OpwCapacity({ onOpenPo }: { onOpenPo: (uid: number) => v
         </div>
       </div>
 
-      <Card className="flex flex-wrap items-center gap-x-6 gap-y-1.5 px-4 py-3 text-[12.5px] text-ink-600">
-        {d.capacity.units !== null && d.capacity.tables !== null && per !== null
-          ? <span className="font-semibold text-ink-900">{T.CAPACITY(d.capacity.tables, per, d.capacity.units)}</span> : null}
-        {d.capacity.notSet.length > 0 && <span className="text-warn">{T.NOT_SET(d.capacity.notSet.join(', '))}</span>}
-        <span className="flex items-center gap-1.5 text-[11.5px] text-ink-600"><Info className="size-3.5" />{T.HOW}</span>
-      </Card>
+      {d.run && <OpwAttention
+        aside={d.capacity.units !== null && d.capacity.tables !== null && per !== null ? <b className="text-ink-900">{T.CAPACITY(d.capacity.tables, per, d.capacity.units)}</b> : undefined}
+        items={[
+          { key: 'unsolved', tone: 'crit', icon: <PackageX />, value: num(unsolved), count: unsolved, label: `${T.ROW.UNSOLVED} units`, hint: T.ROW_HELP.unsolved },
+          { key: 'full', tone: 'warn', icon: <AlertTriangle />, value: num(overCap), count: overCap, label: 'POs pushed by full packing tables', hint: `${num(fullDays)} day(s) over capacity` },
+          { key: 'notset', tone: 'warn', icon: <Settings2 />, value: num(d.capacity.notSet.length), count: d.capacity.notSet.length, label: 'Warehouses without packing tables', hint: d.capacity.notSet.join(', ') },
+        ]} />}
 
       {!d.run ? (
         <OpwEmpty icon={<Gauge className="size-5" />} title={T.NOT_RUN_TITLE} sub={T.NOT_RUN_SUB} />
