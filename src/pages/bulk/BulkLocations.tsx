@@ -4,6 +4,7 @@ import { ApiError } from '../../api/client'
 import { addBulkLocation, listBulkLocations, type BulkRights } from '../../api/bulkOrders'
 import { PageTitle } from '../../components/ui'
 import { BULK_TEXT, BULK_TYPE_LABEL, type BulkType } from '../../constants/bulkOrders'
+import { usePincodeFill, withPincode } from '../../lib/pincodeFill'
 
 /* Bulk Orders portal: saved delivery locations per type (also saved from the order form). */
 
@@ -14,6 +15,7 @@ export default function BulkLocations({ rights }: { rights: BulkRights }) {
   const qc = useQueryClient()
   const [type, setType] = useState<BulkType>(rights.view[0])
   const [f, setF] = useState(EMPTY)
+  usePincodeFill(f.pincode, (p) => setF((x) => withPincode(x, p)))
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const list = useQuery({ queryKey: ['bulk', 'locations', type], queryFn: () => listBulkLocations(type) })
   const canAdd = rights.create.includes(type)
@@ -43,9 +45,9 @@ export default function BulkLocations({ rights }: { rights: BulkRights }) {
           <div className="grid gap-2 md:grid-cols-6">
             <input className={`${input} md:col-span-2`} placeholder={BULK_TEXT.LABEL} value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} />
             <input className={`${input} md:col-span-4`} placeholder={BULK_TEXT.ADDRESS_LINE} value={f.line} onChange={(e) => setF({ ...f, line: e.target.value })} />
+            <input className={input} inputMode="numeric" maxLength={6} placeholder={BULK_TEXT.PINCODE} value={f.pincode} onChange={(e) => setF({ ...f, pincode: e.target.value.trim() })} />
             <input className={`${input} md:col-span-2`} placeholder={BULK_TEXT.CITY} value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} />
-            <input className={`${input} md:col-span-2`} placeholder={BULK_TEXT.STATE} value={f.state} onChange={(e) => setF({ ...f, state: e.target.value })} />
-            <input className={input} inputMode="numeric" maxLength={6} placeholder={BULK_TEXT.PINCODE} value={f.pincode} onChange={(e) => setF({ ...f, pincode: e.target.value })} />
+            <input className={`${input} md:col-span-2`} placeholder={BULK_TEXT.STATE} title={BULK_TEXT.STATE_FROM_PIN} value={f.state} onChange={(e) => setF({ ...f, state: e.target.value })} />
             <button disabled={!ok || add.isPending} onClick={() => { setMsg(null); add.mutate() }} className="rounded-md bg-primary px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-50">{BULK_TEXT.SAVE}</button>
           </div>
           {msg && <div className={`mt-2 text-[12px] ${msg.ok ? 'text-ok' : 'text-crit'}`}>{msg.text}</div>}
