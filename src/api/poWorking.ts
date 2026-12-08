@@ -30,7 +30,7 @@ export interface OpwBulkRow { row: number; key: string; status: 'new' | 'update'
 export interface OpwBulkResult { rows: OpwBulkRow[]; counts: Record<OpwBulkRow['status'], number> }
 
 export interface OpwSettings {
-  b2bMinShelfMonths: number; b2cReplenishDays: number; recallCostPerUnit: number; transferDays: number; ftlMinKg: number; dailyRunTime: string
+  b2bMinShelfMonths: number; b2cReplenishDays: number; replenishDaysMwhToCwh: number; replenishDaysMarketplace: number; recallCostPerUnit: number; transferDays: number; ftlMinKg: number; dailyRunTime: string
   /** Step 6: option order on the same loss, comma-separated (hold,transfer,appointment_change,cancel_short). */
   tieOrderB2b: string; tieOrderB2c: string
   /** Step 7: reasons for an override, ';'-separated. */
