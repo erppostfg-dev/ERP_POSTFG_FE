@@ -21,7 +21,7 @@ import { useCanEditOpwRules } from '../../lib/opwFinal'
 import type { ColKind } from '../../lib/ops'
 import { useUrlParam } from '../../lib/urlState'
 import { Timeline } from './ShipmentHistory'
-import { OpwBadge as Badge, OpwLoading, OpwSeg } from './OpwUi'
+import { OpwBadge as Badge, OpwLoading, OpwSeg, OpwSelect } from './OpwUi'
 
 /*
  * Open PO Working > Masters & settings (2026-12-02, step 1): the masters the engine reads (channel rules, warehouses,
@@ -195,18 +195,18 @@ export function RowForm({ def, row, preset, options, onClose, onSaved, onConflic
   const keyInput = (k: OpwMasterDef['keys'][number]) => {
     if (!adding || (row && row.id === null) || preset?.[k.key]) return <div className="flex h-9 items-center font-mono text-[13px] text-ink-900">{row ? str(row[k.fileKey]) : keys[k.key]}</div>
     const set = (v: string) => setKeys({ ...keys, [k.key]: v })
-    if (k.pick === 'channel') return <select value={keys[k.key]} onChange={(e) => set(e.target.value)} className={inputCls}><option value="">—</option>{options?.channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
-    if (k.pick === 'facility') return <select value={keys[k.key]} onChange={(e) => set(e.target.value)} className={inputCls}><option value="">—</option>{options?.facilities.map((f) => <option key={f.id} value={f.id}>{f.code}</option>)}</select>
-    if (k.pick === 'facilityCode') return <select value={keys[k.key]} onChange={(e) => set(e.target.value)} className={inputCls}><option value="">—</option>{options?.facilities.map((f) => <option key={f.id} value={f.code}>{f.code}</option>)}</select>
-    if (k.pick === 'rateCity') return <select value={keys[k.key]} onChange={(e) => set(e.target.value)} className={inputCls}><option value="">—</option>{options?.rateCities.map((z) => <option key={z}>{z}</option>)}</select>
+    if (k.pick === 'channel') return <OpwSelect value={String(keys[k.key])} onChange={set} emptyLabel="—" options={(options?.channels ?? []).map((c) => ({ value: String(c.id), label: c.name }))} />
+    if (k.pick === 'facility') return <OpwSelect value={String(keys[k.key])} onChange={set} emptyLabel="—" options={(options?.facilities ?? []).map((f) => ({ value: String(f.id), label: f.code }))} />
+    if (k.pick === 'facilityCode') return <OpwSelect value={String(keys[k.key])} onChange={set} emptyLabel="—" options={(options?.facilities ?? []).map((f) => f.code)} />
+    if (k.pick === 'rateCity') return <OpwSelect value={String(keys[k.key])} onChange={set} emptyLabel="—" options={options?.rateCities ?? []} />
     return <input value={keys[k.key]} onChange={(e) => set(e.target.value)} className={inputCls} placeholder={k.help} />
   }
   const fieldInput = (f: OpwField) => {
     const set = (v: string) => setVals({ ...vals, [f.key]: v })
-    if (f.kind === 'yesNo') return <select value={vals[f.key]} onChange={(e) => set(e.target.value)} className={inputCls}><option value="">—</option><option>Yes</option><option>No</option></select>
+    if (f.kind === 'yesNo') return <OpwSelect value={String(vals[f.key])} onChange={set} emptyLabel="—" options={['Yes', 'No']} />
     if (f.kind === 'oneOf') {
       const list = (f.list && options?.[f.list]) ?? []
-      return <select value={vals[f.key]} onChange={(e) => set(e.target.value)} className={inputCls}><option value="">—</option>{list.map((v) => <option key={v}>{v}</option>)}</select>
+      return <OpwSelect value={String(vals[f.key])} onChange={set} emptyLabel="—" options={list} />
     }
     if (f.kind === 'date') return <input type="date" value={vals[f.key]} onChange={(e) => set(e.target.value)} className={`${inputCls} w-48`} />
     if (f.kind === 'int') return <input type="number" min={f.min} max={f.max} step={1} value={vals[f.key]} onChange={(e) => set(e.target.value)} className={`${inputCls} tnum`} />
@@ -473,9 +473,7 @@ function TieOrder({ value, disabled, onChange }: { value: string; disabled: bool
       {list.map((opt, i) => (
         <div key={i} className="flex items-center gap-2">
           <span className="w-5 text-right text-[12px] tnum text-ink-400">{i + 2}</span>
-          <select disabled={disabled} value={opt} onChange={(e) => set(i, e.target.value)} className={`${inputCls} w-56`}>
-            {OPW_TIE_OPTIONS.map((o) => <option key={o} value={o}>{OPW_OPTION_LABEL[o] ?? o}</option>)}
-          </select>
+          <OpwSelect className="w-56" disabled={disabled} value={opt} onChange={(v) => set(i, v)} options={OPW_TIE_OPTIONS.map((o) => ({ value: o, label: OPW_OPTION_LABEL[o] ?? o }))} />
         </div>
       ))}
       <div className="text-[11px] text-ink-400">{OPW_RECO_TEXT.TIE_HELP}</div>

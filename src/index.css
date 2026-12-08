@@ -473,8 +473,8 @@ html.pf-theme-switching *::after {
    a full-width slide, no backdrop blur (blur under a fading layer stutters). The out times stay = DRAWER_MS 300 / MODAL_MS
    240 in components/ui.tsx (the element is removed then). Only inside .opw; other pages keep theirs. */
 .opw { --opw-ease-in: cubic-bezier(0.16, 1, 0.3, 1); --opw-ease-out: cubic-bezier(0.4, 0, 0.2, 1); }
-@keyframes opw-drawer-in { from { transform: translateX(64px); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes opw-drawer-out { from { transform: none; opacity: 1; } to { transform: translateX(64px); opacity: 0; } }
+@keyframes opw-drawer-in { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes opw-drawer-out { from { transform: none; } to { transform: translateX(100%); } }
 @keyframes opw-modal-in { from { transform: translateY(12px) scale(0.98); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes opw-modal-out { from { transform: none; opacity: 1; } to { transform: translateY(8px) scale(0.985); opacity: 0; } }
 @keyframes opw-fade-in { from { opacity: 0; } to { opacity: 1; } }
@@ -482,8 +482,8 @@ html.pf-theme-switching *::after {
 .opw .backdrop-blur-\[1px\] { backdrop-filter: none; -webkit-backdrop-filter: none; }
 .opw .pf-backdrop-in { animation: opw-fade-in 380ms ease-out; }
 .opw .pf-backdrop-out { animation: opw-fade-out 240ms ease-out forwards; }
-.opw .pf-drawer-in { animation: opw-drawer-in 480ms var(--opw-ease-in); will-change: transform, opacity; }
-.opw .pf-drawer-out { animation: opw-drawer-out 300ms var(--opw-ease-out) forwards; will-change: transform, opacity; }
+.opw .pf-drawer-in { animation: opw-drawer-in 560ms cubic-bezier(0.22, 1, 0.36, 1) both; will-change: transform; }
+.opw .pf-drawer-out { animation: opw-drawer-out 300ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards; will-change: transform; }
 .opw .pf-modal-in { animation: opw-modal-in 440ms var(--opw-ease-in); will-change: transform, opacity; }
 .opw .pf-modal-out { animation: opw-modal-out 240ms var(--opw-ease-out) forwards; will-change: transform, opacity; }
 .opw .pf-pop-in { animation-duration: 200ms; animation-timing-function: var(--opw-ease-in); }
@@ -538,4 +538,44 @@ html.pf-theme-switching *::after {
   .opw .pf-drawer-in, .opw .pf-drawer-out, .opw .pf-modal-in, .opw .pf-modal-out, .opw .pf-backdrop-in, .opw .pf-backdrop-out,
   .opw-stagger > *, .opw-enter { animation-duration: 1ms; animation-delay: 0ms; }
   [data-ready] > .opw-seg-thumb, [data-ready] > .opw-tabs-bar { transition: none; }
+}
+
+/* ---- Open PO Working dropdown (OpwSelect; 2026-12-08, user: "dropdowns smooth; text and design should blend") ----
+   The field looks like the other inputs; the arrow turns; the list eases open from the field with a soft shadow; the
+   row under the pointer / keys is tinted with the accent, the picked one is bold with a tick. Light + dark from tokens. */
+.opw-select { position: relative; }
+.opw-select-btn {
+  display: flex; width: 100%; height: 36px; align-items: center; gap: 8px; padding: 0 10px 0 12px; text-align: left;
+  font-size: 13px; font-weight: 500; color: var(--color-ink-900); cursor: pointer;
+  background: var(--color-surface); border: 1px solid var(--color-line); border-radius: var(--radius);
+  transition: border-color 180ms ease, box-shadow 220ms ease, background-color 180ms ease;
+}
+.opw-select-btn:hover:not(:disabled) { border-color: color-mix(in oklab, var(--color-primary) 40%, var(--color-line)); }
+.opw-select-btn:focus-visible, .opw-select-btn[data-open] {
+  outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-primary) 16%, transparent);
+}
+.opw-select-btn:disabled { cursor: not-allowed; opacity: 0.6; background: var(--color-alt); }
+.opw-select-arrow { color: var(--color-ink-400); transition: transform 260ms cubic-bezier(0.16, 1, 0.3, 1), color 180ms ease; }
+.opw-select-btn[data-open] .opw-select-arrow { transform: rotate(180deg); color: var(--color-primary); }
+.opw-select-pop.opw-select-pop {
+  margin-top: 6px; padding: 4px; border-color: color-mix(in oklab, var(--color-ink-400) 30%, var(--color-line));
+  box-shadow: 0 12px 32px -8px rgb(0 0 0 / 0.22), 0 2px 6px rgb(0 0 0 / 0.08);
+}
+@keyframes opw-list-in { from { opacity: 0; transform: translateY(-6px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes opw-list-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-4px) scale(0.985); } }
+.opw-select-pop.pf-pop-in { animation: opw-list-in 220ms cubic-bezier(0.16, 1, 0.3, 1); }
+.opw-select-pop.pf-pop-out { animation: opw-list-out 150ms cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+.opw-select-search {
+  display: flex; align-items: center; gap: 8px; margin: 0 0 4px; padding: 6px 8px; border-bottom: 1px solid var(--color-line);
+}
+.opw-select-search input { width: 100%; background: transparent; outline: none; font-size: 13px; color: var(--color-ink-900); }
+.opw-select-opt {
+  display: flex; width: 100%; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 6px; text-align: left;
+  font-size: 13px; color: var(--color-ink-900); transition: background-color 140ms ease, color 140ms ease;
+}
+.opw-select-opt[data-active] { background: color-mix(in oklab, var(--color-primary) 10%, transparent); }
+.opw-select-opt[aria-selected='true'] { font-weight: 600; color: var(--color-primary); }
+@media (prefers-reduced-motion: reduce) {
+  .opw-select-pop.pf-pop-in, .opw-select-pop.pf-pop-out { animation-duration: 1ms; }
+  .opw-select-arrow { transition: none; }
 }

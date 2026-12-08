@@ -10,7 +10,7 @@ import { PATHS } from '../../constants/pages'
 import { OPW_EDIT_ROLES, OPW_STOCK_TEXT as T } from '../../constants/poWorking'
 import { errorText } from '../../lib/friendlyError'
 import type { ColKind } from '../../lib/ops'
-import { OpwBadge as Badge, OpwFade, OpwNote, OpwSeg } from './OpwUi'
+import { OpwBadge as Badge, OpwFade, OpwNote, OpwSeg, OpwSelect } from './OpwUi'
 
 /*
  * Open PO Working > Daily stock (2026-12-07, step 2): what the engine will allocate from. Read only: the mother
@@ -116,10 +116,8 @@ export default function OpwStock() {
       {s?.current && (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <select value={warehouse} onChange={(e) => { setWarehouse(e.target.value); setPages(1) }} className={`${inputCls} w-48`}>
-              <option value="">{T.ALL_WAREHOUSES}</option>
-              {(data?.warehouses ?? []).map((w) => <option key={w.code} value={w.code}>{w.code}</option>)}
-            </select>
+            <OpwSelect className="w-56" label={T.ALL_WAREHOUSES} value={warehouse} emptyLabel={T.ALL_WAREHOUSES} onChange={(v) => { setWarehouse(v); setPages(1) }}
+              options={(data?.warehouses ?? []).map((w) => ({ value: w.code, label: w.code }))} />
             <OpwSeg value={only} onChange={(v) => { setOnly(v); setPages(1) }} options={[{ key: '', label: T.ONLY_ALL }, { key: 'short', label: T.ONLY_SHORT }, { key: 'leftOut', label: T.ONLY_LEFT_OUT }]} />
             <input value={q} onChange={(e) => { setQ(e.target.value); setPages(1) }} placeholder={T.SEARCH} className={`${inputCls} w-56`} />
             <span className="text-[11.5px] text-ink-600" title={T.LEFT_OUT_HELP}>{T.LEFT_OUT_HELP}</span>
