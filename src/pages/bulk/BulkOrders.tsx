@@ -142,10 +142,10 @@ export default function BulkOrders({ rights, mode = 'orders' }: { rights: BulkRi
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[860px] text-left">
+            <table className="w-full min-w-[1000px] text-left">
               <thead className="bg-alt/60 text-[11px] font-semibold uppercase tracking-wide text-ink-600">
                 <tr>
-                  {[BULK_TEXT.COL_PO, BULK_TEXT.COL_BUYER, BULK_TEXT.COL_ITEMS, BULK_TEXT.COL_NEEDED, BULK_TEXT.COL_LOCATION, BULK_TEXT.COL_VALUE, BULK_TEXT.COL_STATUS, ''].map((h, i) => (
+                  {[BULK_TEXT.COL_PO, BULK_TEXT.COL_BUYER, BULK_TEXT.COL_ITEMS, BULK_TEXT.COL_NEEDED, BULK_TEXT.COL_LOCATION, BULK_TEXT.COL_RECEIVER, BULK_TEXT.COL_VALUE, BULK_TEXT.COL_STATUS, ''].map((h, i) => (
                     <th key={i} className={`px-3 py-2 ${h === BULK_TEXT.COL_VALUE ? 'text-right' : ''}`}>{h}</th>
                   ))}
                 </tr>
@@ -158,6 +158,7 @@ export default function BulkOrders({ rights, mode = 'orders' }: { rights: BulkRi
                     <td className="px-3 py-2.5"><div className="font-medium tnum">{o.totalUnits} {BULK_TEXT.TOTAL_UNITS}</div><div className="text-[11px] text-ink-600">{o.lineCount} SKU{o.lineCount === 1 ? '' : 's'}</div></td>
                     <td className="px-3 py-2.5 whitespace-nowrap">{o.neededBy ? day(o.neededBy) : "–"}</td>
                     <td className="px-3 py-2.5"><div className="max-w-[220px] truncate">{o.location.label ?? o.location.address.line}</div><div className="text-[11px] text-ink-600">{o.location.address.city} {o.location.address.pincode}</div></td>
+                    <td className="px-3 py-2.5"><div className="max-w-[180px] truncate font-medium text-ink-900">{o.receiverName || '–'}</div><div className="font-mono text-[11px] text-ink-600">{o.receiverPhone}</div>{o.receiverCount > 1 && <div className="text-[11px] font-medium text-primary">{BULK_TEXT.MORE_RECEIVERS(o.receiverCount - 1)}</div>}</td>
                     <td className="px-3 py-2.5 text-right tnum">{bulkHidesMoney(o.type) ? <span className="text-ink-600">{BULK_TEXT.FREE_ORDER}</span> : rupees(o.totalValue)}</td>
                     <td className="px-3 py-2.5"><Badge tone={BULK_STATUS_TONE[o.status] ?? 'neutral'}>{BULK_STATUS_LABEL[o.status] ?? o.status}</Badge>
                       {o.tracking && <div className="mt-0.5 text-[11px] text-ink-600">{[o.tracking.courier, o.tracking.courierStatus, o.tracking.awb].filter(Boolean).join(' · ')}</div>}</td>
