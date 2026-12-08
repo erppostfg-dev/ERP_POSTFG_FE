@@ -387,6 +387,9 @@ export const lookupPincode = async (pin: string): Promise<PincodeInfo | null> =>
   }
 }
 
+/** The 36 states an address may carry (2026-12-08, State dropdown). */
+export const listBulkStates = () => api<string[]>(BULK_ENDPOINT.STATES)
+
 export const listBulkLocations = (type: BulkType) => api<BulkLocation[]>(`${BULK_ENDPOINT.LOCATIONS}${qs({ type })}`)
 
 export const addBulkLocation = (input: { type: BulkType; label: string; address: BulkAddress }) =>

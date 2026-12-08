@@ -7,6 +7,7 @@ import { bulkDuplicateCheck, checkBulkReceivers, createBulkOrder, listBulkLocati
 import { Modal } from '../../components/ui'
 import { GroupedSelect } from '../../components/pickers'
 import { usePincodeFill, withPincode } from '../../lib/pincodeFill'
+import { StateSelect } from '../../components/StateSelect'
 import { BULK_INSTITUTION_RE, BULK_STATUS, bulkHidesMoney, isMarketingLike, BULK_LINE_TOTAL_MIN, BULK_LIMIT, BULK_MODES, BULK_PRIORITIES, BULK_TEXT, BULK_TYPE, BULK_TYPE_LABEL, BULK_FAST_TRACK, BULK_PURPOSE_TYPES, type BulkType } from '../../constants/bulkOrders'
 import { formProblems } from '../../lib/bulkForm'
 import { readGrid, receiverErrorsCsv, receiverQty, receiverTemplateCsv, rowsFromGrid } from '../../lib/bulkReceivers'
@@ -135,7 +136,7 @@ function ReceiverCard({ n, r, skus, locations, show, onChange, onRemove }: {
             <Field label={BULK_TEXT.ADDRESS_LINE} wide required error={need('line', r.address.line, BULK_TEXT.NEED.ADDRESS)}><input className={cls(need('line', r.address.line, BULK_TEXT.NEED.ADDRESS))} value={r.address.line} onBlur={leave('line')} onChange={(e) => onChange({ address: { ...r.address, line: e.target.value } })} /></Field>
             <Field label={BULK_TEXT.PINCODE} required error={pinErr}><input inputMode="numeric" maxLength={6} className={cls(pinErr)} value={r.address.pincode} onBlur={leave('pin')} onChange={(e) => onChange({ address: { ...r.address, pincode: e.target.value.trim() } })} /></Field>
             <Field label={BULK_TEXT.CITY} required error={need('city', r.address.city, BULK_TEXT.NEED.CITY)}><input className={cls(need('city', r.address.city, BULK_TEXT.NEED.CITY))} value={r.address.city} onBlur={leave('city')} onChange={(e) => onChange({ address: { ...r.address, city: e.target.value } })} /></Field>
-            <Field label={BULK_TEXT.STATE} hint={BULK_TEXT.STATE_FROM_PIN} required error={need('state', r.address.state, BULK_TEXT.NEED.STATE)}><input className={cls(need('state', r.address.state, BULK_TEXT.NEED.STATE))} value={r.address.state} onBlur={leave('state')} onChange={(e) => onChange({ address: { ...r.address, state: e.target.value } })} /></Field>
+            <Field label={BULK_TEXT.STATE} hint={BULK_TEXT.STATE_FROM_PIN} required error={need('state', r.address.state, BULK_TEXT.NEED.STATE)}><StateSelect className={cls(need('state', r.address.state, BULK_TEXT.NEED.STATE))} value={r.address.state} onBlur={leave('state')} onChange={(state) => onChange({ address: { ...r.address, state } })} /></Field>
             <Field label={BULK_TEXT.SAVE_AS} hint={BULK_TEXT.SAVE_AS_HINT}><input className={input} value={r.saveAs} onChange={(e) => onChange({ saveAs: e.target.value })} /></Field>
           </>
         )}
@@ -653,7 +654,7 @@ export default function BulkCreateOrder({ types, initial, onClose, onCreated }: 
                 <Field label={BULK_TEXT.ADDRESS_LINE} wide required error={req('addr.line', address.line, BULK_TEXT.NEED.ADDRESS)}><input className={`${input} ${red(req('addr.line', address.line, BULK_TEXT.NEED.ADDRESS))}`} value={address.line} onBlur={leave('addr.line')} onChange={(e) => setAddress({ ...address, line: e.target.value })} /></Field>
                 <Field label={BULK_TEXT.PINCODE} required error={pinErr(address.pincode, 'addr.pin')}><input inputMode="numeric" maxLength={6} className={`${input} ${red(pinErr(address.pincode, 'addr.pin'))}`} value={address.pincode} onBlur={leave('addr.pin')} onChange={(e) => setAddress({ ...address, pincode: e.target.value.trim() })} /></Field>
                 <Field label={BULK_TEXT.CITY} required error={req('addr.city', address.city, BULK_TEXT.NEED.CITY)}><input className={`${input} ${red(req('addr.city', address.city, BULK_TEXT.NEED.CITY))}`} value={address.city} onBlur={leave('addr.city')} onChange={(e) => setAddress({ ...address, city: e.target.value })} /></Field>
-                <Field label={BULK_TEXT.STATE} hint={BULK_TEXT.STATE_FROM_PIN} required error={req('addr.state', address.state, BULK_TEXT.NEED.STATE)}><input className={`${input} ${red(req('addr.state', address.state, BULK_TEXT.NEED.STATE))}`} value={address.state} onBlur={leave('addr.state')} onChange={(e) => setAddress({ ...address, state: e.target.value })} /></Field>
+                <Field label={BULK_TEXT.STATE} hint={BULK_TEXT.STATE_FROM_PIN} required error={req('addr.state', address.state, BULK_TEXT.NEED.STATE)}><StateSelect className={`${input} ${red(req('addr.state', address.state, BULK_TEXT.NEED.STATE))}`} value={address.state} onBlur={leave('addr.state')} onChange={(state) => setAddress({ ...address, state })} /></Field>
                 <Field label={BULK_TEXT.SAVE_AS} hint={BULK_TEXT.SAVE_AS_HINT}><input className={input} value={saveAs} onChange={(e) => setSaveAs(e.target.value)} /></Field>
               </>
             ) : saved && (
@@ -733,7 +734,7 @@ export default function BulkCreateOrder({ types, initial, onClose, onCreated }: 
                     <Field label={BULK_TEXT.BILLING_LINE} wide required error={req('bill.line', inst.billing.line, BULK_TEXT.NEED.BILLING_ADDRESS)}><input className={`${input} ${red(req('bill.line', inst.billing.line, BULK_TEXT.NEED.BILLING_ADDRESS))}`} value={inst.billing.line} onBlur={leave('bill.line')} onChange={(e) => setI({ billing: { ...inst.billing, line: e.target.value } })} /></Field>
                     <Field label={BULK_TEXT.PINCODE} required error={pinErr(inst.billing.pincode, 'bill.pin')}><input inputMode="numeric" maxLength={6} className={`${input} ${red(pinErr(inst.billing.pincode, 'bill.pin'))}`} value={inst.billing.pincode} onBlur={leave('bill.pin')} onChange={(e) => setI({ billing: { ...inst.billing, pincode: e.target.value.trim() } })} /></Field>
                     <Field label={BULK_TEXT.CITY} required error={req('bill.city', inst.billing.city, BULK_TEXT.NEED.CITY)}><input className={`${input} ${red(req('bill.city', inst.billing.city, BULK_TEXT.NEED.CITY))}`} value={inst.billing.city} onBlur={leave('bill.city')} onChange={(e) => setI({ billing: { ...inst.billing, city: e.target.value } })} /></Field>
-                    <Field label={BULK_TEXT.STATE} hint={BULK_TEXT.STATE_FROM_PIN} required error={req('bill.state', inst.billing.state, BULK_TEXT.NEED.STATE)}><input className={`${input} ${red(req('bill.state', inst.billing.state, BULK_TEXT.NEED.STATE))}`} value={inst.billing.state} onBlur={leave('bill.state')} onChange={(e) => setI({ billing: { ...inst.billing, state: e.target.value } })} /></Field>
+                    <Field label={BULK_TEXT.STATE} hint={BULK_TEXT.STATE_FROM_PIN} required error={req('bill.state', inst.billing.state, BULK_TEXT.NEED.STATE)}><StateSelect className={`${input} ${red(req('bill.state', inst.billing.state, BULK_TEXT.NEED.STATE))}`} value={inst.billing.state} onBlur={leave('bill.state')} onChange={(state) => setI({ billing: { ...inst.billing, state } })} /></Field>
                   </>
                 )}
               </div>}
