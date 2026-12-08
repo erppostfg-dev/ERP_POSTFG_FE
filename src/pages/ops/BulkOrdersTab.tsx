@@ -100,8 +100,8 @@ export function BulkOrdersTab({ onCount, canEdit }: { onCount: (n: number) => vo
       const d = (s: string | null) => (s ? s.slice(0, 10) : '')
       await downloadExcel(`bulk-orders-${view}-${new Date().toISOString().slice(0, 10)}.xlsx`, [{
         name: view === VIEWS.PLACE ? BULK_TEXT.VIEW_TO_PLACE : BULK_TEXT.VIEW_ALL,
-        header: ['PO number', 'Type', 'Status', 'Brand', 'Ordered by', 'Receiver', 'Receivers', 'City', 'Units', 'Value', 'Payment', 'Requested', 'Approved', 'Needed by', 'Sale order'],
-        rows: all.map((o) => [o.poNumber, BULK_TYPE_LABEL[o.type], BULK_STATUS_LABEL[o.status] ?? o.status, o.brand ?? '', o.orderedBy, o.receiverName, o.receiverCount, o.location.address.city,
+        header: ['PO number', 'Type', 'Status', 'Brand', 'Ordered by', 'Receiver', 'Receiver phone', 'Receivers', 'City', 'Units', 'Value', 'Payment', 'Requested', 'Approved', 'Needed by', 'Sale order'],
+        rows: all.map((o) => [o.poNumber, BULK_TYPE_LABEL[o.type], BULK_STATUS_LABEL[o.status] ?? o.status, o.brand ?? '', o.orderedBy, o.receiverName, o.receiverPhone, o.receiverCount, o.location.address.city,
           o.totalUnits, o.totalValue ?? '', o.payment ? BULK_PAYMENT_LABEL[o.payment.status] ?? o.payment.status : '', d(o.createdAt), d(o.decidedAt), o.neededBy ?? '', o.saleOrder?.code ?? '']),
       }])
     } finally {
@@ -147,10 +147,10 @@ export function BulkOrdersTab({ onCount, canEdit }: { onCount: (n: number) => vo
           : !rows.length ? <div className="px-4 py-10 text-center text-[13px] text-ink-600">{q || active ? BULK_TEXT.EMPTY_FILTERED : BULK_TEXT.EMPTY}</div>
           : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1080px] text-left">
+              <table className="w-full min-w-[1220px] text-left">
                 <thead className="bg-alt/60 text-[11px] font-semibold uppercase tracking-wide text-ink-600">
                   <tr>
-                    {[BULK_TEXT.COL_PO, BULK_TEXT.ORDERED_BY, BULK_TEXT.COL_NEEDED, BULK_TEXT.COL_LOCATION, BULK_TEXT.MODE, BULK_TEXT.PRIORITY, BULK_TEXT.COL_ITEMS, BULK_TEXT.COL_VALUE, BULK_TEXT.COL_STATUS, BULK_TEXT.COL_PAYMENT, BULK_TEXT.COL_APPROVED, ''].map((h, i) => (
+                    {[BULK_TEXT.COL_PO, BULK_TEXT.ORDERED_BY, BULK_TEXT.COL_NEEDED, BULK_TEXT.COL_LOCATION, BULK_TEXT.COL_RECEIVER, BULK_TEXT.MODE, BULK_TEXT.PRIORITY, BULK_TEXT.COL_ITEMS, BULK_TEXT.COL_VALUE, BULK_TEXT.COL_STATUS, BULK_TEXT.COL_PAYMENT, BULK_TEXT.COL_APPROVED, ''].map((h, i) => (
                       <th key={i} className={`px-3 py-2 ${h === BULK_TEXT.COL_VALUE ? 'text-right' : ''}`}>{h}</th>
                     ))}
                   </tr>
@@ -162,6 +162,7 @@ export function BulkOrdersTab({ onCount, canEdit }: { onCount: (n: number) => vo
                       <td className="px-3 py-2.5"><div className="font-medium">{o.orderedBy}</div><div className="text-[11px] text-ink-600">{o.createdBy.name}</div></td>
                       <td className="whitespace-nowrap px-3 py-2.5">{o.neededBy ? day(o.neededBy) : "–"}</td>
                       <td className="px-3 py-2.5"><div className="max-w-[200px] truncate">{o.location.label ?? o.location.address.line}</div><div className="text-[11px] text-ink-600">{o.location.address.city} {o.location.address.pincode}</div></td>
+                      <td className="px-3 py-2.5"><div className="max-w-[180px] truncate font-medium">{o.receiverName || '–'}</div><div className="font-mono text-[11px] text-ink-600">{o.receiverPhone}</div>{o.receiverCount > 1 && <div className="text-[11px] font-medium text-primary">{BULK_TEXT.MORE_RECEIVERS(o.receiverCount - 1)}</div>}</td>
                       <td className="px-3 py-2.5">{o.mode ?? '–'}</td>
                       <td className="px-3 py-2.5">{o.priority === 'Fast-track' ? <Badge tone="warn">{o.priority}</Badge> : o.priority}</td>
                       <td className="px-3 py-2.5 tnum">{o.totalUnits} {BULK_TEXT.TOTAL_UNITS}<div className="text-[11px] text-ink-600">{o.lineCount} SKU{o.lineCount === 1 ? '' : 's'}</div></td>
