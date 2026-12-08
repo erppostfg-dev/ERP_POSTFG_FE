@@ -7,7 +7,7 @@ import {
   saveOpwSettings, setOpwRowActive, type OpwBulkResult, type OpwHistoryItem, type OpwOptions, type OpwRow, type OpwSettings, type OpwTextSetting, type OpwValue,
 } from '../../api/poWorking'
 import type { HistoryItem } from '../../api/poOverview'
-import { Badge, Button, Drawer, Modal, PillToggle } from '../../components/ui'
+import { Button, Drawer, Modal } from '../../components/ui'
 import { DataGrid, Field, inputCls, textareaCls } from '../../components/kit'
 import { PATHS } from '../../constants/pages'
 import {
@@ -21,6 +21,7 @@ import { useCanEditOpwRules } from '../../lib/opwFinal'
 import type { ColKind } from '../../lib/ops'
 import { useUrlParam } from '../../lib/urlState'
 import { Timeline } from './ShipmentHistory'
+import { OpwBadge as Badge, OpwLoading, OpwSeg } from './OpwUi'
 
 /*
  * Open PO Working > Masters & settings (2026-12-02, step 1): the masters the engine reads (channel rules, warehouses,
@@ -49,7 +50,7 @@ export default function OpwMasters() {
   return (
     <div className="space-y-4">
       <p className="text-[12.5px] text-ink-600">{T.TAB_SUB}</p>
-      <PillToggle value={view} onChange={setView} options={views} />
+      <OpwSeg value={view} onChange={setView} options={views} />
       {!canEdit && <div className="text-[12px] text-ink-400">{T.VIEW_ONLY}</div>}
       {options.error && <div className="text-[12.5px] text-crit">{errorText(options.error)}</div>}
       {def ? <MasterView key={def.type} def={def} canEdit={canEdit} options={options.data} /> : <SettingsView canEdit={canEdit} />}
@@ -389,7 +390,7 @@ function SettingsView({ canEdit }: { canEdit: boolean }) {
   const [busy, setBusy] = useState(false)
   const [history, setHistory] = useState(false)
   if (q.error) return <div className="text-[12.5px] text-crit">{errorText(q.error)}</div>
-  if (!q.data) return <div className="text-[13px] text-ink-600">Loading…</div>
+  if (!q.data) return <OpwLoading />
   const { settings, labels, ranges } = q.data
   const keys = Object.keys(labels) as (keyof OpwSettings)[]
   const vals = draft ?? Object.fromEntries(keys.map((k) => [k, String(settings[k])]))

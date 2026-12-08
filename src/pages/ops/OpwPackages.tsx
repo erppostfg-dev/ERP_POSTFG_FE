@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { CheckCircle2, Circle, ExternalLink, Info } from 'lucide-react'
 import { getOpwPackages, type OpwPack } from '../../api/poWorking'
-import { Badge } from '../../components/ui'
 import { OPW_PACK_STAGE, OPW_PACK_TEXT as T } from '../../constants/poWorking'
 import { errorText } from '../../lib/friendlyError'
+import { OpwBadge as Badge, OpwLoading } from './OpwUi'
 
 /*
  * Open PO Working step 9 (2026-12-07, option A = READ ONLY): the PO drawer's Packages section. Picklists and shipping
@@ -42,14 +42,14 @@ export function PackagesPanel({ uid, pack, pickListNo }: { uid: number; pack: Op
           {q.data?.syncAt ? T.SYNC_AT(when(q.data.syncAt)) : ''}{st?.changedAt ? ` · ${T.CHANGED_AT(when(st.changedAt))}` : ''}
         </span>
       </div>
-      <div className="flex items-start gap-1.5 text-[11.5px] text-ink-400"><Info className="mt-0.5 size-3.5 shrink-0" />{T.NOTE}</div>
+      <div className="flex items-start gap-1.5 text-[11.5px] text-ink-600"><Info className="mt-0.5 size-3.5 shrink-0" />{T.NOTE}</div>
       {q.error && <div className="text-crit">{errorText(q.error)}</div>}
-      {q.isPending ? <div className="text-ink-600">Loading…</div> : !st ? <div className="text-ink-400">{T.NO_SYNC}</div> : (
+      {q.isPending ? <OpwLoading rows={2} /> : !st ? <div className="text-ink-400">{T.NO_SYNC}</div> : (
         <>
           {st.packages.length === 0 ? <div className="text-ink-400">{T.NO_PACKAGES}</div> : (
-            <div className="divide-y divide-line rounded-[var(--radius-card)] border border-line">
+            <div className="opw-box opw-list">
               {st.packages.map((p) => (
-                <div key={p.code} className="flex items-center gap-3 px-3 py-2">
+                <div key={p.code} className="flex items-center gap-3 px-3.5 py-2.5">
                   <span className="font-mono">{p.code}</span>
                   <span className="ml-auto"><Badge tone={p.status === 'CANCELLED' ? 'crit' : STEP_TONE[p.step ?? ''] ?? 'neutral'}>{p.status}</Badge></span>
                 </div>
@@ -57,7 +57,7 @@ export function PackagesPanel({ uid, pack, pickListNo }: { uid: number; pack: Op
             </div>
           )}
           {st.packagesCut && <div className="text-[12px] text-warn">{T.CUT}</div>}
-          <div className="grid grid-cols-2 gap-x-6 gap-y-2 rounded-[var(--radius-card)] bg-canvas p-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-[var(--radius-card)] border border-line bg-canvas p-4 sm:grid-cols-4">
             <Fact label="Courier">{st.couriers ?? '—'}</Fact>
             <Fact label="AWB"><span className="font-mono">{st.awbs ?? '—'}</span></Fact>
             <Fact label="Invoice">{st.invoices ?? '—'}{st.invoiceDate ? <span className="text-ink-400"> · {fmtShort(st.invoiceDate)}</span> : null}</Fact>
@@ -69,7 +69,7 @@ export function PackagesPanel({ uid, pack, pickListNo }: { uid: number; pack: Op
         </>
       )}
       {pack && (
-        <div className="space-y-1.5 rounded-[var(--radius-card)] border border-line p-3">
+        <div className="space-y-2 rounded-[var(--radius-card)] border border-line p-3.5">
           {check(pack.allSent, T.CHECK_SENT)}
           {check(pack.allRts, T.CHECK_RTS)}
           <div className={`pt-1 text-[12px] font-semibold ${pack.ready ? 'text-ok' : 'text-ink-600'}`}>{pack.ready ? T.READY : T.NOT_READY}</div>
@@ -80,5 +80,5 @@ export function PackagesPanel({ uid, pack, pickListNo }: { uid: number; pack: Op
 }
 
 const Fact = ({ label, children }: { label: string; children: React.ReactNode }) => (
-  <div><div className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">{label}</div><div className="mt-0.5 text-ink-900">{children}</div></div>
+  <div className="min-w-0"><div className="text-[11.5px] text-ink-600">{label}</div><div className="mt-1 font-medium text-ink-900">{children}</div></div>
 )

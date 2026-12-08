@@ -3,13 +3,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, RefreshCw } from 'lucide-react'
 import { getOpwStockStatus, listOpwStock, refreshOpwStock, type OpwStockList, type OpwStockRow } from '../../api/poWorking'
 import { useAuth } from '../../auth/AuthContext'
-import { Badge, Button, PillToggle } from '../../components/ui'
+import { Button } from '../../components/ui'
 import { DataGrid, inputCls } from '../../components/kit'
 import { ACCESS } from '../../constants/auth'
 import { PATHS } from '../../constants/pages'
 import { OPW_EDIT_ROLES, OPW_STOCK_TEXT as T } from '../../constants/poWorking'
 import { errorText } from '../../lib/friendlyError'
 import type { ColKind } from '../../lib/ops'
+import { OpwBadge as Badge, OpwNote, OpwSeg } from './OpwUi'
 
 /*
  * Open PO Working > Daily stock (2026-12-07, step 2): what the engine will allocate from. Read only: the mother
@@ -80,32 +81,30 @@ export default function OpwStock() {
   const data = list.data
   const noStock = (s?.current?.counts?.warehousesWithoutStock as string[] | undefined) ?? []
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
-          <div className="text-[14px] font-semibold text-ink-900">
+          <div className="flex items-center text-[15px] font-semibold text-ink-900">
             Daily stock {s?.current?.dataDay && <span className="ml-2 align-middle"><Badge tone="info">{T.AS_OF(s.current.dataDay)}</Badge></span>}
           </div>
-          <div className="text-[12px] text-ink-600">{T.SUB}</div>
+          <div className="mt-0.5 max-w-4xl text-[12.5px] leading-relaxed text-ink-600">{T.SUB}</div>
           {s?.current && <div className="mt-0.5 text-[11.5px] text-ink-400">Loaded {fmtAt(s.current.finishedAt)} · {s.current.trigger} · checked every {s.checkMinutes} min on the server</div>}
         </div>
         {canEdit && <Button icon={<RefreshCw className={`size-3.5 ${busy ? 'animate-spin' : ''}`} />} disabled={busy} onClick={() => void refresh()}>{busy ? T.REFRESHING : T.REFRESH}</Button>}
       </div>
-      {note && <div className="text-[12.5px] text-ink-600">{note}</div>}
-      {status.error && <div className="text-[12.5px] text-crit">{errorText(status.error)}</div>}
+      {note && <OpwNote>{note}</OpwNote>}
+      {status.error && <OpwNote tone="crit" icon={<AlertTriangle />}>{errorText(status.error)}</OpwNote>}
       {s?.lastAttempt?.status === 'failed' && (
-        <div className="flex items-start gap-2 rounded-[var(--radius)] border border-warn/40 bg-warn-soft px-3 py-2 text-[12.5px]">
-          <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warn" /> {T.FAILED(s.lastAttempt.error ?? '')}
-        </div>
+        <OpwNote tone="warn" icon={<AlertTriangle />}>{T.FAILED(s.lastAttempt.error ?? '')}</OpwNote>
       )}
       {s && !s.current && <div className="text-[13px] text-ink-600">{T.NONE}</div>}
 
       {data && data.warehouses.length > 0 && (
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-2.5">
           {data.warehouses.map((w) => (
             <button key={w.code} type="button" onClick={() => { setWarehouse(warehouse === w.code ? '' : w.code); setPages(1) }}
-              className={`rounded-[var(--radius)] border px-3 py-2 text-left text-[12px] ${warehouse === w.code ? 'border-primary bg-primary/5' : 'border-line bg-surface hover:border-primary/60'}`}>
-              <div className="font-mono text-[12px] font-semibold text-ink-900">{w.code}</div>
+              aria-pressed={warehouse === w.code} className={`rounded-[var(--radius-card)] border px-3.5 py-3 text-left text-[12px] transition-colors ${warehouse === w.code ? 'opw-hl-box' : 'border-line bg-surface hover:border-primary/50'}`}>
+              <div className="mb-1 font-mono text-[12.5px] font-semibold text-ink-900">{w.code}</div>
               <div className="text-ink-600 tnum">{n(w.usable)} usable · {n(w.fresh)} fresh</div>
               <div className="text-ink-400 tnum">{w.skus} SKUs · {n(w.leftOut)} left out</div>
             </button>
@@ -121,11 +120,11 @@ export default function OpwStock() {
               <option value="">{T.ALL_WAREHOUSES}</option>
               {(data?.warehouses ?? []).map((w) => <option key={w.code} value={w.code}>{w.code}</option>)}
             </select>
-            <PillToggle value={only} onChange={(v) => { setOnly(v); setPages(1) }} options={[{ key: '', label: T.ONLY_ALL }, { key: 'short', label: T.ONLY_SHORT }, { key: 'leftOut', label: T.ONLY_LEFT_OUT }]} />
+            <OpwSeg value={only} onChange={(v) => { setOnly(v); setPages(1) }} options={[{ key: '', label: T.ONLY_ALL }, { key: 'short', label: T.ONLY_SHORT }, { key: 'leftOut', label: T.ONLY_LEFT_OUT }]} />
             <input value={q} onChange={(e) => { setQ(e.target.value); setPages(1) }} placeholder={T.SEARCH} className={`${inputCls} w-56`} />
-            <span className="text-[11.5px] text-ink-400" title={T.LEFT_OUT_HELP}>{T.LEFT_OUT_HELP}</span>
+            <span className="text-[11.5px] text-ink-600" title={T.LEFT_OUT_HELP}>{T.LEFT_OUT_HELP}</span>
           </div>
-          {list.error ? <div className="text-[12.5px] text-crit">{errorText(list.error)}</div> : (
+          {list.error ? <OpwNote tone="crit">{errorText(list.error)}</OpwNote> : (
             <DataGrid<OpwStockRow> pageSizeKey="opw-stock" maxPageSize={PAGE} cols={cols} rows={data?.rows ?? []} sticky={2}
               rowKey={(r) => `${r.warehouse}:${r.skuCode}`} totalRows={data?.total} onNeedRows={(c) => setPages(Math.ceil(c / PAGE))} />
           )}

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, CheckCheck, Inbox, Boxes, Info, Plane, RefreshCw, Sparkles, TrainFront, Truck } from 'lucide-react'
 import { acceptOpwRecommended, getOpwEnginePo, getOpwEngineStatus, listOpwOpenPos, runOpwEngine, type OpwEngineStatus, type OpwOpenPo, type OpwOpenPos } from '../../api/poWorking'
-import { Badge, Button, Card, Drawer, PageTitle, SubTabs } from '../../components/ui'
+import { Button, Card, Drawer, PageTitle, SubTabs } from '../../components/ui'
 import { DataGrid, FilterPanel, SectionToolbar, exportRows, exportRowsExcel, useSection, type FilterDef } from '../../components/kit'
 import { Reveal } from '../../components/shell'
 import { OPW_DEADLINE_LABEL, OPW_FINAL_TEXT as F, OPW_OPTION_LABEL, OPW_PACK_STAGE, OPW_PACK_TEXT as PK, OPW_PO_TEXT as T, OPW_RECO_TEXT as RT, OPW_TAG, opwOptionText } from '../../constants/poWorking'
@@ -18,6 +18,7 @@ import OpwMasters from './OpwMasters'
 import { PackagesPanel, StageBadge } from './OpwPackages'
 import OpwSkuShort from './OpwSkuShort'
 import OpwStock from './OpwStock'
+import { OpwBadge as Badge, OpwChip, OpwEmpty, OpwLabel, OpwLoading, OpwNote, OpwStat, type OpwTone } from './OpwUi'
 
 /*
  * Step 4 (2026-12-07): each row carries the engine's latest answer (tag, recommended option, what can go, loss); the
@@ -56,7 +57,7 @@ export default function POWorking() {
   const count = open.data?.rows.length
 
   return (
-    <div className="space-y-5">
+    <div className="opw space-y-6">
       <PageTitle title={T.TITLE} sub={T.SUB} />
 
       <div className="grid gap-3 lg:grid-cols-[1fr_auto]">
@@ -66,13 +67,15 @@ export default function POWorking() {
 
       <SubTabs value={tab} onChange={setTab} tabs={tabs.map((k) => ({ key: k, label: PO_WORKING_TAB_LABEL[k], count: k === PO_WORKING_TABS.POS ? count : undefined }))} />
 
-      {tab === PO_WORKING_TABS.MASTERS ? <OpwMasters />
-        : tab === PO_WORKING_TABS.STOCK ? <OpwStock />
-          : tab === PO_WORKING_TABS.SKUS_SHORT ? <OpwSkuShort />
-            : tab === PO_WORKING_TABS.CAPACITY ? <OpwCapacity onOpenPo={(uid) => { setOpenUid(String(uid)); setTab(PO_WORKING_TABS.POS) }} />
-              : open.error ? <div className="text-[12.5px] text-crit">{errorText(open.error)}</div>
-                : !open.data ? <div className="text-[12.5px] text-ink-400">Loading open POs…</div>
-                  : <POLevel data={open.data} openUid={openUid} onClosePo={() => setOpenUid('')} />}
+      <div key={tab} className="opw-enter">
+        {tab === PO_WORKING_TABS.MASTERS ? <OpwMasters />
+          : tab === PO_WORKING_TABS.STOCK ? <OpwStock />
+            : tab === PO_WORKING_TABS.SKUS_SHORT ? <OpwSkuShort />
+              : tab === PO_WORKING_TABS.CAPACITY ? <OpwCapacity onOpenPo={(uid) => { setOpenUid(String(uid)); setTab(PO_WORKING_TABS.POS) }} />
+                : open.error ? <OpwNote tone="crit" icon={<AlertTriangle />}>{errorText(open.error)}</OpwNote>
+                  : !open.data ? <OpwLoading />
+                    : <POLevel data={open.data} openUid={openUid} onClosePo={() => setOpenUid('')} />}
+      </div>
     </div>
   )
 }
@@ -154,14 +157,14 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
   ]
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <Card className="grid grid-cols-2 divide-line sm:grid-cols-3 xl:grid-cols-6 xl:divide-x">
-        <Stat label="Open POs" value={num(f.length)} dot="bg-primary" hint={`${num(working)} picking / packed`} />
-        <Stat label="Due today / overdue" value={num(due)} dot="bg-crit" hint="critical dispatch" />
-        <Stat label="Fulfillable" value={ran ? num(ready.length) : '—'} dot="bg-ok" hint={ran ? inrShort(ready.reduce((a, r) => a + (r.engine?.sendValue ?? 0), 0)) : T.RECO_BUTTON} />
-        <Stat label="Hold / transfer / short" value={ran ? num(partial.length) : '—'} dot="bg-warn" hint={ran ? `${num(atRisk)} at risk / late` : T.RECO_BUTTON} />
-        <Stat label="Open value" value={inrShort(f.reduce((a, r) => a + r.orderedValue, 0))} dot="bg-slate-400" hint={`${num(f.reduce((a, r) => a + r.orderedQty, 0))} units`} />
-        <Stat label="Expected loss" value={ran ? inrShort(lossSum) : '—'} dot="bg-crit" hint={ran ? 'after the recommended actions' : T.RECO_BUTTON} />
+        <OpwStat label="Open POs" value={num(f.length)} tone="primary" hint={`${num(working)} picking / packed`} />
+        <OpwStat label="Due today / overdue" value={num(due)} tone="crit" hint="critical dispatch" />
+        <OpwStat label="Fulfillable" value={ran ? num(ready.length) : '—'} tone="ok" hint={ran ? inrShort(ready.reduce((a, r) => a + (r.engine?.sendValue ?? 0), 0)) : T.RECO_BUTTON} />
+        <OpwStat label="Hold / transfer / short" value={ran ? num(partial.length) : '—'} tone="warn" hint={ran ? `${num(atRisk)} at risk / late` : T.RECO_BUTTON} />
+        <OpwStat label="Open value" value={inrShort(f.reduce((a, r) => a + r.orderedValue, 0))} tone="neutral" hint={`${num(f.reduce((a, r) => a + r.orderedQty, 0))} units`} />
+        <OpwStat label="Expected loss" value={ran ? inrShort(lossSum) : '—'} tone="crit" hint={ran ? 'after the recommended actions' : T.RECO_BUTTON} />
       </Card>
 
       <SectionToolbar q={sec.q} setQ={sec.setQ} placeholder={T.SEARCH} filtersOpen={sec.open} onToggleFilters={() => sec.setOpen(!sec.open)} activeFilters={sec.active}
@@ -170,20 +173,19 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
         extra={<InfoTip label={T.RULES_LABEL}><Rules maxAge={data.maxAgeDays} /></InfoTip>} />
       <Reveal open={sec.open}><FilterPanel defs={defs} value={sec.filters} onApply={sec.setFilters} onClose={() => sec.setOpen(false)} /></Reveal>
 
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="mr-1 text-[11px] font-semibold uppercase tracking-wide text-ink-400">Warehouse</span>
+      <div className="flex flex-wrap items-center gap-2">
+        <OpwLabel className="mr-1">Warehouse</OpwLabel>
         {[{ code: 'All', count: all.length, isMother: true }, ...data.warehouses].map((w) => (
-          <button key={w.code || '-'} type="button" onClick={() => setWhF(w.code)} title={w.isMother ? undefined : 'Not a mother warehouse'}
-            className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-[12px] font-semibold transition-colors ${whF === w.code ? 'border-primary bg-primary text-white' : 'border-line bg-surface text-ink-600 hover:text-ink-900'} ${w.isMother ? '' : 'border-dashed'}`}>
-            {w.code || 'No warehouse'} <span className={`tnum text-[11px] ${whF === w.code ? 'text-white/80' : 'text-ink-400'}`}>{num(w.count)}</span>
-          </button>
+          <OpwChip key={w.code || '-'} on={whF === w.code} onClick={() => setWhF(w.code)} count={w.count} dashed={!w.isMother} title={w.isMother ? undefined : 'Not a mother warehouse'}>
+            {w.code || 'No warehouse'}
+          </OpwChip>
         ))}
-        <span className="ml-auto text-[11.5px] text-ink-400">{data.stock?.dataDay ? T.STOCK_AS_OF(data.stock.dataDay) : T.NO_STOCK}</span>
+        <span className="ml-auto text-[12px] text-ink-600">{data.stock?.dataDay ? T.STOCK_AS_OF(data.stock.dataDay) : T.NO_STOCK}</span>
       </div>
       {ran && <ActionPills rows={rows} value={sec.filters.recText} onPick={(v) => { const { recText: _old, ...rest } = sec.filters; sec.setFilters(v ? { ...rest, recText: v } : rest) }} />}
-      {data.truncated && <div className="text-[12px] text-warn">{T.TRUNCATED(data.rows.length)}</div>}
+      {data.truncated && <OpwNote tone="warn" icon={<AlertTriangle />}>{T.TRUNCATED(data.rows.length)}</OpwNote>}
       {canEdit && (ticked.size > 0 || bulkNote) && (
-        <div className="flex flex-wrap items-center gap-2 rounded-[var(--radius-card)] border border-primary/30 bg-primary-soft/40 px-3 py-2 text-[12.5px]">
+        <div className="opw-hl-box flex flex-wrap items-center gap-2 rounded-[var(--radius-card)] px-3 py-2.5 text-[12.5px]">
           {ticked.size > 0 && (
             <Button variant="primary" icon={<CheckCheck className="size-3.5" />} disabled={bulkBusy || !data.engineRunId} onClick={() => void acceptTicked()}>
               {bulkBusy ? F.ACCEPTING : F.ACCEPT(ticked.size)}
@@ -195,7 +197,7 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
         </div>
       )}
 
-      {all.length === 0 ? <EmptyState icon={<Inbox className="size-5" />} title={T.EMPTY_TITLE} sub={T.EMPTY_SUB} /> : (
+      {all.length === 0 ? <OpwEmpty icon={<Inbox className="size-5" />} title={T.EMPTY_TITLE} sub={T.EMPTY_SUB} /> : (
         <DataGrid<Row>
           pageSizeKey="opw-open-pos" cols={cols} rows={f} rowKey={(r) => String(r.uid)} sticky={2} onRowClick={setSel}
           selected={canEdit && data.engineRunId ? ticked : undefined} onSelectedChange={canEdit && data.engineRunId ? setTicked : undefined}
@@ -249,7 +251,7 @@ function PODrawer({ r, today, onClose, onAct }: { r: Row; today: string; onClose
         <Button onClick={onClose}>Close</Button>
         {onAct && <Button variant="primary" onClick={onAct}>{F.TAKE}</Button>}
       </>}>
-      <div className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-[var(--radius-card)] bg-canvas p-4 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-[var(--radius-card)] border border-line bg-canvas p-4 sm:grid-cols-4">
         <Fact label="Location">{r.location ?? '—'} <span className="text-ink-400">← {r.warehouse ?? '—'}</span></Fact>
         <Fact label="City / rate city">{r.city ?? '—'} <span className="text-ink-400">· {r.rateCity ?? 'no rate city'}</span></Fact>
         <Fact label="Critical dispatch"><span className={r.criticalDispatch && r.criticalDispatch <= today ? 'font-semibold text-crit' : ''}>{fmtShort(r.criticalDispatch)}</span></Fact>
@@ -261,26 +263,26 @@ function PODrawer({ r, today, onClose, onAct }: { r: Row; today: string; onClose
         <Fact label={F.CURRENT}><FinalFact f={r.final} /></Fact>
         {r.final?.isOverride && <Fact label={F.OVERRIDDEN}>{r.final.reason}{r.final.remark && <span className="text-ink-400"> · {r.final.remark}</span>}</Fact>}
       </div>
-      {(r.final?.stale || r.final?.holdPassed) && <div className="mt-2 flex items-center gap-1.5 text-[12px] font-medium text-warn"><AlertTriangle className="size-3.5" />{r.final.stale ? F.STALE : F.HOLD_PASSED}</div>}
+      {(r.final?.stale || r.final?.holdPassed) && <div className="mt-3"><OpwNote tone="warn" icon={<AlertTriangle />}>{r.final.stale ? F.STALE : F.HOLD_PASSED}</OpwNote></div>}
 
-      <section className="mt-6">
+      <section className="mt-7">
         <SectionTitle>Dates (the first one filled wins)</SectionTitle>
-        <div className="divide-y divide-line rounded-[var(--radius-card)] border border-line text-[12.5px]">
+        <div className="opw-box opw-list text-[12.5px]">
           {dates.map(([key, label, v]) => (
-            <div key={key} className={`flex items-center gap-3 px-3 py-2 ${r.deadlineSource === key ? 'bg-primary-soft/40' : ''}`}>
+            <div key={key} className={`flex items-center gap-3 px-3 py-2.5 ${r.deadlineSource === key ? 'opw-hl font-medium' : ''}`}>
               <span className="flex-1">{label}</span>
               <span className="tnum">{v ? fmtDate(v) : <span className="text-ink-400">—</span>}</span>
               {r.deadlineSource === key && <Badge tone="primary">Used</Badge>}
             </div>
           ))}
         </div>
-        <div className="mt-2 text-[11.5px] text-ink-400">Critical dispatch = deadline − lane days ({r.laneMode ?? 'no lane'}{r.laneDays !== null ? `, ${r.laneDays} d` : ''}). The engine (step 4) picks the cheapest mode that meets the date.</div>
+        <div className="mt-2 text-[11.5px] text-ink-600">Critical dispatch = deadline − lane days ({r.laneMode ?? 'no lane'}{r.laneDays !== null ? `, ${r.laneDays} d` : ''}). The engine (step 4) picks the cheapest mode that meets the date.</div>
       </section>
 
-      <section className="mt-6">
+      <section className="mt-7">
         <SectionTitle>Open sale order in Uniware</SectionTitle>
         {r.uniware ? (
-          <div className="grid grid-cols-3 gap-3 rounded-[var(--radius-card)] border border-line p-3 text-[12.5px] sm:grid-cols-6">
+          <div className="grid grid-cols-3 gap-4 rounded-[var(--radius-card)] border border-line bg-canvas p-4 text-[12.5px] sm:grid-cols-6">
             {([['Total', r.uniware.total], ['Allocated', r.uniware.allocated], ['Unallocated', r.uniware.unallocated], ['In process', r.uniware.inProcess], ['Complete', r.uniware.complete], ['Cancelled', r.uniware.cancelled]] as const).map(([l, v]) => (
               <Fact key={l} label={l}><span className="tnum">{num(v)}</span></Fact>
             ))}
@@ -288,14 +290,14 @@ function PODrawer({ r, today, onClose, onAct }: { r: Row; today: string; onClose
         ) : <div className="text-[12.5px] text-ink-400">Not in the open B2B sale orders of the daily file (not created yet, already done, or the daily stock is not loaded).</div>}
       </section>
 
-      <section className="mt-6">
+      <section className="mt-7">
         <SectionTitle>{PK.TITLE}</SectionTitle>
         <PackagesPanel uid={r.uid} pack={r.pack} pickListNo={r.pickListNo} />
       </section>
 
       <EnginePanel r={r} />
 
-      <section className="mt-6">
+      <section className="mt-7">
         <SectionTitle>{F.LOG_TITLE}</SectionTitle>
         <ActivityLog uid={r.uid} />
       </section>
@@ -358,13 +360,12 @@ function ActionPills({ rows, value, onPick }: { rows: Row[]; value: string | str
   const list = [...counts].sort(([a], [b]) => (order.indexOf(a) < 0 ? 99 : order.indexOf(a)) - (order.indexOf(b) < 0 ? 99 : order.indexOf(b)))
   const on = Array.isArray(value) && value.length === 1 ? value[0] : null
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <span className="mr-1 text-[11px] font-semibold uppercase tracking-wide text-ink-400">{RT.BY_ACTION}</span>
+    <div className="flex flex-wrap items-center gap-2">
+      <OpwLabel className="mr-1">{RT.BY_ACTION}</OpwLabel>
       {list.map(([label, n]) => (
-        <button key={label} type="button" onClick={() => onPick(on === label ? undefined : [label])} title={label === RT.AWAITING ? RT.AWAITING_HELP : undefined}
-          className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-[12px] font-semibold transition-colors ${on === label ? 'border-primary bg-primary text-white' : 'border-line bg-surface text-ink-600 hover:text-ink-900'}`}>
-          {label} <span className={`tnum text-[11px] ${on === label ? 'text-white/80' : 'text-ink-400'}`}>{num(n)}</span>
-        </button>
+        <OpwChip key={label} on={on === label} onClick={() => onPick(on === label ? undefined : [label])} count={n} title={label === RT.AWAITING ? RT.AWAITING_HELP : undefined}>
+          {label}
+        </OpwChip>
       ))}
     </div>
   )
@@ -396,56 +397,56 @@ function LossCell({ r }: { r: Row }) {
 
 function EnginePanel({ r }: { r: Row }) {
   const q = useQuery({ queryKey: ['po-working', 'engine-po', r.uid, r.engine ? 1 : 0], queryFn: ({ signal }) => getOpwEnginePo(r.uid, signal), enabled: !!r.engine })
-  if (!r.engine) return <section className="mt-6"><SectionTitle>Plan</SectionTitle><div className="text-[12.5px] text-ink-400">{r.recText === RT.AWAITING ? RT.AWAITING_HELP : T.RECO_NONE}</div></section>
-  if (q.error) return <div className="mt-6 text-[12.5px] text-crit">{errorText(q.error)}</div>
+  if (!r.engine) return <section className="mt-7"><SectionTitle>Plan</SectionTitle><div className="text-[12.5px] text-ink-400">{r.recText === RT.AWAITING ? RT.AWAITING_HELP : T.RECO_NONE}</div></section>
+  if (q.error) return <div className="mt-7"><OpwNote tone="crit" icon={<AlertTriangle />}>{errorText(q.error)}</OpwNote></div>
   const d = q.data
-  if (!d) return <div className="mt-6 text-[12.5px] text-ink-400">Loading the plan…</div>
+  if (!d) return <div className="mt-7"><OpwLoading rows={3} /></div>
   return (
     <>
       {(d.reasons?.length || d.missing?.length) ? (
-        <section className="mt-6">
+        <section className="mt-7">
           <SectionTitle>Why</SectionTitle>
-          <ul className="list-disc space-y-1 pl-5 text-[12.5px] text-ink-600">{(d.reasons ?? []).map((x) => <li key={x}>{x}</li>)}</ul>
+          <ul className="list-disc space-y-1.5 pl-5 text-[12.5px] leading-relaxed text-ink-900 marker:text-ink-400">{(d.reasons ?? []).map((x) => <li key={x}>{x}</li>)}</ul>
           {!!d.missing?.length && (
-            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11.5px]"><span className="text-ink-400">Not set in Masters & settings:</span>
+            <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11.5px]"><span className="text-ink-600">Not set in Masters & settings:</span>
               {d.missing.map((m) => <Badge key={m} tone="warn">{m}</Badge>)}</div>
           )}
         </section>
       ) : null}
 
-      <section className="mt-6">
+      <section className="mt-7">
         <SectionTitle>{RT.HOW_TITLE}</SectionTitle>
-        {d.decision && <div className="mb-2 rounded-[var(--radius-card)] border border-primary/30 bg-primary-soft/40 px-3 py-2 text-[12.5px] font-medium text-ink-900">{d.decision}</div>}
-        <div className="mb-2 text-[11.5px] text-ink-400">{RT.HOW_SUB}</div>
-        <div className="overflow-x-auto rounded-[var(--radius-card)] border border-line">
-          <table className="w-full text-[12.5px]">
-            <thead className="bg-canvas text-left text-[11px] uppercase tracking-wide text-ink-400"><tr><th className="px-3 py-2">Option</th><th className="px-3 py-2">Dispatch</th><th className="px-3 py-2 text-right">Units</th><th className="px-3 py-2 text-right">Loss</th><th className="px-3 py-2">How the loss is worked out</th><th className="px-3 py-2">Why not</th></tr></thead>
+        {d.decision && <div className="opw-hl-box mb-2.5 rounded-[var(--radius-card)] px-3.5 py-2.5 text-[12.5px] font-medium leading-relaxed text-ink-900">{d.decision}</div>}
+        <div className="mb-2.5 text-[11.5px] text-ink-600">{RT.HOW_SUB}</div>
+        <div className="opw-box">
+          <table className="opw-table">
+            <thead><tr><th>Option</th><th>Dispatch</th><th className="text-right">Units</th><th className="text-right">Loss</th><th>How the loss is worked out</th><th>Why not</th></tr></thead>
             <tbody className="divide-y divide-line">
               {(d.options ?? []).map((o) => (
-                <tr key={o.option} className={o.option === d.recommended ? 'bg-primary-soft/40' : o.feasible ? '' : 'text-ink-400'}>
-                  <td className="px-3 py-2 font-medium">
+                <tr key={o.option} className={o.option === d.recommended ? 'opw-hl' : o.feasible ? '' : 'text-ink-400'}>
+                  <td className="font-medium">
                     {opwOptionText(o)}{o.option === d.recommended && <span className="ml-1.5"><Badge tone="primary">Recommended</Badge></span>}
                     <div className="text-[11px] font-normal text-ink-400">{o.note}</div>
                   </td>
-                  <td className="px-3 py-2 tnum">{fmtShort(o.dispatchDay)}{o.mode && <span className="ml-1"><ModeChip m={o.mode} tat={null} /></span>}</td>
-                  <td className="px-3 py-2 text-right tnum">{num(o.units)}</td>
-                  <td className={`px-3 py-2 text-right tnum ${o.loss ? 'text-crit' : ''}`}>{o.loss === null ? 'depends on channel' : inrShort(o.loss)}</td>
-                  <td className="px-3 py-2 text-[11.5px] text-ink-600">{o.basis ?? '—'}</td>
-                  <td className="px-3 py-2 text-[11.5px] text-ink-600">{o.option === d.recommended ? '—' : o.whyNot ?? (o.feasible ? '—' : 'Not in time')}</td>
+                  <td className="tnum">{fmtShort(o.dispatchDay)}{o.mode && <span className="ml-1"><ModeChip m={o.mode} tat={null} /></span>}</td>
+                  <td className="text-right tnum">{num(o.units)}</td>
+                  <td className={`text-right tnum ${o.loss ? 'text-crit' : ''}`}>{o.loss === null ? 'depends on channel' : inrShort(o.loss)}</td>
+                  <td className="text-[11.5px] text-ink-600">{o.basis ?? '—'}</td>
+                  <td className="text-[11.5px] text-ink-600">{o.option === d.recommended ? '—' : o.whyNot ?? (o.feasible ? '—' : 'Not in time')}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        <div className="mt-1.5 text-[11.5px] text-ink-400">Last dispatch day {fmtShort(d.lastDispatch ?? null)}{d.packDay ? ` · pack on ${fmtShort(d.packDay)}` : ''}{d.capacityShort ? ' · packing capacity full' : ''}. Loss = value not sent; below the channel's minimum fill the whole PO counts.</div>
+        <div className="mt-2 text-[11.5px] text-ink-600">Last dispatch day {fmtShort(d.lastDispatch ?? null)}{d.packDay ? ` · pack on ${fmtShort(d.packDay)}` : ''}{d.capacityShort ? ' · packing capacity full' : ''}. Loss = value not sent; below the channel's minimum fill the whole PO counts.</div>
       </section>
 
       {!!d.timeline?.length && (
-        <section className="mt-6">
+        <section className="mt-7">
           <SectionTitle>Day by day: what can go</SectionTitle>
-          <div className="divide-y divide-line rounded-[var(--radius-card)] border border-line text-[12.5px]">
+          <div className="opw-box opw-list text-[12.5px]">
             {d.timeline.map((t) => (
-              <div key={`${t.day}-${t.note}`} className="flex items-center gap-3 px-3 py-2">
+              <div key={`${t.day}-${t.note}`} className="flex items-center gap-3 px-3 py-2.5">
                 <span className="w-16 tnum font-medium">{fmtShort(t.day)}</span>
                 <span className="flex-1 text-ink-600">{t.note}</span>
                 <span className="tnum">{num(t.units)} units · {inrShort(t.value)}</span>
@@ -457,20 +458,20 @@ function EnginePanel({ r }: { r: Row }) {
       )}
 
       {!!d.lines?.length && (
-        <section className="mt-6">
+        <section className="mt-7">
           <SectionTitle>SKUs: still to send vs stock</SectionTitle>
-          <div className="overflow-x-auto rounded-[var(--radius-card)] border border-line">
-            <table className="w-full text-[12.5px]">
-              <thead className="bg-canvas text-left text-[11px] uppercase tracking-wide text-ink-400"><tr><th className="px-3 py-2">SKU</th><th className="px-3 py-2 text-right">To send</th><th className="px-3 py-2 text-right">On shelf</th><th className="px-3 py-2">Coming</th><th className="px-3 py-2">Transfer</th><th className="px-3 py-2 text-right">Short</th></tr></thead>
+          <div className="opw-box">
+            <table className="opw-table">
+              <thead><tr><th>SKU</th><th className="text-right">To send</th><th className="text-right">On shelf</th><th>Coming</th><th>Transfer</th><th className="text-right">Short</th></tr></thead>
               <tbody className="divide-y divide-line">
                 {d.lines.map((l) => (
                   <tr key={l.sku}>
-                    <td className="px-3 py-2 font-mono">{l.sku}<div className="text-[11px] font-sans text-ink-400">{num(l.ordered)} ordered{l.done ? ` · ${num(l.done)} done` : ''} · ₹{l.unitPrice.toFixed(2)}</div></td>
-                    <td className="px-3 py-2 text-right tnum">{num(l.remaining)}</td>
-                    <td className="px-3 py-2 text-right tnum">{num(l.now)}</td>
-                    <td className="px-3 py-2 text-[11.5px]">{l.coming.length ? l.coming.map((c) => `${num(c.qty)} on ${fmtShort(c.day)}${c.what === 'virtual' ? ' (virtual)' : ''}`).join(', ') : '—'}</td>
-                    <td className="px-3 py-2 text-[11.5px]">{l.transfers.length ? l.transfers.map((t) => `${num(t.qty)} from ${t.from}`).join(', ') : '—'}</td>
-                    <td className={`px-3 py-2 text-right tnum ${l.short > 0 ? 'font-semibold text-crit' : 'text-ink-400'}`}>{num(Math.max(0, l.short))}</td>
+                    <td className="font-mono">{l.sku}<div className="text-[11px] font-sans text-ink-400">{num(l.ordered)} ordered{l.done ? ` · ${num(l.done)} done` : ''} · ₹{l.unitPrice.toFixed(2)}</div></td>
+                    <td className="text-right tnum">{num(l.remaining)}</td>
+                    <td className="text-right tnum">{num(l.now)}</td>
+                    <td className="text-[11.5px]">{l.coming.length ? l.coming.map((c) => `${num(c.qty)} on ${fmtShort(c.day)}${c.what === 'virtual' ? ' (virtual)' : ''}`).join(', ') : '—'}</td>
+                    <td className="text-[11.5px]">{l.transfers.length ? l.transfers.map((t) => `${num(t.qty)} from ${t.from}`).join(', ') : '—'}</td>
+                    <td className={`text-right tnum ${l.short > 0 ? 'font-semibold text-crit' : 'text-ink-400'}`}>{num(Math.max(0, l.short))}</td>
                   </tr>
                 ))}
               </tbody>
@@ -478,7 +479,7 @@ function EnginePanel({ r }: { r: Row }) {
           </div>
         </section>
       )}
-      <div className="mt-6 text-[11.5px] text-ink-400">Packages (step 9) come later. Plan from the run of {fmtShort(d.runDay)} on Uniware data of {fmtShort(d.dataDay)}.</div>
+      <div className="mt-7 text-[11.5px] text-ink-600">Plan from the run of {fmtShort(d.runDay)} on Uniware data of {fmtShort(d.dataDay)}.</div>
     </>
   )
 }
@@ -505,15 +506,12 @@ function Deadline({ r }: { r: Row }) {
   )
 }
 
-const MODE_STYLE: Record<string, string> = {
-  PTL: 'border-slate-200 bg-white text-slate-700', FTL: 'border-sky-200 bg-sky-50 text-sky-700',
-  Train: 'border-violet-200 bg-violet-50 text-violet-700', Air: 'border-rose-200 bg-rose-50 text-rose-700',
-}
+const MODE_TONE: Record<string, OpwTone> = { PTL: 'neutral', FTL: 'info', Train: 'primary', Air: 'warn' }
 function ModeChip({ m, tat }: { m: string; tat: number | null }) {
   const Icon = m === 'Air' ? Plane : m === 'Train' ? TrainFront : Truck
   return (
-    <span className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-semibold ${MODE_STYLE[m] ?? MODE_STYLE.PTL}`}>
-      <Icon className="size-3" /> {m}{tat !== null && <span className="tnum font-medium opacity-70">· {tat}d</span>}
+    <span className="opw-pill opw-mode no-dot" data-tone={MODE_TONE[m] ?? 'neutral'}>
+      <Icon className="size-3" /> {m}{tat !== null && <span className="tnum font-medium opacity-75">· {tat}d</span>}
     </span>
   )
 }
@@ -558,7 +556,7 @@ function InfoTip({ label, children }: { label: string; children: ReactNode }) {
       <button type="button" className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] px-2 text-[13px] font-medium text-primary hover:bg-primary-soft/60">
         <Info className="size-4" /> {label}
       </button>
-      <span className="invisible absolute left-0 top-full z-40 mt-1 w-[400px] rounded-[var(--radius-card)] border border-line bg-surface p-4 text-[12.5px] leading-relaxed text-ink-600 opacity-0 shadow-xl transition-opacity group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
+      <span className="invisible absolute left-0 top-full z-40 mt-1.5 w-[420px] max-w-[90vw] rounded-[var(--radius-card)] border border-line bg-surface p-4 text-[12.5px] leading-relaxed text-ink-600 opacity-0 shadow-xl transition-opacity duration-200 group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
         {children}
       </span>
     </span>
@@ -580,23 +578,7 @@ function Rules({ maxAge }: { maxAge: number }) {
   )
 }
 
-function EmptyState({ icon, title, sub }: { icon: ReactNode; title: string; sub: string }) {
-  return (
-    <div className="flex flex-col items-center justify-center rounded-[var(--radius-card)] border border-dashed border-line bg-surface px-6 py-14 text-center">
-      <div className="mb-3 flex size-11 items-center justify-center rounded-full bg-alt text-ink-400">{icon}</div>
-      <div className="text-[14px] font-semibold text-ink-900">{title}</div>
-      <div className="mt-1 max-w-md text-[12.5px] text-ink-600">{sub}</div>
-    </div>
-  )
-}
-
-const Stat = ({ label, value, dot, hint }: { label: string; value: string; dot: string; hint?: string }) => (
-  <div className="px-4 py-2.5">
-    <div className="flex items-center gap-1.5 text-[10.5px] font-medium uppercase tracking-wide text-ink-400"><span className={`size-1.5 rounded-full ${dot}`} />{label}</div>
-    <div className="mt-0.5 flex items-baseline gap-1.5"><span className="tnum text-[17px] font-semibold text-ink-900">{value}</span>{hint && <span className="truncate text-[11px] text-ink-400">{hint}</span>}</div>
-  </div>
-)
 const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div className="min-w-0"><div className="text-[11px] text-ink-400">{label}</div><div className="mt-0.5 text-[13px] text-ink-900">{children}</div></div>
+  <div className="min-w-0"><div className="text-[11.5px] text-ink-600">{label}</div><div className="mt-1 text-[13px] font-medium text-ink-900">{children}</div></div>
 )
-const SectionTitle = ({ children }: { children: ReactNode }) => <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-600">{children}</h3>
+const SectionTitle = ({ children }: { children: ReactNode }) => <h3 className="opw-label mb-2.5 block">{children}</h3>
