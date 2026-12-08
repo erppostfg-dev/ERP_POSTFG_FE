@@ -113,7 +113,10 @@ export interface OpwEngineBrief {
 }
 export interface OpwEngineSummary {
   pos: number; byTag: Record<string, { pos: number; lossValue: number; remainingValue: number }>; recommended: Record<string, number>
-  missing: Record<string, number>; sendUnits: number; sendValue: number; lossValue: number; remainingValue: number
+  /** PO data gaps (PO type / Lane / Deadline): count of POs. */
+  missing: Record<string, number>
+  /** Rules not set (user 2026-12-08): the sheet's way used; count of POs. Older runs: absent. */
+  defaulted?: Record<string, number>; sendUnits: number; sendValue: number; lossValue: number; remainingValue: number
   capacity: Record<string, { day: string; units: number; capacity: number | null }[]>; overduePurchases: { units: number; lines: number }
 }
 export interface OpwEngineRun {

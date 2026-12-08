@@ -366,7 +366,7 @@ function EngineWarnings({ st, old, missing, note }: { st?: OpwEngineStatus; old:
   if (st?.lastAttempt?.status === 'failed') lines.push(<span className="text-crit">{T.RECO_FAILED(st.lastAttempt.error ?? '')}</span>)
   if (st?.stale) lines.push(<span className="text-warn">{T.RECO_STALE}</span>)
   if (old > 2) lines.push(<span className="text-warn">{T.RECO_OLD_DATA(old)}</span>)
-  if (missing.length) lines.push(<span className="text-ink-600" title={missing.map(([k, n]) => `${k}: ${n} POs`).join('\n')}>{T.RECO_MISSING(missing.length)} ({missing.map(([k]) => k).join(', ')})</span>)
+  if (missing.length) lines.push(<span className="text-ink-600" title={missing.map(([k, n]) => `${k}: ${n} POs`).join('\n')}>{T.RECO_MISSING}: {missing.map(([k, n]) => `${k} (${num(n)} PO${n === 1 ? '' : 's'})`).join(', ')}</span>)
   if (!lines.length) return null
   return <div className="mt-1 flex flex-col gap-0.5 text-[11.5px]">{lines.map((l, i) => <div key={i} className="flex items-start gap-1"><AlertTriangle className="mt-0.5 size-3 shrink-0" />{l}</div>)}</div>
 }
@@ -433,7 +433,7 @@ function EnginePanel({ r }: { r: Row }) {
           <SectionTitle>Why</SectionTitle>
           <ul className="list-disc space-y-1.5 pl-5 text-[12.5px] leading-relaxed text-ink-900 marker:text-ink-400">{(d.reasons ?? []).map((x) => <li key={x}>{x}</li>)}</ul>
           {!!d.missing?.length && (
-            <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11.5px]"><span className="text-ink-600">Not set in Masters & settings:</span>
+            <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11.5px]"><span className="text-ink-600">Missing on this PO:</span>
               {d.missing.map((m) => <Badge key={m} tone="warn">{m}</Badge>)}</div>
           )}
         </section>

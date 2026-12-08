@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, CheckCircle2, Download, FileUp, History, Plus, Upload } from 'lucide-react'
 import { ApiError } from '../../api/client'
 import {
-  addOpwRow, applyOpwBulk, checkOpwBulk, editOpwRow, getOpwOptions, getOpwRowHistory, getOpwSettings, getOpwSettingsHistory, listOpwMaster,
+  addOpwRow, applyOpwBulk, checkOpwBulk, editOpwRow, getOpwEngineStatus, getOpwOptions, getOpwRowHistory, getOpwSettings, getOpwSettingsHistory, listOpwMaster,
   saveOpwSettings, setOpwRowActive, type OpwBulkResult, type OpwHistoryItem, type OpwOptions, type OpwRow, type OpwSettings, type OpwTextSetting, type OpwValue,
 } from '../../api/poWorking'
 import type { HistoryItem } from '../../api/poOverview'
@@ -11,17 +11,17 @@ import { Button, Drawer, Modal } from '../../components/ui'
 import { DataGrid, Field, inputCls, textareaCls } from '../../components/kit'
 import { PATHS } from '../../constants/pages'
 import {
-  OPW_ACTION_LABEL, OPW_FINAL_TEXT, OPW_MASTER, OPW_MASTERS, OPW_OPTION_LABEL, OPW_RECO_TEXT, OPW_SETTINGS_VIEW, OPW_SOURCE_LABEL, OPW_TEXT as T, OPW_TIE_OPTIONS,
+  OPW_ACTION_LABEL, OPW_FINAL_TEXT, OPW_MASTER, OPW_MASTERS, OPW_OPTION_LABEL, OPW_PO_TEXT, OPW_RECO_TEXT, OPW_SETTINGS_VIEW, OPW_SOURCE_LABEL, OPW_TEXT as T, OPW_TIE_OPTIONS,
   OPW_TIE_SETTINGS, OPW_VIEW_PARAM,
   opwMasterDef, type OpwField, type OpwMasterDef, type OpwView,
 } from '../../constants/poWorking'
 import { downloadExcel } from '../../lib/excelExport'
 import { errorText } from '../../lib/friendlyError'
-import { useCanEditOpwRules } from '../../lib/opwFinal'
+import { OPW_KEYS, useCanEditOpwRules } from '../../lib/opwFinal'
 import type { ColKind } from '../../lib/ops'
 import { useUrlParam } from '../../lib/urlState'
 import { Timeline } from './ShipmentHistory'
-import { OpwBadge as Badge, OpwHelp, OpwLoading, OpwSeg, OpwSelect } from './OpwUi'
+import { OpwBadge as Badge, OpwHelp, OpwLoading, OpwNote, OpwSeg, OpwSelect } from './OpwUi'
 
 /*
  * Open PO Working > Masters & settings (2026-12-02, step 1): the masters the engine reads (channel rules, warehouses,
@@ -41,6 +41,22 @@ const toHistory = (h: OpwHistoryItem): HistoryItem => ({
   newValue: h.newValue, remark: h.remark, batchId: h.batchId, valueHidden: false,
 })
 
+/** Rules the last engine run had no value for: listed once here with the sheet's way the app uses (user 2026-12-08). */
+function DefaultedRules() {
+  const st = useQuery({ queryKey: OPW_KEYS.ENGINE, queryFn: ({ signal }) => getOpwEngineStatus(signal) })
+  const d = Object.entries(st.data?.current?.summary?.defaulted ?? {}).sort((a, b) => b[1] - a[1])
+  if (!d.length) return null
+  return (
+    <OpwNote tone="warn" icon={<AlertTriangle />}>
+      <div className="font-semibold">{OPW_PO_TEXT.DEFAULTED_TITLE}</div>
+      <ul className="mt-1 list-disc space-y-0.5 pl-5">
+        {d.map(([k, n]) => <li key={k}><b>{k}</b>: {OPW_PO_TEXT.DEFAULTED_AS[k] ?? '-'} <span className="text-ink-400">({n.toLocaleString('en-IN')} POs)</span></li>)}
+      </ul>
+      <div className="mt-1 text-ink-600">{OPW_PO_TEXT.DEFAULTED_HELP}</div>
+    </OpwNote>
+  )
+}
+
 export default function OpwMasters() {
   const canEdit = useCanEditOpwRules()
   const views: { key: OpwView; label: string }[] = [...OPW_MASTERS.map((m) => ({ key: m.type, label: m.label })), { key: OPW_SETTINGS_VIEW, label: T.SETTINGS_TITLE }]
@@ -50,6 +66,7 @@ export default function OpwMasters() {
   return (
     <div className="space-y-4">
       <OpwHelp>{T.TAB_SUB}</OpwHelp>
+      <DefaultedRules />
       <OpwSeg value={view} onChange={setView} options={views} />
       {!canEdit && <div><Badge tone="neutral">{T.VIEW_ONLY}</Badge></div>}
       {options.error && <div className="text-[12.5px] text-crit">{errorText(options.error)}</div>}
