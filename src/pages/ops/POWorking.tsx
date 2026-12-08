@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, CheckCheck, Inbox, Boxes, Info, Plane, RefreshCw, Sparkles, TrainFront, Truck } from 'lucide-react'
+import { AlertTriangle, CheckCheck, Clock, Gavel, Inbox, Boxes, IndianRupee, Info, Plane, RefreshCw, Sparkles, TrainFront, Truck } from 'lucide-react'
 import { acceptOpwRecommended, getOpwEnginePo, getOpwEngineStatus, listOpwOpenPos, runOpwEngine, type OpwEngineStatus, type OpwOpenPo, type OpwOpenPos } from '../../api/poWorking'
 import { Button, Card, Drawer, PageTitle } from '../../components/ui'
 import { DataGrid, FilterPanel, SectionToolbar, exportRows, exportRowsExcel, useSection, type FilterDef } from '../../components/kit'
@@ -18,7 +18,7 @@ import OpwMasters from './OpwMasters'
 import { PackagesPanel, StageBadge } from './OpwPackages'
 import OpwSkuShort from './OpwSkuShort'
 import OpwStock from './OpwStock'
-import { OpwBadge as Badge, OpwChip, OpwEmpty, OpwLabel, OpwLoading, OpwNote, OpwStat, OpwFade, OpwTabs, type OpwTone } from './OpwUi'
+import { OpwAttention, OpwBadge as Badge, OpwChip, OpwEmpty, OpwHeading, OpwHelp, OpwLabel, OpwLoading, OpwNote, OpwSummary, OpwFade, OpwTabs, type OpwTone } from './OpwUi'
 
 /*
  * Step 4 (2026-12-07): each row carries the engine's latest answer (tag, recommended option, what can go, loss); the
@@ -35,6 +35,13 @@ import { OpwBadge as Badge, OpwChip, OpwEmpty, OpwLabel, OpwLoading, OpwNote, Op
 type Row = OpwOpenPo & { stageText: string; poTypeText: string; deadlineText: string; laneText: string; tagText: string; recText: string; finalText: string; finalState: string; overrideReason: string }
 /** Tags with nothing to decide (backend: no final action). */
 const NO_ACTION_TAGS = ['done', 'not_mother']
+/** Tags a person still has to decide on. */
+const ACTION_TAGS = ['ready', 'hold', 'transfer', 'short', 'at_risk', 'late'] as const
+/** Decisions that still need a person: none yet, or the old one no longer fits. */
+const DECIDE_STATES = [F.STATE.NONE, F.STATE.STALE, F.STATE.HOLD_PASSED] as const
+const needsDecision = (r: Row) => !!r.engine && !NO_ACTION_TAGS.includes(r.engine.tag) && (DECIDE_STATES as readonly string[]).includes(r.finalState)
+/** Nothing to do on this row (done in Uniware, not a mother warehouse, or decided): it steps back in the table. */
+const isQuiet = (r: Row) => (!!r.engine && NO_ACTION_TAGS.includes(r.engine.tag)) || r.finalState === F.STATE.ACCEPTED || r.finalState === F.STATE.OVERRIDDEN
 
 const OPEN_KEY = OPW_KEYS.OPEN
 const ENGINE_KEY = OPW_KEYS.ENGINE
@@ -141,6 +148,18 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
   const partial = f.filter((r) => r.engine && ['hold', 'transfer', 'short'].includes(r.engine.tag))
   const lossSum = f.reduce((a, r) => a + (r.engine?.lossValue ?? 0), 0)
   const atRisk = f.filter((r) => r.engine && ['at_risk', 'late'].includes(r.engine.tag)).length
+  const lossPos = f.filter((r) => (r.engine?.lossValue ?? 0) > 0).length
+  const toDecide = f.filter(needsDecision).length
+  // a tile of the attention strip filters the list to its rows; pressed again = those filters off
+  const isOn = (patch: Record<string, unknown>) => Object.entries(patch).every(([k, v]) => JSON.stringify(sec.filters[k]) === JSON.stringify(v))
+  const toggle = (patch: Record<string, unknown>) => {
+    const rest = Object.fromEntries(Object.entries(sec.filters).filter(([k]) => !(k in patch)))
+    sec.setFilters((isOn(patch) ? rest : { ...rest, ...patch }) as typeof sec.filters)
+  }
+  const DUE = { criticalDispatchTo: today }
+  const DECIDE = { finalState: [...DECIDE_STATES], tagText: ACTION_TAGS.map((k) => OPW_TAG[k].label) }
+  const RISK = { tagText: [OPW_TAG.at_risk.label, OPW_TAG.late.label] }
+  const notRun = { value: 'Not run yet', count: 1, hint: T.RECO_BUTTON }
 
   const cols: [string, keyof Row, ColKind][] = [
     ['Critical dispatch', 'criticalDispatch', 'date'], ['PO number', 'poNumber', 'mono'], ['PO date', 'poDate', 'date'],
@@ -158,14 +177,19 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
 
   return (
     <div className="space-y-5">
-      <Card className="grid grid-cols-2 divide-line sm:grid-cols-3 xl:grid-cols-6 xl:divide-x">
-        <OpwStat label="Open POs" value={num(f.length)} tone="primary" hint={`${num(working)} picking / packed`} />
-        <OpwStat label="Due today / overdue" value={num(due)} tone="crit" hint="critical dispatch" />
-        <OpwStat label="Fulfillable" value={ran ? num(ready.length) : '—'} tone="ok" hint={ran ? inrShort(ready.reduce((a, r) => a + (r.engine?.sendValue ?? 0), 0)) : T.RECO_BUTTON} />
-        <OpwStat label="Hold / transfer / short" value={ran ? num(partial.length) : '—'} tone="warn" hint={ran ? `${num(atRisk)} at risk / late` : T.RECO_BUTTON} />
-        <OpwStat label="Open value" value={inrShort(f.reduce((a, r) => a + r.orderedValue, 0))} tone="neutral" hint={`${num(f.reduce((a, r) => a + r.orderedQty, 0))} units`} />
-        <OpwStat label="Expected loss" value={ran ? inrShort(lossSum) : '—'} tone="crit" hint={ran ? 'after the recommended actions' : T.RECO_BUTTON} />
-      </Card>
+      <OpwAttention items={[
+        { key: 'due', tone: 'crit', icon: <Clock />, value: num(due), count: due, label: 'Due today or overdue', hint: 'critical dispatch has come: send or decide now', onClick: () => toggle(DUE), active: isOn(DUE) },
+        { key: 'decide', tone: ran ? 'warn' : 'neutral', icon: <Gavel />, label: 'Need your decision', ...(ran ? { value: num(toDecide), count: toDecide, hint: 'recommendation ready, no final action yet', onClick: () => toggle(DECIDE), active: isOn(DECIDE) } : notRun) },
+        { key: 'risk', tone: ran ? 'crit' : 'neutral', icon: <AlertTriangle />, label: 'At risk or late', ...(ran ? { value: num(atRisk), count: atRisk, hint: 'cannot reach the minimum fill in time', onClick: () => toggle(RISK), active: isOn(RISK) } : notRun) },
+        { key: 'loss', tone: ran ? 'crit' : 'neutral', icon: <IndianRupee />, label: 'Expected loss', ...(ran ? { value: inrShort(lossSum), count: lossSum > 0 ? 1 : 0, hint: `on ${num(lossPos)} POs, after the recommended actions` } : notRun) },
+      ]} />
+      <OpwSummary items={[
+        { label: 'open POs', value: num(f.length) },
+        { label: 'open value', value: inrShort(f.reduce((a, r) => a + r.orderedValue, 0)), title: `${num(f.reduce((a, r) => a + r.orderedQty, 0))} units` },
+        { label: 'ready to send', value: ran ? `${num(ready.length)} · ${inrShort(ready.reduce((a, r) => a + (r.engine?.sendValue ?? 0), 0))}` : '—' },
+        { label: 'hold / transfer / short', value: ran ? num(partial.length) : '—' },
+        { label: 'picking / packed', value: num(working) },
+      ]} />
 
       <SectionToolbar q={sec.q} setQ={sec.setQ} placeholder={T.SEARCH} filtersOpen={sec.open} onToggleFilters={() => sec.setOpen(!sec.open)} activeFilters={sec.active}
         entity="Open PO Working" hideUpload
@@ -205,7 +229,7 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
             criticalDispatch: (r) => <CriticalDate d={r.criticalDispatch} today={today} />,
             poDate: (r) => <span className="tnum text-[12.5px]">{fmtShort(r.poDate)}</span>,
           }}
-          rowClass={(r) => (r.criticalDispatch && r.criticalDispatch <= today ? '[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-crit)]' : '')}
+          rowClass={(r) => [r.criticalDispatch && r.criticalDispatch <= today && !isQuiet(r) ? '[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-crit)]' : '', isQuiet(r) ? 'opw-row-quiet' : ''].join(' ')}
           trailing={[
             { label: 'Status', render: (r) => <Badge tone={statusTone(r.status)}>{r.status}</Badge>, sortValue: (r) => r.status },
             { label: 'Appt / expiry', render: (r) => <Deadline r={r} />, sortValue: (r) => r.deadline ?? '9999' },
@@ -252,19 +276,20 @@ function PODrawer({ r, today, onClose, onAct }: { r: Row; today: string; onClose
         {onAct && <Button variant="primary" onClick={onAct}>{F.TAKE}</Button>}
       </>}>
       <div className="opw-stagger">
-      <div className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-[var(--radius-card)] border border-line bg-canvas p-4 sm:grid-cols-4">
+      <DecisionHero r={r} today={today} />
+      <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 rounded-[var(--radius-card)] border border-line p-4 sm:grid-cols-4">
         <Fact label="Location">{r.location ?? '—'} <span className="text-ink-400">← {r.warehouse ?? '—'}</span></Fact>
         <Fact label="City / rate city">{r.city ?? '—'} <span className="text-ink-400">· {r.rateCity ?? 'no rate city'}</span></Fact>
         <Fact label="Critical dispatch"><span className={r.criticalDispatch && r.criticalDispatch <= today ? 'font-semibold text-crit' : ''}>{fmtShort(r.criticalDispatch)}</span></Fact>
         <Fact label="Lane">{r.laneMode ? <ModeChip m={r.laneMode} tat={r.laneDays} /> : 'No lane'}</Fact>
         <Fact label="PO date">{fmtDate(r.poDate)}{r.ageDays !== null && <span className="ml-1 text-[11px] text-ink-400">({r.ageDays} d old)</span>}</Fact>
         <Fact label="Ordered">{num(r.orderedQty)} units · {inrShort(r.orderedValue)} <span className="text-ink-400">· {r.lines} lines</span></Fact>
-        <Fact label="Tag"><TagBadge r={r} /></Fact>
-        <Fact label="Recommended"><RecCell r={r} /></Fact>
         <Fact label={F.CURRENT}><FinalFact f={r.final} /></Fact>
         {r.final?.isOverride && <Fact label={F.OVERRIDDEN}>{r.final.reason}{r.final.remark && <span className="text-ink-400"> · {r.final.remark}</span>}</Fact>}
       </div>
       {(r.final?.stale || r.final?.holdPassed) && <div className="mt-3"><OpwNote tone="warn" icon={<AlertTriangle />}>{r.final.stale ? F.STALE : F.HOLD_PASSED}</OpwNote></div>}
+
+      <EnginePanel r={r} />
 
       <section className="mt-7">
         <SectionTitle>Dates (the first one filled wins)</SectionTitle>
@@ -277,7 +302,7 @@ function PODrawer({ r, today, onClose, onAct }: { r: Row; today: string; onClose
             </div>
           ))}
         </div>
-        <div className="mt-2 text-[11.5px] text-ink-600">Critical dispatch = deadline − lane days ({r.laneMode ?? 'no lane'}{r.laneDays !== null ? `, ${r.laneDays} d` : ''}). The engine (step 4) picks the cheapest mode that meets the date.</div>
+        <OpwHelp className="mt-2">Critical dispatch = deadline − lane days ({r.laneMode ?? 'no lane'}{r.laneDays !== null ? `, ${r.laneDays} d` : ''}). The engine picks the cheapest mode that meets the date.</OpwHelp>
       </section>
 
       <section className="mt-7">
@@ -295,8 +320,6 @@ function PODrawer({ r, today, onClose, onAct }: { r: Row; today: string; onClose
         <SectionTitle>{PK.TITLE}</SectionTitle>
         <PackagesPanel uid={r.uid} pack={r.pack} pickListNo={r.pickListNo} />
       </section>
-
-      <EnginePanel r={r} />
 
       <section className="mt-7">
         <SectionTitle>{F.LOG_TITLE}</SectionTitle>
@@ -419,7 +442,6 @@ function EnginePanel({ r }: { r: Row }) {
       <section className="mt-7">
         <SectionTitle>{RT.HOW_TITLE}</SectionTitle>
         {d.decision && <div className="opw-hl-box mb-2.5 rounded-[var(--radius-card)] px-3.5 py-2.5 text-[12.5px] font-medium leading-relaxed text-ink-900">{d.decision}</div>}
-        <div className="mb-2.5 text-[11.5px] text-ink-600">{RT.HOW_SUB}</div>
         <div className="opw-box">
           <table className="opw-table">
             <thead><tr><th>Option</th><th>Dispatch</th><th className="text-right">Units</th><th className="text-right">Loss</th><th>How the loss is worked out</th><th>Why not</th></tr></thead>
@@ -440,7 +462,12 @@ function EnginePanel({ r }: { r: Row }) {
             </tbody>
           </table>
         </div>
-        <div className="mt-2 text-[11.5px] text-ink-600">Last dispatch day {fmtShort(d.lastDispatch ?? null)}{d.packDay ? ` · pack on ${fmtShort(d.packDay)}` : ''}{d.capacityShort ? ' · packing capacity full' : ''}. Loss = value not sent; below the channel's minimum fill the whole PO counts.</div>
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px]">
+          <span className="text-ink-600">Last dispatch day <b className="tnum text-ink-900">{fmtShort(d.lastDispatch ?? null)}</b></span>
+          {d.packDay && <span className="text-ink-600">Pack on <b className="tnum text-ink-900">{fmtShort(d.packDay)}</b></span>}
+          {d.capacityShort && <Badge tone="warn">Packing capacity full</Badge>}
+        </div>
+        <OpwHelp className="mt-1.5">{RT.HOW_SUB} Loss = value not sent; below the channel&apos;s minimum fill the whole PO counts.</OpwHelp>
       </section>
 
       {!!d.timeline?.length && (
@@ -481,7 +508,7 @@ function EnginePanel({ r }: { r: Row }) {
           </div>
         </section>
       )}
-      <div className="mt-7 text-[11.5px] text-ink-600">Plan from the run of {fmtShort(d.runDay)} on Uniware data of {fmtShort(d.dataDay)}.</div>
+      <div className="mt-4 text-[11.5px] text-ink-400">Plan from the run of {fmtShort(d.runDay)} on Uniware data of {fmtShort(d.dataDay)}.</div>
     </>
   )
 }
@@ -583,4 +610,37 @@ function Rules({ maxAge }: { maxAge: number }) {
 const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="min-w-0"><div className="text-[11.5px] text-ink-600">{label}</div><div className="mt-1 text-[13px] font-medium text-ink-900">{children}</div></div>
 )
-const SectionTitle = ({ children }: { children: ReactNode }) => <h3 className="opw-label mb-2.5 block">{children}</h3>
+const SectionTitle = ({ children }: { children: ReactNode }) => <OpwHeading title={children} />
+
+/** Top of the PO drawer: what to do, by when, what can go and what is lost; read first, the rest is detail. */
+function DecisionHero({ r, today }: { r: Row; today: string }) {
+  const e = r.engine
+  const tag = e ? OPW_TAG[e.tag] : undefined
+  const n = r.criticalDispatch ? daysTo(r.criticalDispatch, today) : null
+  const when = n === null ? 'No date' : n < 0 ? `Overdue ${-n} d` : n === 0 ? 'Today' : `In ${n} d`
+  const main = !e ? (r.recText === RT.AWAITING ? RT.AWAITING : 'Recommendations not run') : e.recommended ? OPW_OPTION_LABEL[e.recommended] ?? e.recommended : tag?.label ?? e.tag
+  return (
+    <div className="opw-hero" data-tone={tag?.tone ?? 'neutral'}>
+      <div className="opw-hero-main">
+        <div className="opw-hero-k">{e?.recommended ? 'Recommended action' : 'Status'}</div>
+        <div className="opw-hero-v">{main}</div>
+        <div className="opw-hero-s flex flex-wrap items-center gap-1.5">{tag && <Badge tone={tag.tone}>{tag.label}</Badge>}{e?.dispatchDay && <span>dispatch {fmtShort(e.dispatchDay)}</span>}{e?.mode && <ModeChip m={e.mode} tat={null} />}</div>
+      </div>
+      <div>
+        <div className="opw-hero-k">Critical dispatch</div>
+        <div className={`opw-hero-v tnum ${n !== null && n <= 0 ? 'text-crit' : ''}`}>{when}</div>
+        <div className="opw-hero-s tnum">{fmtShort(r.criticalDispatch)}</div>
+      </div>
+      <div>
+        <div className="opw-hero-k">Can send</div>
+        <div className="opw-hero-v tnum">{e ? num(e.sendUnits) : '—'}</div>
+        <div className="opw-hero-s tnum">{e ? `${inrShort(e.sendValue)} of ${inrShort(r.orderedValue)}` : `${num(r.orderedQty)} ordered`}</div>
+      </div>
+      <div>
+        <div className="opw-hero-k">Loss</div>
+        <div className={`opw-hero-v tnum ${e && e.lossValue > 0 ? 'text-crit' : 'text-ok'}`}>{e ? (e.lossValue > 0 ? inrShort(e.lossValue) : '₹0') : '—'}</div>
+        <div className="opw-hero-s tnum">{e?.fillPct != null ? `${e.fillPct}% filled` : ''}</div>
+      </div>
+    </div>
+  )
+}

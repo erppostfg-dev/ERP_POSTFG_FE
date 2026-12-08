@@ -10,7 +10,7 @@ import { PATHS } from '../../constants/pages'
 import { OPW_EDIT_ROLES, OPW_STOCK_TEXT as T } from '../../constants/poWorking'
 import { errorText } from '../../lib/friendlyError'
 import type { ColKind } from '../../lib/ops'
-import { OpwBadge as Badge, OpwFade, OpwNote, OpwSeg, OpwSelect } from './OpwUi'
+import { OpwBadge as Badge, OpwFade, OpwHelp, OpwNote, OpwSeg, OpwSelect } from './OpwUi'
 
 /*
  * Open PO Working > Daily stock (2026-12-07, step 2): what the engine will allocate from. Read only: the mother
@@ -87,11 +87,11 @@ export default function OpwStock() {
           <div className="flex items-center text-[15px] font-semibold text-ink-900">
             Daily stock {s?.current?.dataDay && <span className="ml-2 align-middle"><Badge tone="info">{T.AS_OF(s.current.dataDay)}</Badge></span>}
           </div>
-          <div className="mt-0.5 max-w-4xl text-[12.5px] leading-relaxed text-ink-600">{T.SUB}</div>
           {s?.current && <div className="mt-0.5 text-[11.5px] text-ink-400">Loaded {fmtAt(s.current.finishedAt)} · {s.current.trigger} · checked every {s.checkMinutes} min on the server</div>}
         </div>
         {canEdit && <Button icon={<RefreshCw className={`size-3.5 ${busy ? 'animate-spin' : ''}`} />} disabled={busy} onClick={() => void refresh()}>{busy ? T.REFRESHING : T.REFRESH}</Button>}
       </div>
+      <OpwHelp>{T.SUB} {T.LEFT_OUT_HELP}</OpwHelp>
       {note && <OpwNote>{note}</OpwNote>}
       {status.error && <OpwNote tone="crit" icon={<AlertTriangle />}>{errorText(status.error)}</OpwNote>}
       {s?.lastAttempt?.status === 'failed' && (
@@ -120,7 +120,6 @@ export default function OpwStock() {
               options={(data?.warehouses ?? []).map((w) => ({ value: w.code, label: w.code }))} />
             <OpwSeg value={only} onChange={(v) => { setOnly(v); setPages(1) }} options={[{ key: '', label: T.ONLY_ALL }, { key: 'short', label: T.ONLY_SHORT }, { key: 'leftOut', label: T.ONLY_LEFT_OUT }]} />
             <input value={q} onChange={(e) => { setQ(e.target.value); setPages(1) }} placeholder={T.SEARCH} className={`${inputCls} w-56`} />
-            <span className="text-[11.5px] text-ink-600" title={T.LEFT_OUT_HELP}>{T.LEFT_OUT_HELP}</span>
           </div>
           {list.error ? <OpwNote tone="crit">{errorText(list.error)}</OpwNote> : (
             <OpwFade dep={`${warehouse}|${only}`}><DataGrid<OpwStockRow> pageSizeKey="opw-stock" maxPageSize={PAGE} cols={cols} rows={data?.rows ?? []} sticky={2}

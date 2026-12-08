@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { BarChart3, Download, Inbox, RefreshCw } from 'lucide-react'
+import { AlertTriangle, BarChart3, CalendarClock, Download, Inbox, IndianRupee, RefreshCw } from 'lucide-react'
 import { getOpwOptions, getOpwSkuShort, getOpwSkuShortPos, type OpwRow, type OpwSkuShortRow } from '../../api/poWorking'
 import { useAuth } from '../../auth/AuthContext'
-import { Button, Card, Drawer } from '../../components/ui'
+import { Button, Drawer } from '../../components/ui'
 import { DataGrid, exportRowsExcel, inputCls } from '../../components/kit'
 import { ACCESS } from '../../constants/auth'
 import { PATHS } from '../../constants/pages'
@@ -15,7 +15,7 @@ import { errorText } from '../../lib/friendlyError'
 import type { ColKind } from '../../lib/ops'
 import { useUrlParam } from '../../lib/urlState'
 import { MasterView, RowForm } from './OpwMasters'
-import { OpwBadge as Badge, OpwChip, OpwEmpty, OpwLabel, OpwLoading, OpwNote, OpwSeg, OpwStat, OpwFade } from './OpwUi'
+import { OpwAttention, OpwBadge as Badge, OpwChip, OpwEmpty, OpwHelp, OpwLabel, OpwLoading, OpwNote, OpwSeg, OpwSummary, OpwFade } from './OpwUi'
 
 /*
  * Open PO Working > SKU short (step 5, 2026-12-07): per mother warehouse x SKU, from the engine's newest run (GET
@@ -58,7 +58,7 @@ export default function OpwSkuShort() {
   const def = view === OPW_SKU_VIEW.SHORT ? undefined : opwSkuMasterDef(view)
   return (
     <div className="space-y-5">
-      <p className="max-w-4xl text-[12.5px] leading-relaxed text-ink-600">{T.SUB}</p>
+      <OpwHelp>{T.SUB}</OpwHelp>
       <OpwSeg value={view} onChange={setView} options={views.map((k) => ({ key: k, label: T.VIEW[k] }))} />
       {def
         ? <MasterView key={def.type} def={def} canEdit={canEdit} options={options.data} onChanged={() => refresh(def.type === OPW_SKU_MASTER.VIRTUAL_STOCK)}
@@ -79,22 +79,27 @@ function ShortList({ canEdit, onChanged }: { canEdit: boolean; onChanged: (virtu
   const [pos, setPos] = useState<Row | null>(null)
   const [form, setForm] = useState<{ kind: 'virtual' | 'remark'; r: Row } | null>(null)
   const [note, setNote] = useState('')
+  // the attention tiles narrow the list to what needs work
+  const [focus, setFocus] = useState<'' | 'short' | 'late'>('')
 
   const all: Row[] = useMemo(() => (q.data?.rows ?? []).map((r) => ({
     ...r, remarkText: r.remark?.remark ?? '',
     virtualText: r.virtualEntry ? `${num(r.virtualEntry.qty)} by ${r.virtualEntry.receivedBy}${!r.virtualEntry.isActive ? ` (${T.VIRTUAL_OFF})` : r.virtualEntry.passed ? ` (${T.VIRTUAL_PASSED})` : ''}` : '',
   })), [q.data])
-  const rows = useMemo(() => {
+  const base = useMemo(() => {
     const needle = search.trim().toLowerCase()
     return all.filter((r) => (whF === 'All' || r.warehouse === whF) && (!needle || r.sku.toLowerCase().includes(needle) || (r.productName ?? '').toLowerCase().includes(needle)))
   }, [all, whF, search])
+  const rows = useMemo(() => (focus === 'short' ? base.filter((r) => r.netShort > 0) : focus === 'late' ? base.filter((r) => !!r.latePurchase) : base), [base, focus])
 
   if (q.error) return <OpwNote tone="crit">{errorText(q.error)}</OpwNote>
   if (!q.data) return <OpwLoading />
   const d = q.data
   if (!d.run) return <OpwEmpty icon={<BarChart3 className="size-5" />} title={T.NOT_RUN_TITLE} sub={T.NOT_RUN_SUB} />
 
-  const short = rows.filter((r) => r.netShort > 0)
+  const short = base.filter((r) => r.netShort > 0)
+  const late = base.filter((r) => !!r.latePurchase)
+  const risk = base.reduce((a, r) => a + r.shortValue, 0)
   const cols: [string, keyof Row, ColKind][] = [
     ['Warehouse', 'warehouse', 'mono'], ['SKU', 'sku', 'mono'], ['Product', 'productName', 'text'], ['POs', 'pos', 'num'], ['First dispatch', 'firstDispatch', 'date'],
     ['Required', 'required', 'num'], ['On shelf', 'onShelf', 'num'], ['Gross short', 'grossShort', 'num'], ['Coming', 'coming', 'num'], ['Transfer', 'transfer', 'num'],
@@ -122,12 +127,16 @@ function ShortList({ canEdit, onChanged }: { canEdit: boolean; onChanged: (virtu
         <Button icon={<RefreshCw className="size-3.5" />} onClick={() => void q.refetch()}>Refresh</Button>
       </div>
 
-      <Card className="grid grid-cols-2 divide-line sm:grid-cols-4 sm:divide-x">
-        <OpwStat label="SKUs not covered by the shelf" value={num(rows.length)} tone="primary" hint={`${num(rows.reduce((a, r) => a + r.pos, 0))} PO lines`} />
-        <OpwStat label="Still short" value={num(short.length)} tone="crit" hint={`${num(short.reduce((a, r) => a + r.netShort, 0))} units`} />
-        <OpwStat label="Value at risk" value={inrShort(rows.reduce((a, r) => a + r.shortValue, 0))} tone="crit" hint="not sent if nothing changes" />
-        <OpwStat label="Covered by coming / transfer / virtual" value={num(rows.length - short.length)} tone="ok" hint={T.DRR} />
-      </Card>
+      <OpwAttention items={[
+        { key: 'short', tone: 'crit', icon: <AlertTriangle />, value: num(short.length), count: short.length, label: 'SKUs still short', hint: `${num(short.reduce((a, r) => a + r.netShort, 0))} units: add stock coming or a virtual entry`, onClick: () => setFocus(focus === 'short' ? '' : 'short'), active: focus === 'short' },
+        { key: 'risk', tone: 'crit', icon: <IndianRupee />, value: inrShort(risk), count: risk > 0 ? 1 : 0, label: 'Value at risk', hint: 'not sent if nothing changes' },
+        { key: 'late', tone: 'warn', icon: <CalendarClock />, value: num(late.length), count: late.length, label: 'Purchase coming too late', hint: 'chase the supplier or move the date', onClick: () => setFocus(focus === 'late' ? '' : 'late'), active: focus === 'late' },
+      ]} />
+      <OpwSummary items={[
+        { label: 'SKUs not covered by the shelf', value: num(base.length) },
+        { label: 'PO lines', value: num(base.reduce((a, r) => a + r.pos, 0)) },
+        { label: 'covered by coming / transfer / virtual', value: num(base.length - short.length), title: T.DRR },
+      ]} />
 
       <div className="flex flex-wrap items-center gap-2">
         <OpwLabel className="mr-1">Warehouse</OpwLabel>
@@ -148,7 +157,7 @@ function ShortList({ canEdit, onChanged }: { canEdit: boolean; onChanged: (virtu
             transfer: (r) => <span className="tnum" title={r.transferFrom.join(', ') || undefined}>{r.transfer ? num(r.transfer) : '—'}</span>,
             virtual: (r) => <span className="tnum">{r.virtual ? num(r.virtual) : '—'}</span>,
           }}
-          rowClass={(r) => (r.netShort > 0 ? '[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-crit)]' : '')}
+          rowClass={(r) => (r.netShort > 0 ? '[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-crit)]' : 'opw-row-quiet')}
           trailing={[
             { label: 'Coverage', render: (r) => <Coverage pct={r.coverage} />, sortValue: (r) => r.coverage },
             { label: 'Late purchase', render: (r) => (r.latePurchase ? <span className="text-[12px] text-warn" title={r.latePurchase.codes.join(', ')}>{num(r.latePurchase.units)} late</span> : <span className="text-ink-400">—</span>) },

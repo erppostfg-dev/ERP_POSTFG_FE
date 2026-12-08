@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
-import { Check, ChevronDown, Search } from 'lucide-react'
+import { Check, ChevronDown, Info, Search } from 'lucide-react'
 import { Pop, usePopover } from '../../components/pickers'
 
 /** Lists longer than this get a search box. */
@@ -207,6 +207,82 @@ export function OpwSelect({ value, options: raw, onChange, placeholder = '—', 
           </div>
         </Pop>
       )}
+    </div>
+  )
+}
+
+/*
+ * Attention design (2026-12-08, user: "now it all looks like text all over; the user must see what he needs based on every
+ * text he has to read"): what needs a person comes first and loud (OpwAttention), totals are one quiet line (OpwSummary),
+ * explanations fold away (OpwHelp), headings stand out (OpwHeading); rows with nothing to do fade in the tables.
+ */
+
+/** One item of the attention strip. count 0 = calm ("None"); onClick filters the list to those rows. */
+export type OpwAttentionItem = { key: string; tone: OpwTone; icon: ReactNode; value: string; count: number; label: string; hint?: string; onClick?: () => void; active?: boolean }
+
+/** "Needs your attention": the few numbers a person must act on, big and coloured; nothing to do = a calm tile with a tick. */
+export function OpwAttention({ title = 'Needs your attention', items, aside }: { title?: string; items: OpwAttentionItem[]; aside?: ReactNode }) {
+  const clear = items.every((i) => i.count === 0)
+  return (
+    <section className="opw-attn" data-clear={clear ? '' : undefined}>
+      <div className="opw-attn-head">
+        <span className="opw-attn-title">{clear ? <Check className="size-4" /> : <span className="opw-attn-pulse" />}{clear ? 'All clear: nothing needs you right now' : title}</span>
+        {aside && <span className="opw-attn-aside">{aside}</span>}
+      </div>
+      <div className="opw-attn-grid">
+        {items.map((i) => {
+          const calm = i.count === 0
+          const body = (
+            <>
+              <span className="opw-attn-icon">{calm ? <Check /> : i.icon}</span>
+              <span className="min-w-0">
+                <span className="opw-attn-value tnum">{calm ? 'None' : i.value}</span>
+                <span className="opw-attn-label">{i.label}</span>
+                {i.hint && !calm && <span className="opw-attn-hint">{i.hint}</span>}
+              </span>
+            </>
+          )
+          return i.onClick && !calm ? (
+            <button key={i.key} type="button" onClick={i.onClick} aria-pressed={!!i.active} className="opw-attn-item" data-tone={i.tone}>
+              {body}<span className="opw-attn-go">{i.active ? 'Showing' : 'Show'}<ChevronDown className="size-3.5 -rotate-90" /></span>
+            </button>
+          ) : (
+            <div key={i.key} className="opw-attn-item" data-tone={calm ? 'neutral' : i.tone} data-calm={calm ? '' : undefined}>{body}</div>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
+
+/** Totals that are good to know but need no action: one quiet line of value + label pairs. */
+export function OpwSummary({ items }: { items: { label: string; value: ReactNode; title?: string }[] }) {
+  return (
+    <div className="opw-summary">
+      {items.map((i) => <span key={i.label} title={i.title}><span className="opw-summary-v tnum">{i.value}</span> {i.label}</span>)}
+    </div>
+  )
+}
+
+/** An explanation folded behind "How this works" (or another label); opens and closes smoothly. */
+export function OpwHelp({ label = 'How this works', children, className = '' }: { label?: string; children: ReactNode; className?: string }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className={`opw-help ${className}`} data-open={open ? '' : undefined}>
+      <button type="button" className="opw-help-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Info className="size-3.5" />{label}<ChevronDown className="opw-help-arrow size-3.5" />
+      </button>
+      <div className="opw-help-body"><div className="min-h-0 overflow-hidden"><div className="opw-help-text">{children}</div></div></div>
+    </div>
+  )
+}
+
+/** A section heading people find at a glance: title, a quiet line under it, something on the right. */
+export function OpwHeading({ title, sub, right, tone }: { title: ReactNode; sub?: ReactNode; right?: ReactNode; tone?: OpwTone }) {
+  return (
+    <div className="opw-heading" data-tone={tone}>
+      <div className="min-w-0"><h3>{title}</h3>{sub && <div className="opw-heading-sub">{sub}</div>}</div>
+      {right && <div className="ml-auto shrink-0">{right}</div>}
     </div>
   )
 }
