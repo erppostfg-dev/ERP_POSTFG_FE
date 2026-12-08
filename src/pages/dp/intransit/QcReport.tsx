@@ -16,7 +16,7 @@ import { dayLabel, errText, FileGlyph, isActive, StatusBadge, took, whenOn, type
  * like the B2C page:
  *   Files   each channel's stock-on-hand file (uploaded by hand, or fetched by a portal robot) and its GRN history
  *           (GRN files uploaded by hand, fetched by a robot, or read from the GRN mails at each build for today)
- *   Robots  the portal robots (R2, 2026-12-03): Zepto SOH + GRN, Purplle GRN, Instamart SOH at each build for today,
+ *   Robots  the portal robots (R2 2026-12-03, R3 2026-12-08): Zepto SOH + GRN, Purplle GRN, Instamart SOH, Nykaa SOH + GRN, Blinkit SOH at each build for today,
  *           only on the live server; each report requested once a day
  *   Build   the day's B2B build (POST_FG /intransit/qc/runs), its progress and log, Stop
  *   Result  the channel table of the day's build (stock on hand, in transit, GMV, COGS) and its workbook
