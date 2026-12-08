@@ -8,6 +8,7 @@ import {
 import { PageTitle } from '../../components/ui'
 import { BULK_INSTITUTION_RE, BULK_TEXT, BULK_TYPE } from '../../constants/bulkOrders'
 import { usePincodeFill, withPincode } from '../../lib/pincodeFill'
+import { StateSelect } from '../../components/StateSelect'
 import { normalPhone } from '../../lib/bulkPrice'
 import { errorText } from '../../lib/friendlyError'
 
@@ -38,7 +39,7 @@ function AddressFields({ a, onChange }: { a: BulkAddress; onChange: (a: BulkAddr
       <input className={`${input} md:col-span-4`} placeholder={BULK_TEXT.ADDRESS_LINE} value={a.line} onChange={(e) => onChange({ ...a, line: e.target.value })} />
       <input className={`${input} md:col-span-2 ${a.pincode && !PIN.test(a.pincode) ? 'border-crit' : ''}`} inputMode="numeric" maxLength={6} placeholder={BULK_TEXT.PINCODE} value={a.pincode} onChange={(e) => onChange({ ...a, pincode: e.target.value.trim() })} />
       <input className={`${input} md:col-span-2`} placeholder={BULK_TEXT.CITY} value={a.city} onChange={(e) => onChange({ ...a, city: e.target.value })} />
-      <input className={`${input} md:col-span-2`} placeholder={BULK_TEXT.STATE} title={BULK_TEXT.STATE_FROM_PIN} value={a.state} onChange={(e) => onChange({ ...a, state: e.target.value })} />
+      <StateSelect className={`${input} md:col-span-2`} title={BULK_TEXT.STATE_FROM_PIN} value={a.state} onChange={(state) => onChange({ ...a, state })} />
     </>
   )
 }

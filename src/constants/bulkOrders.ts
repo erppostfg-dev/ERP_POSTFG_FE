@@ -11,6 +11,8 @@ export const BULK_ENDPOINT = {
   ORDERS: '/bulk-orders',
   /** 2026-12-08: city + state of a pincode (404 = not in our list). */
   PINCODE: (pin: string) => `/bulk-orders/pincodes/${encodeURIComponent(pin)}`,
+  /** 2026-12-08: the 36 states (State dropdown; the server checks the same list). */
+  STATES: '/bulk-orders/states',
   /** v2 piece 2: an uploaded receivers file checked (nothing saved). */
   RECEIVERS_CHECK: '/bulk-orders/receivers/check',
   /** 2026-11-24: duplicate warning before Submit. */
@@ -395,6 +397,9 @@ export const BULK_TEXT = {
   STATE: 'State',
   /** 2026-12-08: the state comes from the pincode list (the server saves that one). */
   STATE_FROM_PIN: 'Fills itself from the pincode',
+  /** 2026-12-08: State dropdown. */
+  STATE_PICK: '— Pick the state —',
+  STATE_NOT_LISTED: '(not a state: pick one)',
   PINCODE: 'Pincode',
   SAVE_AS: 'Save this address as (optional)',
   SAVE_AS_HINT: 'e.g. Andheri store. Saved addresses can be picked in later orders.',
