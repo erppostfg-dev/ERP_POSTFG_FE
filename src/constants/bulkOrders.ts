@@ -486,6 +486,9 @@ export const BULK_TEXT = {
   COL_ITEMS: 'Items',
   COL_NEEDED: 'Needed by',
   COL_LOCATION: 'Delivery location',
+  /** Receiver name + phone in the team's Bulk Orders table (2026-12-08, user); several receivers = receiver 1 + "+n more". */
+  COL_RECEIVER: 'Receiver',
+  MORE_RECEIVERS: (n: number) => `+${n} more receiver${n === 1 ? '' : 's'}`,
   COL_VALUE: 'Value',
   COL_STATUS: 'Status',
   DRAWER_ORDER: 'Order',
