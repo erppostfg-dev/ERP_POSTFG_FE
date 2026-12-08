@@ -88,8 +88,7 @@ export const OPW_MASTERS: OpwMasterDef[] = [
       { key: 'priority', label: 'Priority', kind: 'int', min: 1, max: 9, help: '1 = served first (1 to 9; same number = equal)' },
       { key: 'closingTatDays', label: 'Closing TAT (days)', kind: 'int', ...TAT, help: 'Days the channel gives us to deliver (0 to 60)' },
       { key: 'channelGroup', label: 'Channel group', kind: 'text', max: 50, help: 'e.g. Quick Commerce, Offline (as in the planners\' sheet)' },
-      // step 4 (2026-12-07): the rules team decides; empty = not set (the engine flags it on every PO)
-      { key: 'minFillPct', label: 'Minimum fill %', kind: 'int', min: 1, max: 100, help: 'Below this share of the PO the channel cancels all of it (1 to 100; empty = not set)' },
+      // minimum fill % hidden (user 2026-12-08: no minimum fill; DB column kept)
       { key: 'partialAllowed', label: 'Partial dispatch allowed', kind: 'yesNo', help: 'Yes / No: No = only the full PO can go' },
     ],
     extra: [{ key: 'masterChannelType', label: 'Type in Masters' }],
@@ -97,12 +96,12 @@ export const OPW_MASTERS: OpwMasterDef[] = [
   },
   {
     type: OPW_MASTER.WAREHOUSES, label: 'Warehouses', owner: 'Warehouse',
-    sub: 'Per warehouse: packing capacity (tables x units per table per day), buffer days (packed -> dispatched) and putaway days (arrived -> pickable).',
+    sub: 'Per warehouse: packing capacity (tables x units per table per day), and putaway days (arrived -> pickable).',
     keys: [{ key: 'facilityId', fileKey: 'warehouse', label: 'Warehouse', pick: 'facility', help: 'Warehouse code exactly as in Masters > Warehouses (upper / lower case matter)' }],
     fields: [
       { key: 'packingTables', label: 'Packing tables', kind: 'int', min: 0, max: 500, help: 'Tables packing B2B orders (0 to 500)' },
       { key: 'unitsPerTableDay', label: 'Units per table per day', kind: 'int', min: 1, max: 100000, help: 'Units one table packs in a day' },
-      { key: 'bufferDays', label: 'Buffer days', kind: 'int', min: 0, max: 30, help: 'Days from packing to dispatch (0 to 30)' },
+      // buffer days hidden (user 2026-12-08: same-day dispatch; DB column kept)
       { key: 'putawayDays', label: 'Putaway days', kind: 'int', min: 0, max: 30, help: 'Days from stock arriving to it being pickable (0 to 30)' },
     ],
     rowLabel: (r) => text(r.warehouse),
@@ -409,7 +408,7 @@ export const OPW_CAP_TEXT = {
   } as Record<string, string>,
   CAPACITY: (tables: number, per: number, units: number) => `${tables.toLocaleString('en-IN')} tables x ${per.toLocaleString('en-IN')} units / table / day = ${units.toLocaleString('en-IN')} units / day`,
   NOT_SET: (codes: string) => `Packing capacity not set for ${codes}: fill packing tables and units per table in Masters & settings > Warehouses (no utilisation until then).`,
-  HOW: "Load = units the engine plans to pack on its pack day (dispatch day minus buffer days; it moves a PO later when the tables are full). Overdue goes into today. Same plan as the PO level.",
+  HOW: "Load = units the engine plans to pack on its pack day (same day as dispatch; it moves a PO later when the tables are full). Overdue goes into today. Same plan as the PO level.",
   NOT_RUN_TITLE: 'No plan yet',
   NOT_RUN_SUB: 'Run the recommendations (Refresh on the Recommendations card) after the daily stock is loaded.',
   RUN: (runDay: string, dataDay: string) => `Plan of ${runDay} · stock of ${dataDay}`,
