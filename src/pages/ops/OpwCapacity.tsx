@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Gauge, Info, RefreshCw } from 'lucide-react'
 import { getOpwCapacity, getOpwCapacityPos, type OpwCapacity as Cap } from '../../api/poWorking'
-import { Badge, Button, Card, Drawer, PillToggle } from '../../components/ui'
+import { Button, Card, Drawer } from '../../components/ui'
 import { OPW_CAP_COL, OPW_CAP_TEXT as T, OPW_CAP_UNIT, OPW_OPTION_LABEL, OPW_TAG, type OpwCapUnit } from '../../constants/poWorking'
 import { errorText } from '../../lib/friendlyError'
+import { OpwBadge as Badge, OpwChip, OpwEmpty, OpwLabel, OpwLoading, OpwNote, OpwSeg } from './OpwUi'
 
 /*
  * Open PO Working > Table capacity (step 8, 2026-12-07): the design's grid (figma-make-postfg-erp TableCapacity.tsx) on
@@ -26,10 +27,11 @@ export default function OpwCapacity({ onOpenPo }: { onOpenPo: (uid: number) => v
   const [wh, setWh] = useState(ALL)
   const [unit, setUnit] = useState<OpwCapUnit>(OPW_CAP_UNIT.UNITS)
   const [pick, setPick] = useState<CellPick | null>(null)
-  const q = useQuery({ queryKey: [...KEY, wh], queryFn: ({ signal }) => getOpwCapacity(wh, signal) })
+  // keeps the last grid while another warehouse loads (no blank flash)
+  const q = useQuery({ queryKey: [...KEY, wh], queryFn: ({ signal }) => getOpwCapacity(wh, signal), placeholderData: (prev) => prev })
 
-  if (q.error) return <div className="text-[12.5px] text-crit">{errorText(q.error)}</div>
-  if (!q.data) return <div className="text-[13px] text-ink-600">Loading…</div>
+  if (q.error) return <OpwNote tone="crit">{errorText(q.error)}</OpwNote>
+  if (!q.data) return <OpwLoading />
   const d = q.data
   const per = d.capacity.unitsPerTable
   const asTables = unit === OPW_CAP_UNIT.TABLES && !!per
@@ -37,38 +39,31 @@ export default function OpwCapacity({ onOpenPo }: { onOpenPo: (uid: number) => v
   const colName = (c: string) => (d.days.includes(c) ? dayLabel(c) : T.COL[c] ?? c)
 
   return (
-    <div className="space-y-4">
-      <p className="text-[12.5px] text-ink-600">{T.SUB}</p>
+    <div className="space-y-5">
+      <p className="max-w-4xl text-[12.5px] leading-relaxed text-ink-600">{T.SUB}</p>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="mr-1 text-[11px] font-semibold uppercase tracking-wide text-ink-400">Warehouse</span>
+        <OpwLabel className="mr-1">Warehouse</OpwLabel>
         {[ALL, ...d.warehouses.map((w) => w.code)].map((w) => (
-          <button key={w} type="button" onClick={() => setWh(w)}
-            className={`h-7 rounded-full border px-3 text-[12px] font-semibold transition-colors ${wh === w ? 'border-primary bg-primary text-white' : 'border-line bg-surface text-ink-600 hover:text-ink-900'}`}>
-            {w === ALL ? T.ALL : w}
-          </button>
+          <OpwChip key={w} on={wh === w} onClick={() => setWh(w)}>{w === ALL ? T.ALL : w}</OpwChip>
         ))}
         <div className="ml-auto flex items-center gap-2">
           {d.run && <span className="text-[11.5px] text-ink-400">{T.RUN(fmtShort(d.run.runDay), fmtShort(d.run.dataDay))}</span>}
           <span title={per ? undefined : T.TABLES_OFF}>
-            <PillToggle value={per ? unit : OPW_CAP_UNIT.UNITS} onChange={(v) => { if (per) setUnit(v) }} options={Object.values(OPW_CAP_UNIT).map((k) => ({ key: k, label: T.UNIT[k] }))} />
+            <OpwSeg value={per ? unit : OPW_CAP_UNIT.UNITS} onChange={(v) => { if (per) setUnit(v) }} options={Object.values(OPW_CAP_UNIT).map((k) => ({ key: k, label: T.UNIT[k], disabled: !per && k !== OPW_CAP_UNIT.UNITS }))} />
           </span>
           <Button icon={<RefreshCw className="size-3.5" />} onClick={() => void q.refetch()}>Refresh</Button>
         </div>
       </div>
 
-      <Card className="flex flex-wrap items-center gap-x-6 gap-y-1 px-4 py-2.5 text-[12.5px] text-ink-600">
+      <Card className="flex flex-wrap items-center gap-x-6 gap-y-1.5 px-4 py-3 text-[12.5px] text-ink-600">
         {d.capacity.units !== null && d.capacity.tables !== null && per !== null
           ? <span className="font-semibold text-ink-900">{T.CAPACITY(d.capacity.tables, per, d.capacity.units)}</span> : null}
         {d.capacity.notSet.length > 0 && <span className="text-warn">{T.NOT_SET(d.capacity.notSet.join(', '))}</span>}
-        <span className="flex items-center gap-1.5 text-[11.5px] text-ink-400"><Info className="size-3.5" />{T.HOW}</span>
+        <span className="flex items-center gap-1.5 text-[11.5px] text-ink-600"><Info className="size-3.5" />{T.HOW}</span>
       </Card>
 
       {!d.run ? (
-        <Card className="flex flex-col items-center gap-2 px-6 py-12 text-center">
-          <div className="grid size-10 place-items-center rounded-full bg-primary-soft text-primary"><Gauge className="size-5" /></div>
-          <div className="text-[14px] font-semibold text-ink-900">{T.NOT_RUN_TITLE}</div>
-          <div className="max-w-md text-[12.5px] text-ink-600">{T.NOT_RUN_SUB}</div>
-        </Card>
+        <OpwEmpty icon={<Gauge className="size-5" />} title={T.NOT_RUN_TITLE} sub={T.NOT_RUN_SUB} />
       ) : <Grid d={d} fmt={fmt} colName={colName} onPick={setPick} />}
 
       {pick && <CellDrawer wh={wh} pick={pick} title={T.POS_TITLE(colName(pick.col), pick.group ?? null)} onClose={() => setPick(null)}
@@ -79,32 +74,32 @@ export default function OpwCapacity({ onOpenPo }: { onOpenPo: (uid: number) => v
 
 // ---- the grid -------------------------------------------------------------------------------------------------------
 function Grid({ d, fmt, colName, onPick }: { d: Cap; fmt: (v: number | undefined) => string; colName: (c: string) => string; onPick: (p: CellPick) => void }) {
-  const th = 'border border-line px-2 py-2 text-center text-[11px] font-semibold leading-tight text-ink-900'
-  const td = 'tnum border border-line px-2 py-1.5 text-center text-[12.5px]'
+  const th = 'border-b border-r border-line px-2.5 py-2.5 text-center text-[11.5px] font-semibold leading-tight text-ink-900'
+  const td = 'tnum border-b border-r border-line px-2.5 py-2 text-center text-[12.5px]'
   const clickable = (c: string) => c !== OPW_CAP_COL.PUTAWAY
   const cell = (c: string, v: number | undefined, group?: string, cls = '') => (
     <td key={c} className={`${td} ${cls}`}>
       {v && clickable(c)
-        ? <button type="button" onClick={() => onPick({ col: c, group })} className="tnum underline-offset-2 hover:text-primary hover:underline">{fmt(v)}</button>
+        ? <button type="button" onClick={() => onPick({ col: c, group })} className="tnum rounded px-1 font-medium text-primary underline-offset-2 hover:underline">{fmt(v)}</button>
         : fmt(v)}
     </td>
   )
   const rowTotal = (cells: Record<string, number>) => d.columns.reduce((a, c) => a + (cells[c] ?? 0), 0)
   const status: [keyof Cap['status'], string, string][] = [
-    ['planned', T.ROW.PLANNED, 'bg-ok-soft'], ['partial', T.ROW.PARTIAL, 'bg-warn-soft'], ['unsolved', T.ROW.UNSOLVED, 'bg-crit-soft'],
+    ['planned', T.ROW.PLANNED, 'opw-row-ok'], ['partial', T.ROW.PARTIAL, 'opw-row-warn'], ['unsolved', T.ROW.UNSOLVED, 'opw-row-crit'],
   ]
   const short = d.perDay.reduce((a, p) => a + p.capacityShortPos, 0)
   return (
     <div className="space-y-2">
       <div className="overflow-x-auto rounded-[var(--radius-card)] border border-line bg-surface">
-        <table className="w-full border-collapse">
+        <table className="w-full border-separate border-spacing-0">
           <tbody>
             <tr className="bg-canvas">
               <td className={`${th} w-40 text-left`}>{T.ROW.GROUP}</td>
               {d.columns.map((c) => <td key={c} className={`${th} min-w-[84px]`} title={T.COL_HELP[c]}>{colName(c)}</td>)}
               <td className={th}>{T.ROW.GRAND}</td>
             </tr>
-            <tr className="bg-primary-soft font-semibold">
+            <tr className="opw-hl font-semibold">
               <td className={`${th} text-left`}>{T.ROW.TOTAL}</td>
               {d.columns.map((c) => cell(c, d.totals[c], undefined, 'font-semibold'))}
               <td className={`${td} font-semibold`}>{fmt(rowTotal(d.totals))}</td>
@@ -122,8 +117,8 @@ function Grid({ d, fmt, colName, onPick }: { d: Cap; fmt: (v: number | undefined
               <td className={td}>{num(Object.values(d.openPos).reduce((a, v) => a + v, 0))}</td>
             </tr>
             {d.groups.map((g) => (
-              <tr key={g.name} className="hover:bg-canvas">
-                <td className="border border-line px-3 py-1.5 text-[12.5px]">{g.name}</td>
+              <tr key={g.name} className="transition-colors hover:bg-canvas">
+                <td className="border-b border-r border-line px-3 py-2 text-[12.5px]">{g.name}</td>
                 {d.columns.map((c) => cell(c, g.cells[c], g.name))}
                 <td className={`${td} font-medium`}>{fmt(g.total)}</td>
               </tr>
@@ -142,7 +137,7 @@ function Grid({ d, fmt, colName, onPick }: { d: Cap; fmt: (v: number | undefined
                 const p = d.perDay.find((x) => x.day === c)
                 if (!p || p.utilisationPct === null) return <td key={c} className={td} />
                 const pct = p.utilisationPct
-                const tone = pct > d.fullPct ? 'bg-crit-soft text-crit' : pct >= d.warnPct ? 'bg-warn-soft text-warn' : 'text-ok'
+                const tone = pct > d.fullPct ? 'opw-row-crit text-crit' : pct >= d.warnPct ? 'opw-row-warn text-warn' : 'text-ok'
                 return <td key={c} className={`${td} font-semibold ${tone}`} title={p.capacityShortPos ? T.CAP_SHORT(p.capacityShortPos) : undefined}>{Math.round(pct)}%</td>
               })}
               <td className={td} />
@@ -150,7 +145,7 @@ function Grid({ d, fmt, colName, onPick }: { d: Cap; fmt: (v: number | undefined
           </tbody>
         </table>
       </div>
-      {short > 0 && <div className="text-[12px] text-warn">{T.CAP_SHORT(short)}</div>}
+      {short > 0 && <OpwNote tone="warn">{T.CAP_SHORT(short)}</OpwNote>}
     </div>
   )
 }
@@ -164,28 +159,28 @@ function CellDrawer({ wh, pick, title, onClose, onOpenPo }: { wh: string; pick: 
   return (
     <Drawer open wide onClose={onClose} title={title} sub={T.POS_SUB} footer={(close) => <Button onClick={close}>Close</Button>}>
       <div className="space-y-3">
-        {q.error && <div className="text-[12.5px] text-crit">{errorText(q.error)}</div>}
-        {q.isPending ? <div className="text-[13px] text-ink-600">Loading…</div> : (
-          <div className="overflow-x-auto rounded-[var(--radius-card)] border border-line">
-            <table className="w-full text-[12.5px]">
-              <thead className="bg-canvas text-left text-[11px] uppercase tracking-wide text-ink-400">
-                <tr><th className="px-3 py-2">#</th><th className="px-3 py-2">PO</th><th className="px-3 py-2">Channel</th><th className="px-3 py-2">Warehouse</th><th className="px-3 py-2">Tag</th>
-                  <th className="px-3 py-2">Recommended</th><th className="px-3 py-2">Pack day</th><th className="px-3 py-2">Last dispatch</th>
-                  <th className="px-3 py-2 text-right">Units</th><th className="px-3 py-2 text-right">Unsolved</th></tr>
+        {q.error && <OpwNote tone="crit">{errorText(q.error)}</OpwNote>}
+        {q.isPending ? <OpwLoading rows={4} /> : (
+          <div className="opw-box">
+            <table className="opw-table">
+              <thead>
+                <tr><th>#</th><th>PO</th><th>Channel</th><th>Warehouse</th><th>Tag</th>
+                  <th>Recommended</th><th>Pack day</th><th>Last dispatch</th>
+                  <th className="text-right">Units</th><th className="text-right">Unsolved</th></tr>
               </thead>
               <tbody className="divide-y divide-line">
                 {(q.data?.pos ?? []).map((p, i) => (
-                  <tr key={`${p.uid}-${i}`} className="cursor-pointer hover:bg-canvas" onClick={() => onOpenPo(p.uid)}>
-                    <td className="px-3 py-2 tnum text-ink-400">{i + 1}</td>
-                    <td className="px-3 py-2 font-mono text-primary">{p.poNumber}</td>
-                    <td className="px-3 py-2">{p.channel ?? '—'}</td>
-                    <td className="px-3 py-2 font-mono">{p.warehouse}</td>
-                    <td className="px-3 py-2"><Badge tone={OPW_TAG[p.tag]?.tone ?? 'neutral'}>{OPW_TAG[p.tag]?.label ?? p.tag}</Badge></td>
-                    <td className="px-3 py-2">{p.recommended ? OPW_OPTION_LABEL[p.recommended] ?? p.recommended : '—'}{p.status ? <span className="ml-1.5 text-[11px] text-ink-400">{T.STATUS[p.status]}</span> : null}</td>
-                    <td className="px-3 py-2 tnum">{fmtShort(p.packDay)}{p.capacityShort ? <span className="ml-1.5 text-[11px] text-warn">{T.CAPACITY_FULL}</span> : null}</td>
-                    <td className="px-3 py-2 tnum">{fmtShort(p.lastDispatch)}</td>
-                    <td className="px-3 py-2 text-right tnum">{num(p.units)}</td>
-                    <td className={`px-3 py-2 text-right tnum ${p.short > 0 ? 'font-semibold text-crit' : 'text-ink-400'}`}>{p.short ? num(p.short) : '—'}</td>
+                  <tr key={`${p.uid}-${i}`} className="cursor-pointer" onClick={() => onOpenPo(p.uid)}>
+                    <td className="tnum text-ink-400">{i + 1}</td>
+                    <td className="font-mono text-primary">{p.poNumber}</td>
+                    <td>{p.channel ?? '—'}</td>
+                    <td className="font-mono">{p.warehouse}</td>
+                    <td><Badge tone={OPW_TAG[p.tag]?.tone ?? 'neutral'}>{OPW_TAG[p.tag]?.label ?? p.tag}</Badge></td>
+                    <td>{p.recommended ? OPW_OPTION_LABEL[p.recommended] ?? p.recommended : '—'}{p.status ? <span className="ml-1.5 text-[11px] text-ink-400">{T.STATUS[p.status]}</span> : null}</td>
+                    <td className="tnum">{fmtShort(p.packDay)}{p.capacityShort ? <span className="ml-1.5 text-[11px] text-warn">{T.CAPACITY_FULL}</span> : null}</td>
+                    <td className="tnum">{fmtShort(p.lastDispatch)}</td>
+                    <td className="text-right tnum">{num(p.units)}</td>
+                    <td className={`text-right tnum ${p.short > 0 ? 'font-semibold text-crit' : 'text-ink-400'}`}>{p.short ? num(p.short) : '—'}</td>
                   </tr>
                 ))}
               </tbody>

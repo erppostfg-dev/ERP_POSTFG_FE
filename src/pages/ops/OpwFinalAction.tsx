@@ -5,9 +5,10 @@ import {
   getOpwAccuracy, getOpwEnginePo, getOpwFinalLog, getOpwSettings, takeOpwFinalAction, type OpwFinal, type OpwOpenPo,
 } from '../../api/poWorking'
 import { OPW_FINAL_ACTIONS, OPW_FINAL_TEXT as F, OPW_OPTION_LABEL, opwOptionText } from '../../constants/poWorking'
-import { Badge, Button, Card, Modal } from '../../components/ui'
+import { Button, Card, Modal } from '../../components/ui'
 import { errorText } from '../../lib/friendlyError'
 import { OPW_KEYS } from '../../lib/opwFinal'
+import { OpwBadge as Badge, OpwLoading, OpwNote } from './OpwUi'
 
 /*
  * Open PO Working step 7 (2026-12-07): final actions. Take action dialog (the design's ActionModal: every action with its
@@ -80,23 +81,23 @@ export function TakeActionModal({ r, runId, mothers, onClose }: { r: OpwOpenPo; 
         <Button onClick={onClose}>Cancel</Button>
         <Button variant="primary" disabled={busy || missing || !plan.data} onClick={() => void save()}>{busy ? F.SAVING : F.SAVE}</Button>
       </>}>
-      {plan.error ? <div className="text-[12.5px] text-crit">{errorText(plan.error)}</div> : !plan.data ? <div className="text-[12.5px] text-ink-400">Loading the options…</div> : (
+      {plan.error ? <OpwNote tone="crit" icon={<AlertTriangle />}>{errorText(plan.error)}</OpwNote> : !plan.data ? <OpwLoading rows={4} /> : (
         <div className="space-y-3">
-          {plan.data.decision && <div className="rounded-[var(--radius-card)] border border-primary/30 bg-primary-soft/40 px-3 py-2 text-[12.5px] text-ink-900"><Sparkles className="mr-1 inline size-3.5 text-primary" />{plan.data.decision}</div>}
-          <div className="divide-y divide-line rounded-[var(--radius-card)] border border-line">
+          {plan.data.decision && <div className="opw-hl-box flex items-start gap-2 rounded-[var(--radius-card)] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-ink-900"><Sparkles className="mt-0.5 size-3.5 shrink-0 text-primary" />{plan.data.decision}</div>}
+          <div className="opw-box opw-list">
             {OPW_FINAL_ACTIONS.map((a) => {
               const o = optionOf(a)
               const on = action === a
               return (
-                <label key={a} className={`flex cursor-pointer items-start gap-3 px-3 py-2.5 ${on ? 'bg-primary-soft/40' : 'hover:bg-canvas'}`}>
-                  <input type="radio" name="opw-action" className="mt-1" checked={on} onChange={() => setAction(a)} />
+                <label key={a} className={`flex cursor-pointer items-start gap-3 px-3.5 py-3 transition-colors ${on ? 'opw-hl' : 'hover:bg-canvas'}`}>
+                  <input type="radio" name="opw-action" className="mt-1 accent-[var(--color-primary)]" checked={on} onChange={() => setAction(a)} />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5 text-[13px] font-medium text-ink-900">
                       {o ? opwOptionText(o) : OPW_OPTION_LABEL[a]}
                       {a === rec && <Badge tone="primary">{F.RECOMMENDED}</Badge>}
                       {o && !o.feasible && <Badge tone="neutral">not in time</Badge>}
                     </div>
-                    <div className="text-[11.5px] text-ink-400">{o?.note ?? ''}{o?.whyNot && a !== rec ? ` · ${o.whyNot}` : ''}</div>
+                    <div className="mt-0.5 text-[11.5px] text-ink-600">{o?.note ?? ''}{o?.whyNot && a !== rec ? ` · ${o.whyNot}` : ''}</div>
                     {on && a === 'hold' && (
                       <div className="mt-2 flex items-center gap-2 text-[12px]"><span className="text-ink-600">{F.HOLD_DAYS}</span>
                         <input type="number" min={0} max={60} value={days} onChange={(e) => setDays(e.target.value)} className={`${inputCls} tnum w-24`} /></div>
@@ -118,7 +119,7 @@ export function TakeActionModal({ r, runId, mothers, onClose }: { r: OpwOpenPo; 
             })}
           </div>
           {override ? (
-            <div className="space-y-2 rounded-[var(--radius-card)] border border-warn/40 bg-warn/5 p-3">
+            <div className="opw-note flex-col space-y-2 p-3" data-tone="warn">
               <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-ink-900"><AlertTriangle className="size-3.5 text-warn" />{F.OVERRIDE_TITLE}</div>
               <select value={reason} onChange={(e) => setReason(e.target.value)} className={inputCls}>
                 <option value="">{F.REASON_PICK}</option>
@@ -129,7 +130,7 @@ export function TakeActionModal({ r, runId, mothers, onClose }: { r: OpwOpenPo; 
           ) : (
             <textarea rows={2} maxLength={1000} placeholder={F.REMARK_OPTIONAL} value={remark} onChange={(e) => setRemark(e.target.value)} className={`${inputCls} h-auto py-2`} />
           )}
-          {err && <div className="text-[12.5px] text-crit">{err}</div>}
+          {err && <OpwNote tone="crit" icon={<AlertTriangle />}>{err}</OpwNote>}
         </div>
       )}
     </Modal>
@@ -140,13 +141,13 @@ export function TakeActionModal({ r, runId, mothers, onClose }: { r: OpwOpenPo; 
 export function ActivityLog({ uid }: { uid: number }) {
   const q = useQuery({ queryKey: OPW_KEYS.LOG(uid), queryFn: ({ signal }) => getOpwFinalLog(uid, signal) })
   if (q.error) return <div className="text-[12.5px] text-crit">{errorText(q.error)}</div>
-  if (!q.data) return <div className="text-[12.5px] text-ink-400">Loading…</div>
+  if (!q.data) return <OpwLoading rows={2} />
   if (!q.data.items.length) return <div className="text-[12.5px] text-ink-400">{F.LOG_EMPTY}</div>
   return (
-    <ol className="space-y-2 border-l border-line pl-4 text-[12.5px]">
+    <ol className="space-y-3.5 border-l border-line pl-4 text-[12.5px]">
       {q.data.items.map((i) => (
         <li key={`${i.kind}-${i.kind === 'final' ? i.id : i.runId}`} className="relative">
-          <span className={`absolute -left-[21px] top-1 size-2.5 rounded-full ${i.kind === 'final' ? (i.isOverride ? 'bg-warn' : 'bg-ok') : 'bg-primary/60'}`} />
+          <span className={`absolute -left-[21.5px] top-1 size-2.5 rounded-full ring-4 ring-[var(--color-surface)] ${i.kind === 'final' ? (i.isOverride ? 'bg-warn' : 'bg-ok') : 'bg-primary/60'}`} />
           <div className="text-[11px] text-ink-400">{fmtWhen(i.at)}{i.kind === 'final' && i.by ? ` · ${i.by}` : ''}{i.kind === 'final' && i.source === 'bulk' ? ' · bulk accept' : ''}</div>
           {i.kind === 'final' ? (
             <div className="text-ink-900">
@@ -171,11 +172,11 @@ export function AccuracyCard() {
   const a = q.data
   const pct = a?.acceptedPct ?? null
   return (
-    <Card className="flex items-center gap-4 px-4 py-3">
+    <Card className="flex items-center gap-5 px-5 py-3.5">
       <div>
-        <div className="text-[11px] font-medium uppercase tracking-wide text-ink-400">{F.TRACK_TITLE(ACCURACY_DAYS)}</div>
+        <div className="opw-label">{F.TRACK_TITLE(ACCURACY_DAYS)}</div>
         <div className="mt-0.5 max-w-[260px] text-[12.5px] text-ink-600">{a && a.total ? F.TRACK_LINE(pct, a.total) : q.error ? errorText(q.error) : F.TRACK_EMPTY}</div>
-        <div className="mt-1.5 h-1.5 w-56 overflow-hidden rounded-full bg-alt"><div className="h-full rounded-full bg-ok" style={{ width: `${pct ?? 0}%` }} /></div>
+        <div className="mt-2 h-1.5 w-56 overflow-hidden rounded-full bg-alt"><div className="h-full rounded-full bg-ok transition-[width] duration-700 ease-out" style={{ width: `${pct ?? 0}%` }} /></div>
       </div>
       <button type="button" disabled={!a?.total} onClick={() => setOpen(true)} className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-primary disabled:text-ink-400">
         {F.BREAKDOWN} <ArrowRight className="size-3.5" />
@@ -184,10 +185,10 @@ export function AccuracyCard() {
         <Modal open onClose={() => setOpen(false)} title={F.TRACK_TITLE(a.days)} sub={F.TRACK_LINE(a.acceptedPct, a.total)}>
           <div className="space-y-5 text-[12.5px]">
             <section>
-              <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-600">{F.BY_ACTION}</h3>
-              <div className="divide-y divide-line rounded-[var(--radius-card)] border border-line">
+              <h3 className="opw-label mb-2.5 block">{F.BY_ACTION}</h3>
+              <div className="opw-box opw-list">
                 {a.byAction.map((x) => (
-                  <div key={x.recommended} className="flex items-center gap-3 px-3 py-2">
+                  <div key={x.recommended} className="flex items-center gap-3 px-3.5 py-2.5">
                     <span className="flex-1">{x.label}</span>
                     <span className="tnum text-ink-600">{x.accepted} / {x.total}</span>
                     <span className="w-12 text-right tnum font-semibold">{x.acceptedPct ?? '—'}%</span>
@@ -196,11 +197,11 @@ export function AccuracyCard() {
               </div>
             </section>
             <section>
-              <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-600">{F.BY_REASON} ({a.overridden})</h3>
+              <h3 className="opw-label mb-2.5 block">{F.BY_REASON} ({a.overridden})</h3>
               {a.byReason.length ? (
-                <div className="divide-y divide-line rounded-[var(--radius-card)] border border-line">
+                <div className="opw-box opw-list">
                   {a.byReason.map((x) => (
-                    <div key={x.reason} className="flex items-center gap-3 px-3 py-2"><span className="flex-1">{x.reason}</span><span className="tnum font-semibold">{x.count}</span></div>
+                    <div key={x.reason} className="flex items-center gap-3 px-3.5 py-2.5"><span className="flex-1">{x.reason}</span><span className="tnum font-semibold">{x.count}</span></div>
                   ))}
                 </div>
               ) : <div className="text-ink-400">No overrides.</div>}
