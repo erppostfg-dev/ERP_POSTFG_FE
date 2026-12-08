@@ -475,3 +475,75 @@ html.pf-theme-switching *::after {
 .opw .opw-row-ok { background: color-mix(in oklab, var(--color-ok) 7%, var(--color-surface)); }
 .opw .opw-row-warn { background: color-mix(in oklab, var(--color-warn) 9%, var(--color-surface)); }
 .opw .opw-row-crit { background: color-mix(in oklab, var(--color-crit) 8%, var(--color-surface)); }
+
+/* ---- Open PO Working motion (2026-12-08, user: "make the transitions smooth"; "opening smooth and closing also smooth") ----
+   One easing for everything that opens (soft settle) and a gentle one for closing. Drawers: a short slide + fade instead of
+   a full-width slide, no backdrop blur (blur under a fading layer stutters). The out times stay = DRAWER_MS 300 / MODAL_MS
+   240 in components/ui.tsx (the element is removed then). Only inside .opw; other pages keep theirs. */
+.opw { --opw-ease-in: cubic-bezier(0.16, 1, 0.3, 1); --opw-ease-out: cubic-bezier(0.4, 0, 0.2, 1); }
+@keyframes opw-drawer-in { from { transform: translateX(64px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes opw-drawer-out { from { transform: none; opacity: 1; } to { transform: translateX(64px); opacity: 0; } }
+@keyframes opw-modal-in { from { transform: translateY(12px) scale(0.98); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes opw-modal-out { from { transform: none; opacity: 1; } to { transform: translateY(8px) scale(0.985); opacity: 0; } }
+@keyframes opw-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes opw-fade-out { from { opacity: 1; } to { opacity: 0; } }
+.opw .backdrop-blur-\[1px\] { backdrop-filter: none; -webkit-backdrop-filter: none; }
+.opw .pf-backdrop-in { animation: opw-fade-in 380ms ease-out; }
+.opw .pf-backdrop-out { animation: opw-fade-out 240ms ease-out forwards; }
+.opw .pf-drawer-in { animation: opw-drawer-in 480ms var(--opw-ease-in); will-change: transform, opacity; }
+.opw .pf-drawer-out { animation: opw-drawer-out 300ms var(--opw-ease-out) forwards; will-change: transform, opacity; }
+.opw .pf-modal-in { animation: opw-modal-in 440ms var(--opw-ease-in); will-change: transform, opacity; }
+.opw .pf-modal-out { animation: opw-modal-out 240ms var(--opw-ease-out) forwards; will-change: transform, opacity; }
+.opw .pf-pop-in { animation-duration: 200ms; animation-timing-function: var(--opw-ease-in); }
+.opw .pf-pop-out { animation-timing-function: var(--opw-ease-out); }
+
+/* what is inside a drawer / dialog rises in, section by section */
+@keyframes opw-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.opw-stagger > * { animation: opw-rise 460ms var(--opw-ease-in) both; }
+.opw-stagger > :nth-child(2) { animation-delay: 45ms; }
+.opw-stagger > :nth-child(3) { animation-delay: 90ms; }
+.opw-stagger > :nth-child(4) { animation-delay: 135ms; }
+.opw-stagger > :nth-child(5) { animation-delay: 180ms; }
+.opw-stagger > :nth-child(6) { animation-delay: 220ms; }
+.opw-stagger > :nth-child(n + 7) { animation-delay: 260ms; }
+
+/* tab content: a soft fade (opacity only: a transform would move the fixed drawers) */
+.opw-enter { animation: opw-fade-in 320ms var(--opw-ease-in); }
+
+/* tabs with a sliding underline */
+.opw-tabs { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; border-bottom: 1px solid var(--color-line); }
+.opw-tabs > button {
+  display: inline-flex; align-items: center; gap: 7px; padding: 10px 14px; border: 0; background: transparent; cursor: pointer;
+  font-size: 13.5px; font-weight: 500; color: var(--color-ink-600); border-radius: 8px 8px 0 0;
+  transition: color 200ms ease, background-color 200ms ease;
+}
+.opw-tabs > button:hover { color: var(--color-ink-900); background: color-mix(in oklab, var(--color-primary) 4%, transparent); }
+.opw-tabs > button[aria-selected='true'] { color: var(--color-primary); font-weight: 600; }
+.opw-tabs > button[aria-selected='true'] .opw-count { background: color-mix(in oklab, var(--color-primary) 16%, var(--color-surface)); color: var(--color-primary); }
+.opw-tabs > button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.opw-tabs-bar { position: absolute; left: 0; top: 0; height: 2px; border-radius: 2px; background: var(--color-primary); pointer-events: none; }
+.opw-tabs > button { position: relative; }
+
+/* the switch thumb */
+.opw-seg { position: relative; }
+.opw-seg > button { position: relative; z-index: 1; }
+.opw-seg > button[aria-pressed='true'] { background: transparent; box-shadow: none; color: var(--color-ink-900); }
+.opw-seg-thumb {
+  position: absolute; left: 0; top: 0; height: 28px; border-radius: 7px; background: var(--color-surface); pointer-events: none;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 0 0 1px var(--color-line);
+}
+[data-ready] > .opw-seg-thumb, [data-ready] > .opw-tabs-bar {
+  transition: transform 380ms var(--opw-ease-in), width 380ms var(--opw-ease-in), opacity 200ms ease;
+}
+
+/* chips: colours ease, a small press */
+.opw-chip { transition: color 200ms ease, background-color 200ms ease, border-color 200ms ease, transform 120ms ease; }
+.opw-chip:active { transform: scale(0.97); }
+.opw-count { transition: background-color 200ms ease, color 200ms ease; }
+/* table rows + hover help tips */
+.opw tbody tr { transition: background-color 160ms ease; }
+@media (prefers-reduced-motion: reduce) {
+  .opw .pf-drawer-in, .opw .pf-drawer-out, .opw .pf-modal-in, .opw .pf-modal-out, .opw .pf-backdrop-in, .opw .pf-backdrop-out,
+  .opw-stagger > *, .opw-enter { animation-duration: 1ms; animation-delay: 0ms; }
+  [data-ready] > .opw-seg-thumb, [data-ready] > .opw-tabs-bar { transition: none; }
+}

@@ -5,7 +5,7 @@ import { getOpwCapacity, getOpwCapacityPos, type OpwCapacity as Cap } from '../.
 import { Button, Card, Drawer } from '../../components/ui'
 import { OPW_CAP_COL, OPW_CAP_TEXT as T, OPW_CAP_UNIT, OPW_OPTION_LABEL, OPW_TAG, type OpwCapUnit } from '../../constants/poWorking'
 import { errorText } from '../../lib/friendlyError'
-import { OpwBadge as Badge, OpwChip, OpwEmpty, OpwLabel, OpwLoading, OpwNote, OpwSeg } from './OpwUi'
+import { OpwBadge as Badge, OpwChip, OpwEmpty, OpwLabel, OpwLoading, OpwNote, OpwSeg, OpwFade } from './OpwUi'
 
 /*
  * Open PO Working > Table capacity (step 8, 2026-12-07): the design's grid (figma-make-postfg-erp TableCapacity.tsx) on
@@ -64,7 +64,7 @@ export default function OpwCapacity({ onOpenPo }: { onOpenPo: (uid: number) => v
 
       {!d.run ? (
         <OpwEmpty icon={<Gauge className="size-5" />} title={T.NOT_RUN_TITLE} sub={T.NOT_RUN_SUB} />
-      ) : <Grid d={d} fmt={fmt} colName={colName} onPick={setPick} />}
+      ) : <OpwFade dep={`${wh}|${unit}|${q.isPlaceholderData ? 1 : 0}`}><Grid d={d} fmt={fmt} colName={colName} onPick={setPick} /></OpwFade>}
 
       {pick && <CellDrawer wh={wh} pick={pick} title={T.POS_TITLE(colName(pick.col), pick.group ?? null)} onClose={() => setPick(null)}
         onOpenPo={(uid) => { setPick(null); onOpenPo(uid) }} />}
@@ -158,7 +158,7 @@ function CellDrawer({ wh, pick, title, onClose, onOpenPo }: { wh: string; pick: 
   })
   return (
     <Drawer open wide onClose={onClose} title={title} sub={T.POS_SUB} footer={(close) => <Button onClick={close}>Close</Button>}>
-      <div className="space-y-3">
+      <div className="opw-stagger space-y-3">
         {q.error && <OpwNote tone="crit">{errorText(q.error)}</OpwNote>}
         {q.isPending ? <OpwLoading rows={4} /> : (
           <div className="opw-box">

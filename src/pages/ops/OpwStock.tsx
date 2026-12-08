@@ -10,7 +10,7 @@ import { PATHS } from '../../constants/pages'
 import { OPW_EDIT_ROLES, OPW_STOCK_TEXT as T } from '../../constants/poWorking'
 import { errorText } from '../../lib/friendlyError'
 import type { ColKind } from '../../lib/ops'
-import { OpwBadge as Badge, OpwNote, OpwSeg } from './OpwUi'
+import { OpwBadge as Badge, OpwFade, OpwNote, OpwSeg } from './OpwUi'
 
 /*
  * Open PO Working > Daily stock (2026-12-07, step 2): what the engine will allocate from. Read only: the mother
@@ -125,8 +125,8 @@ export default function OpwStock() {
             <span className="text-[11.5px] text-ink-600" title={T.LEFT_OUT_HELP}>{T.LEFT_OUT_HELP}</span>
           </div>
           {list.error ? <OpwNote tone="crit">{errorText(list.error)}</OpwNote> : (
-            <DataGrid<OpwStockRow> pageSizeKey="opw-stock" maxPageSize={PAGE} cols={cols} rows={data?.rows ?? []} sticky={2}
-              rowKey={(r) => `${r.warehouse}:${r.skuCode}`} totalRows={data?.total} onNeedRows={(c) => setPages(Math.ceil(c / PAGE))} />
+            <OpwFade dep={`${warehouse}|${only}`}><DataGrid<OpwStockRow> pageSizeKey="opw-stock" maxPageSize={PAGE} cols={cols} rows={data?.rows ?? []} sticky={2}
+              rowKey={(r) => `${r.warehouse}:${r.skuCode}`} totalRows={data?.total} onNeedRows={(c) => setPages(Math.ceil(c / PAGE))} /></OpwFade>
           )}
         </>
       )}

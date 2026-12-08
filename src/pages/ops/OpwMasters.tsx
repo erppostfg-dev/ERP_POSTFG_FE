@@ -136,12 +136,12 @@ export function MasterView({ def, canEdit, options, onChanged, savedNote }: { de
           ]} />
       )}
 
-      {form && <RowForm def={def} row={form.row} preset={form.preset} options={options} onClose={() => setForm(null)} onSaved={(m) => { setForm(null); saved(m); reload() }} onConflict={reload} />}
+      {form && <RowForm def={def} row={form.row} preset={form.preset} options={options} onClose={() => setForm(null)} onSaved={(m) => { saved(m); reload() }} onConflict={reload} />}
       {history && history.id !== null && (
         <HistoryDrawer title={def.rowLabel(history)} sub={def.label} labelOf={(f) => def.fields.find((x) => x.key === f)?.label ?? f}
           load={(signal) => getOpwRowHistory(def.type, history.id!, signal)} queryKey={['po-working', 'history', def.type, history.id]} onClose={() => setHistory(null)} />
       )}
-      {bulk && <BulkDialog def={def} canEdit={canEdit} options={options} current={(list.data ?? [])} onClose={() => setBulk(false)} onSaved={(m) => { setBulk(false); saved(m); reload() }} />}
+      {bulk && <BulkDialog def={def} canEdit={canEdit} options={options} current={(list.data ?? [])} onClose={() => setBulk(false)} onSaved={(m) => { saved(m); reload() }} />}
     </div>
   )
 }
@@ -166,7 +166,7 @@ export function RowForm({ def, row, preset, options, onClose, onSaved, onConflic
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  const save = async () => {
+  const save = async (close: () => void) => {
     setBusy(true); setError('')
     try {
       if (adding) {
@@ -178,14 +178,14 @@ export function RowForm({ def, row, preset, options, onClose, onSaved, onConflic
           for (const f of def.fields) body[f.key] = fieldValue(f, vals[f.key] ?? '')
           await addOpwRow(def.type, body)
         }
-        onSaved(T.SAVED)
+        onSaved(T.SAVED); close()
       } else {
         const changes: Record<string, OpwValue> = {}
         const original: Record<string, OpwValue> = {}
         for (const f of def.fields) if ((vals[f.key] ?? '') !== start[f.key]) { changes[f.key] = fieldValue(f, vals[f.key] ?? ''); original[f.key] = fieldValue(f, start[f.key]) }
-        if (!Object.keys(changes).length) { onSaved(T.NOTHING_CHANGED); return }
+        if (!Object.keys(changes).length) { onSaved(T.NOTHING_CHANGED); close(); return }
         await editOpwRow(def.type, row.id!, { changes, original, remark: remark || undefined })
-        onSaved(T.SAVED)
+        onSaved(T.SAVED); close()
       }
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) { setError(T.CONFLICT); onConflict() } else setError(errorText(e))
@@ -217,8 +217,8 @@ export function RowForm({ def, row, preset, options, onClose, onSaved, onConflic
 
   return (
     <Drawer open onClose={onClose} title={adding ? (row ? `${T.SET} · ${def.rowLabel(row)}` : T.ADD(def.label)) : `${T.EDIT} · ${def.rowLabel(row)}`} sub={def.sub}
-      footer={(close) => <><Button onClick={close}>Cancel</Button><Button variant="primary" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : T.SAVE}</Button></>}>
-      <div className="space-y-3">
+      footer={(close) => <><Button onClick={close}>Cancel</Button><Button variant="primary" disabled={busy} onClick={() => void save(close)}>{busy ? 'Saving…' : T.SAVE}</Button></>}>
+      <div className="opw-stagger space-y-3">
         {def.keys.map((k) => <Field key={k.key} label={k.label}>{keyInput(k)}</Field>)}
         {def.fields.map((f) => (
           <Field key={f.key} label={`${f.label}${f.required ? ' *' : ''}`}>
@@ -303,12 +303,13 @@ function BulkDialog({ def, canEdit, options, current, onClose, onSaved }: {
       setPlan(await checkOpwBulk(def.type, rows, remark || undefined))
     } catch (e) { setError(e instanceof Error && !(e instanceof ApiError) ? e.message : errorText(e)) } finally { setBusy('') }
   }
-  const save = async () => {
+  const save = async (close: () => void) => {
     if (!file) return
     setBusy('save'); setError('')
     try {
       const done = await applyOpwBulk(def.type, file.rows, remark || undefined)
       onSaved(T.BULK_DONE(done.counts.new + done.counts.update))
+      close()
     } catch (e) {
       setError(errorText(e))
       if (e instanceof ApiError && Array.isArray(e.details) && plan) {
@@ -322,8 +323,8 @@ function BulkDialog({ def, canEdit, options, current, onClose, onSaved }: {
 
   return (
     <Modal open wide onClose={onClose} title={`${T.BULK} · ${def.label}`} sub={T.BULK_SUB}
-      footer={<><Button onClick={onClose}>Cancel</Button>
-        {canEdit && <Button variant="primary" disabled={!plan || plan.counts.error > 0 || toSave === 0 || !!busy} onClick={() => void save()}>{busy === 'save' ? 'Saving…' : T.BULK_SAVE(toSave)}</Button>}</>}>
+      footer={(close) => <><Button onClick={close}>Cancel</Button>
+        {canEdit && <Button variant="primary" disabled={!plan || plan.counts.error > 0 || toSave === 0 || !!busy} onClick={() => void save(close)}>{busy === 'save' ? 'Saving…' : T.BULK_SAVE(toSave)}</Button>}</>}>
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
           <Button icon={<Download className="size-3.5" />} onClick={() => void download(false)}>{T.BULK_DOWNLOAD_BLANK}</Button>
