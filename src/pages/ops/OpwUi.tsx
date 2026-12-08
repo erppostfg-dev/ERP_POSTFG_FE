@@ -1,5 +1,10 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
-import type { ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
+import { Check, ChevronDown, Search } from 'lucide-react'
+import { Pop, usePopover } from '../../components/pickers'
+
+/** Lists longer than this get a search box. */
+const SEARCH_FROM = 10
 
 /*
  * Open PO Working look (2026-12-08, user: "the UI was not smooth, the colours are not good in dark and light mode; make the
@@ -134,4 +139,74 @@ export function OpwEmpty({ icon, title, sub }: { icon: ReactNode; title: string;
 /** A note line (info / warning / error) with the same look everywhere. */
 export function OpwNote({ tone = 'info', icon, children }: { tone?: OpwTone; icon?: ReactNode; children: ReactNode }) {
   return <div className="opw-note" data-tone={tone}>{icon}<div className="min-w-0">{children}</div></div>
+}
+
+/** One choice of an OpwSelect: the value saved + the text shown. */
+export type OpwOption = { value: string; label: string }
+
+/**
+ * Open PO Working dropdown (2026-12-08, user: "if there is any dropdown make it smooth; the All warehouses dropdown is not
+ * good, the text and the design should blend"): replaces the browser's own select. A field-like button with a turning
+ * arrow, a soft list that eases open / closed, the picked one marked, search for long lists, arrow keys + Enter + Esc.
+ */
+export function OpwSelect({ value, options: raw, onChange, placeholder = '—', emptyLabel, disabled, className = '', label }: {
+  /** choices; a plain string = value and text */
+  value: string; options: readonly (string | OpwOption)[]; onChange: (v: string) => void
+  /** text when nothing is picked */ placeholder?: string
+  /** when set, a first row that empties the value (e.g. "All warehouses") */ emptyLabel?: string
+  disabled?: boolean; className?: string; label?: string
+}) {
+  const p = usePopover()
+  const options = useMemo(() => raw.map((o) => (typeof o === 'string' ? { value: o, label: o } : o)), [raw])
+  const [q, setQ] = useState('')
+  const [active, setActive] = useState(0)
+  const listRef = useRef<HTMLDivElement>(null)
+  const list = useMemo<OpwOption[]>(() => {
+    const f = q.trim().toLowerCase()
+    const shown = f ? options.filter((o) => o.label.toLowerCase().includes(f)) : options
+    return emptyLabel !== undefined && !f ? [{ value: '', label: emptyLabel }, ...shown] : shown
+  }, [options, q, emptyLabel])
+  useEffect(() => { if (p.open) { setQ(''); setActive(Math.max(0, list.findIndex((o) => o.value === value))) } }, [p.open]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { listRef.current?.querySelector<HTMLElement>(`[data-i="${active}"]`)?.scrollIntoView({ block: 'nearest' }) }, [active])
+  const picked = options.find((o) => o.value === value)
+  const shownText = picked?.label ?? (value === '' && emptyLabel !== undefined ? emptyLabel : value || placeholder)
+  const muted = !picked && !(value === '' && emptyLabel !== undefined) && !value
+  const pick = (v: string) => { onChange(v); p.close() }
+  const onKey = (e: KeyboardEvent) => {
+    if (disabled) return
+    if (!p.open && (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); p.setOpen(true); return }
+    if (!p.open) return
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActive((i) => Math.min(list.length - 1, i + 1)) }
+    if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => Math.max(0, i - 1)) }
+    if (e.key === 'Enter' && list[active]) { e.preventDefault(); pick(list[active].value) }
+  }
+  const isOpen = p.open && !p.leaving
+  return (
+    <div ref={p.ref} className={`opw-select ${className}`} onKeyDown={onKey}>
+      <button type="button" disabled={disabled} aria-haspopup="listbox" aria-expanded={isOpen} aria-label={label} onClick={p.toggle} className="opw-select-btn" data-open={isOpen ? '' : undefined}>
+        <span className={`min-w-0 flex-1 truncate ${muted ? 'text-ink-400' : ''}`}>{shownText}</span>
+        <ChevronDown className="opw-select-arrow size-4 shrink-0" />
+      </button>
+      {p.open && (
+        <Pop leaving={p.leaving} className="opw-select-pop w-full min-w-[220px]">
+          {options.length > SEARCH_FROM && (
+            <label className="opw-select-search">
+              <Search className="size-3.5 shrink-0 text-ink-400" />
+              <input autoFocus value={q} onChange={(e) => { setQ(e.target.value); setActive(0) }} placeholder="Search…" />
+            </label>
+          )}
+          <div ref={listRef} role="listbox" className="max-h-64 overflow-y-auto overscroll-contain">
+            {list.length === 0 && <div className="px-2.5 py-2 text-[12.5px] text-ink-400">No match</div>}
+            {list.map((o, i) => (
+              <button type="button" role="option" aria-selected={o.value === value} key={o.value || '__empty'} data-i={i}
+                data-active={i === active ? '' : undefined} onMouseEnter={() => setActive(i)} onClick={() => pick(o.value)} className="opw-select-opt">
+                <span className={`min-w-0 flex-1 truncate ${o.value === '' ? 'text-ink-600' : ''}`}>{o.label}</span>
+                {o.value === value && <Check className="size-3.5 shrink-0 text-primary" />}
+              </button>
+            ))}
+          </div>
+        </Pop>
+      )}
+    </div>
+  )
 }

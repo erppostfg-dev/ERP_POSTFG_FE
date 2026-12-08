@@ -8,7 +8,7 @@ import { OPW_FINAL_ACTIONS, OPW_FINAL_TEXT as F, OPW_OPTION_LABEL, opwOptionText
 import { Button, Card, Modal } from '../../components/ui'
 import { errorText } from '../../lib/friendlyError'
 import { OPW_KEYS } from '../../lib/opwFinal'
-import { OpwBadge as Badge, OpwLoading, OpwNote } from './OpwUi'
+import { OpwBadge as Badge, OpwLoading, OpwNote, OpwSelect } from './OpwUi'
 
 /*
  * Open PO Working step 7 (2026-12-07): final actions. Take action dialog (the design's ActionModal: every action with its
@@ -104,9 +104,7 @@ export function TakeActionModal({ r, runId, mothers, onClose }: { r: OpwOpenPo; 
                     )}
                     {on && a === 'transfer' && (
                       <div className="mt-2 flex items-center gap-2 text-[12px]"><span className="text-ink-600">{F.RECALL_FROM}</span>
-                        <select value={recallFrom} onChange={(e) => setFrom(e.target.value)} className={`${inputCls} w-56`}>
-                          {recallChoices.map((m) => <option key={m} value={m}>{m}</option>)}
-                        </select></div>
+                        <OpwSelect className="w-56" label={F.RECALL_FROM} value={recallFrom} onChange={setFrom} options={recallChoices} /></div>
                     )}
                     {on && a === 'appointment_change' && (
                       <div className="mt-2 flex items-center gap-2 text-[12px]"><span className="text-ink-600">{F.APPOINTMENT}</span>
@@ -121,10 +119,7 @@ export function TakeActionModal({ r, runId, mothers, onClose }: { r: OpwOpenPo; 
           {override ? (
             <div className="opw-note flex-col space-y-2 p-3" data-tone="warn">
               <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-ink-900"><AlertTriangle className="size-3.5 text-warn" />{F.OVERRIDE_TITLE}</div>
-              <select value={reason} onChange={(e) => setReason(e.target.value)} className={inputCls}>
-                <option value="">{F.REASON_PICK}</option>
-                {reasons.map((x) => <option key={x} value={x}>{x}</option>)}
-              </select>
+              <OpwSelect label={F.REASON_PICK} value={reason} placeholder={F.REASON_PICK} onChange={setReason} options={reasons} />
               <textarea rows={3} maxLength={1000} placeholder={F.REMARK_HINT} value={remark} onChange={(e) => setRemark(e.target.value)} className={`${inputCls} h-auto py-2`} />
             </div>
           ) : (
