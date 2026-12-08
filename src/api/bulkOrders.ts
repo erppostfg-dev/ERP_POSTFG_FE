@@ -376,6 +376,17 @@ export const updateBulkSetting = (type: BulkType, change: { paymentCheck?: boole
 /** v2 1f: SKUs of one brand only (no brand = nothing). */
 export const searchBulkSkus = (q: string, brand: string, signal?: AbortSignal) => api<BulkSku[]>(`${BULK_ENDPOINT.SKUS}${qs({ q, brand })}`, { signal })
 
+/** City + state of a pincode from our list (2026-12-08); null = not in the list. */
+export interface PincodeInfo { pincode: string; city: string; state: string }
+export const lookupPincode = async (pin: string): Promise<PincodeInfo | null> => {
+  try {
+    return await api<PincodeInfo>(BULK_ENDPOINT.PINCODE(pin))
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null
+    throw e
+  }
+}
+
 export const listBulkLocations = (type: BulkType) => api<BulkLocation[]>(`${BULK_ENDPOINT.LOCATIONS}${qs({ type })}`)
 
 export const addBulkLocation = (input: { type: BulkType; label: string; address: BulkAddress }) =>
