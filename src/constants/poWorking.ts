@@ -253,7 +253,14 @@ export const OPW_PO_TEXT = {
   RECO_FAILED: (err: string) => `The last run failed (the list shows the last good run): ${err}`,
   RECO_BUTTON: 'Refresh recommendations',
   RECO_RUNNING: 'Working out…',
-  RECO_MISSING: (n: number) => `${n} rule${n === 1 ? '' : 's'} not set in Masters & settings: the engine works on without them`,
+  RECO_MISSING: 'Some POs miss data',
+  // rules not set in Masters & settings: the sheet's way is used (user 2026-12-08)
+  DEFAULTED_TITLE: 'Rules not set yet: the app plans the way the sheet does',
+  DEFAULTED_HELP: 'Fill them when the teams give the values; the next run uses them.',
+  DEFAULTED_AS: {
+    Priority: 'earliest date first', 'Partial dispatch allowed': 'part of a PO can go', 'Packing capacity': 'no packing limit',
+    'Putaway days': 'stock pickable the day it arrives',
+  } as Record<string, string>,
   SEARCH: 'Search by PO, channel or location…',
   RULES_LABEL: 'How is this worked out?',
   EMPTY_TITLE: 'No open POs',
