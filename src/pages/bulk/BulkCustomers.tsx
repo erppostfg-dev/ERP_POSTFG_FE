@@ -32,7 +32,7 @@ const fromCustomer = (c: BulkInstCustomer): Form => ({
 })
 
 function AddressFields({ a, onChange }: { a: BulkAddress; onChange: (a: BulkAddress) => void }) {
-  usePincodeFill(a.pincode, (p) => { const next = withPincode(a, p); if (next !== a) onChange(next) })
+  usePincodeFill(a.pincode, (p, ch) => { const next = withPincode(a, p, ch); if (next !== a) onChange(next) })
   return (
     <>
       <input className={`${input} md:col-span-4`} placeholder={BULK_TEXT.ADDRESS_LINE} value={a.line} onChange={(e) => onChange({ ...a, line: e.target.value })} />
