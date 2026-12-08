@@ -15,7 +15,7 @@ import { errorText } from '../../lib/friendlyError'
 import type { ColKind } from '../../lib/ops'
 import { useUrlParam } from '../../lib/urlState'
 import { MasterView, RowForm } from './OpwMasters'
-import { OpwBadge as Badge, OpwChip, OpwEmpty, OpwLabel, OpwLoading, OpwNote, OpwSeg, OpwStat } from './OpwUi'
+import { OpwBadge as Badge, OpwChip, OpwEmpty, OpwLabel, OpwLoading, OpwNote, OpwSeg, OpwStat, OpwFade } from './OpwUi'
 
 /*
  * Open PO Working > SKU short (step 5, 2026-12-07): per mother warehouse x SKU, from the engine's newest run (GET
@@ -140,7 +140,7 @@ function ShortList({ canEdit, onChanged }: { canEdit: boolean; onChanged: (virtu
       {note && <OpwNote>{note}</OpwNote>}
 
       {all.length === 0 ? <OpwEmpty icon={<Inbox className="size-5" />} title={T.EMPTY_TITLE} sub={T.EMPTY_SUB} /> : (
-        <DataGrid<Row>
+        <OpwFade dep={`${whF}|${win}`}><DataGrid<Row>
           pageSizeKey="opw-sku-short" cols={cols} rows={rows} rowKey={(r) => `${r.warehouse}|${r.sku}`} sticky={2} onRowClick={setPos}
           renderCell={{
             netShort: (r) => <span className={`tnum ${r.netShort > 0 ? 'font-semibold text-crit' : 'text-ok'}`}>{num(r.netShort)}</span>,
@@ -164,14 +164,14 @@ function ShortList({ canEdit, onChanged }: { canEdit: boolean; onChanged: (virtu
               { label: r.remark ? T.EDIT_REMARK : T.ADD_REMARK, onClick: () => setForm({ kind: 'remark', r }) },
             ] : []),
           ]}
-        />
+        /></OpwFade>
       )}
 
       {pos && <PosDrawer r={pos} win={win} onClose={() => setPos(null)} />}
       {form && formDef && (
         <RowForm def={formDef} row={formRow(form)} preset={{ warehouse: form.r.warehouse, pepCode: form.r.sku }} options={options.data}
           onClose={() => setForm(null)}
-          onSaved={(m) => { const v = form.kind === 'virtual'; setForm(null); setNote(v ? T.RERUN_NOTE : m); onChanged(v) }}
+          onSaved={(m) => { const v = form.kind === 'virtual'; setNote(v ? T.RERUN_NOTE : m); onChanged(v) }}
           onConflict={() => onChanged(false)} />
       )}
     </div>
@@ -187,7 +187,7 @@ function PosDrawer({ r, win, onClose }: { r: Row; win: string; onClose: () => vo
   return (
     <Drawer open wide onClose={onClose} title={<span className="font-mono">{r.sku} · {r.warehouse}</span>} sub={r.productName ?? T.POS_SUB}
       footer={(close) => <Button onClick={close}>Close</Button>}>
-      <div className="space-y-3">
+      <div className="opw-stagger space-y-3">
         <div className="text-[12.5px] text-ink-600">{T.POS_SUB}</div>
         <div className="flex flex-wrap gap-2">
           <Badge tone="neutral">Required {num(r.required)}</Badge><Badge tone="ok">On shelf {num(r.onShelf)}</Badge>

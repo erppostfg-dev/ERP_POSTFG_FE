@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, CheckCheck, Inbox, Boxes, Info, Plane, RefreshCw, Sparkles, TrainFront, Truck } from 'lucide-react'
 import { acceptOpwRecommended, getOpwEnginePo, getOpwEngineStatus, listOpwOpenPos, runOpwEngine, type OpwEngineStatus, type OpwOpenPo, type OpwOpenPos } from '../../api/poWorking'
-import { Button, Card, Drawer, PageTitle, SubTabs } from '../../components/ui'
+import { Button, Card, Drawer, PageTitle } from '../../components/ui'
 import { DataGrid, FilterPanel, SectionToolbar, exportRows, exportRowsExcel, useSection, type FilterDef } from '../../components/kit'
 import { Reveal } from '../../components/shell'
 import { OPW_DEADLINE_LABEL, OPW_FINAL_TEXT as F, OPW_OPTION_LABEL, OPW_PACK_STAGE, OPW_PACK_TEXT as PK, OPW_PO_TEXT as T, OPW_RECO_TEXT as RT, OPW_TAG, opwOptionText } from '../../constants/poWorking'
@@ -18,7 +18,7 @@ import OpwMasters from './OpwMasters'
 import { PackagesPanel, StageBadge } from './OpwPackages'
 import OpwSkuShort from './OpwSkuShort'
 import OpwStock from './OpwStock'
-import { OpwBadge as Badge, OpwChip, OpwEmpty, OpwLabel, OpwLoading, OpwNote, OpwStat, type OpwTone } from './OpwUi'
+import { OpwBadge as Badge, OpwChip, OpwEmpty, OpwLabel, OpwLoading, OpwNote, OpwStat, OpwFade, OpwTabs, type OpwTone } from './OpwUi'
 
 /*
  * Step 4 (2026-12-07): each row carries the engine's latest answer (tag, recommended option, what can go, loss); the
@@ -65,7 +65,7 @@ export default function POWorking() {
         <AccuracyCard />
       </div>
 
-      <SubTabs value={tab} onChange={setTab} tabs={tabs.map((k) => ({ key: k, label: PO_WORKING_TAB_LABEL[k], count: k === PO_WORKING_TABS.POS ? count : undefined }))} />
+      <OpwTabs value={tab} onChange={setTab} tabs={tabs.map((k) => ({ key: k, label: PO_WORKING_TAB_LABEL[k], count: k === PO_WORKING_TABS.POS ? count : undefined }))} />
 
       <div key={tab} className="opw-enter">
         {tab === PO_WORKING_TABS.MASTERS ? <OpwMasters />
@@ -198,7 +198,7 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
       )}
 
       {all.length === 0 ? <OpwEmpty icon={<Inbox className="size-5" />} title={T.EMPTY_TITLE} sub={T.EMPTY_SUB} /> : (
-        <DataGrid<Row>
+        <OpwFade dep={`${whF}|${JSON.stringify(sec.filters)}`}><DataGrid<Row>
           pageSizeKey="opw-open-pos" cols={cols} rows={f} rowKey={(r) => String(r.uid)} sticky={2} onRowClick={setSel}
           selected={canEdit && data.engineRunId ? ticked : undefined} onSelectedChange={canEdit && data.engineRunId ? setTicked : undefined}
           renderCell={{
@@ -227,7 +227,7 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
               ),
             },
           ]}
-        />
+        /></OpwFade>
       )}
       {shown && <PODrawer r={all.find((x) => x.uid === shown.uid) ?? shown} today={today} onClose={() => { setSel(null); onClosePo() }} onAct={canAct(shown) ? () => setActing(all.find((x) => x.uid === shown.uid) ?? shown) : undefined} />}
       {acting && data.engineRunId && <TakeActionModal r={acting} runId={data.engineRunId} mothers={mothers} onClose={() => setActing(null)} />}
@@ -247,10 +247,11 @@ function PODrawer({ r, today, onClose, onAct }: { r: Row; today: string; onClose
     <Drawer open onClose={onClose} wide
       title={<span className="flex items-center gap-2"><span className="font-mono">{r.poNumber}</span><Badge tone={statusTone(r.status)}>{r.status}</Badge></span>}
       sub={<>{r.channel} · {r.group}{r.poType ? ` · ${r.poType}` : ''}{r.saleOrderCode && <> · Sale order <span className="font-mono">{r.saleOrderCode}</span></>}</>}
-      footer={<>
-        <Button onClick={onClose}>Close</Button>
+      footer={(close) => <>
+        <Button onClick={close}>Close</Button>
         {onAct && <Button variant="primary" onClick={onAct}>{F.TAKE}</Button>}
       </>}>
+      <div className="opw-stagger">
       <div className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-[var(--radius-card)] border border-line bg-canvas p-4 sm:grid-cols-4">
         <Fact label="Location">{r.location ?? '—'} <span className="text-ink-400">← {r.warehouse ?? '—'}</span></Fact>
         <Fact label="City / rate city">{r.city ?? '—'} <span className="text-ink-400">· {r.rateCity ?? 'no rate city'}</span></Fact>
@@ -301,6 +302,7 @@ function PODrawer({ r, today, onClose, onAct }: { r: Row; today: string; onClose
         <SectionTitle>{F.LOG_TITLE}</SectionTitle>
         <ActivityLog uid={r.uid} />
       </section>
+      </div>
     </Drawer>
   )
 }
@@ -556,7 +558,7 @@ function InfoTip({ label, children }: { label: string; children: ReactNode }) {
       <button type="button" className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] px-2 text-[13px] font-medium text-primary hover:bg-primary-soft/60">
         <Info className="size-4" /> {label}
       </button>
-      <span className="invisible absolute left-0 top-full z-40 mt-1.5 w-[420px] max-w-[90vw] rounded-[var(--radius-card)] border border-line bg-surface p-4 text-[12.5px] leading-relaxed text-ink-600 opacity-0 shadow-xl transition-opacity duration-200 group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
+      <span className="invisible absolute left-0 top-full z-40 mt-1.5 w-[420px] max-w-[90vw] rounded-[var(--radius-card)] border border-line bg-surface p-4 text-[12.5px] leading-relaxed text-ink-600 translate-y-1 opacity-0 shadow-xl transition-[opacity,transform,visibility] duration-300 ease-out group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100">
         {children}
       </span>
     </span>

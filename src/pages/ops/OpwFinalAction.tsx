@@ -61,7 +61,7 @@ export function TakeActionModal({ r, runId, mothers, onClose }: { r: OpwOpenPo; 
   const recallFrom = from || recallChoices[0] || ''
   const missing = (override && (!reason || !remark.trim())) || (action === 'transfer' && !recallFrom) || (action === 'appointment_change' && !date)
 
-  const save = async () => {
+  const save = async (close: () => void) => {
     setBusy(true); setErr('')
     try {
       await takeOpwFinalAction({
@@ -70,19 +70,19 @@ export function TakeActionModal({ r, runId, mothers, onClose }: { r: OpwOpenPo; 
       })
       void qc.invalidateQueries({ queryKey: OPW_KEYS.OPEN }); void qc.invalidateQueries({ queryKey: OPW_KEYS.LOG(r.uid) })
       void qc.invalidateQueries({ queryKey: OPW_KEYS.ACCURACY }); void qc.invalidateQueries({ queryKey: OPW_KEYS.ENGINE })
-      onClose()
+      close()
     } catch (e) { setErr(errorText(e)) } finally { setBusy(false) }
   }
 
   return (
     <Modal open onClose={onClose} title={F.TITLE(r.poNumber)} sub={F.SUB}
-      footer={<>
+      footer={(close) => <>
         <span className="mr-auto text-[11.5px] text-ink-400">{F.LOGGED}</span>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button variant="primary" disabled={busy || missing || !plan.data} onClick={() => void save()}>{busy ? F.SAVING : F.SAVE}</Button>
+        <Button onClick={close}>Cancel</Button>
+        <Button variant="primary" disabled={busy || missing || !plan.data} onClick={() => void save(close)}>{busy ? F.SAVING : F.SAVE}</Button>
       </>}>
       {plan.error ? <OpwNote tone="crit" icon={<AlertTriangle />}>{errorText(plan.error)}</OpwNote> : !plan.data ? <OpwLoading rows={4} /> : (
-        <div className="space-y-3">
+        <div className="opw-stagger space-y-3">
           {plan.data.decision && <div className="opw-hl-box flex items-start gap-2 rounded-[var(--radius-card)] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-ink-900"><Sparkles className="mt-0.5 size-3.5 shrink-0 text-primary" />{plan.data.decision}</div>}
           <div className="opw-box opw-list">
             {OPW_FINAL_ACTIONS.map((a) => {
@@ -183,7 +183,7 @@ export function AccuracyCard() {
       </button>
       {open && a && (
         <Modal open onClose={() => setOpen(false)} title={F.TRACK_TITLE(a.days)} sub={F.TRACK_LINE(a.acceptedPct, a.total)}>
-          <div className="space-y-5 text-[12.5px]">
+          <div className="opw-stagger space-y-5 text-[12.5px]">
             <section>
               <h3 className="opw-label mb-2.5 block">{F.BY_ACTION}</h3>
               <div className="opw-box opw-list">
