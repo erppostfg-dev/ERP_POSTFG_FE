@@ -34,6 +34,58 @@ function useTick(on: boolean, ms = 15_000) {
   }, [on, ms])
 }
 
+/** "just now", "5 min ago", "2 h ago", "today 14:05", "yesterday 14:05", "8 Dec 14:05" (Indian time). */
+const noticeAgo = (iso: string): string => {
+  const min = Math.floor((Date.now() - Date.parse(iso)) / 60_000)
+  if (min < 1) return T.JUST_NOW
+  if (min < 60) return T.MIN_AGO(min)
+  if (min < 6 * 60) return T.H_AGO(Math.floor(min / 60))
+  const at = istDateTime(iso)
+  const time = at.slice(11)
+  const day = (ms: number) => istDateTime(new Date(ms).toISOString()).slice(0, 10)
+  if (at.slice(0, 10) === day(Date.now())) return T.TODAY_AT(time)
+  if (at.slice(0, 10) === day(Date.now() - 86_400_000)) return T.YESTERDAY_AT(time)
+  return `${new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' }).format(new Date(iso))} ${time}`
+}
+
+/** A round picture with the sender's first letter (own colour per person); POST_FG itself = the megaphone. */
+export function NoticeAvatar({ person, size = 'md' }: { person: { id: number; name: string }; size?: 'md' | 'lg' }) {
+  const box = size === 'lg' ? 'size-10 text-[15px]' : 'size-8 text-[13px]'
+  if (person.id === 0) return <span className={`${box} flex shrink-0 items-center justify-center rounded-full bg-primary text-white`}><Megaphone className="size-4" /></span>
+  return (
+    <span aria-hidden className={`${box} flex shrink-0 select-none items-center justify-center rounded-full font-bold text-white`} style={{ backgroundColor: `hsl(${(person.id * 47) % 360} 52% 46%)` }}>
+      {initial(person.name)}
+    </span>
+  )
+}
+
+/**
+ * Who sent it, to whom, when (user 2026-12-09: "format it well: who sent, when, in proportion"): picture | name + time
+ * on one line | "to ..." + tags under it. The message goes under, lined up with the name.
+ */
+export function NoticeHead({ n, size = 'md' }: { n: Notice; size?: 'md' | 'lg' }) {
+  useTick(true, 30_000)
+  const who = n.sent ? T.YOU : n.from.name
+  const to = n.sent || n.to === null || n.to === 'everyone' ? n.toLabel : T.TO_YOU
+  return (
+    <div className="flex items-start gap-3">
+      <NoticeAvatar person={n.from} size={size} />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline justify-between gap-3">
+          <span className={`truncate font-semibold text-ink-900 ${size === 'lg' ? 'text-[14.5px]' : 'text-[13.5px]'}`}>{who}</span>
+          <span title={istDateTime(n.createdAt)} className="shrink-0 text-[11.5px] tabular-nums text-ink-400">{noticeAgo(n.createdAt)}</span>
+        </div>
+        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-ink-600">
+          <span className="truncate">{T.TO_LINE(to)}</span>
+          {n.important && <span className="inline-flex items-center gap-0.5 rounded-full bg-crit-soft px-2 py-px text-[10.5px] font-semibold text-crit"><ShieldAlert className="size-3" />{T.IMPORTANT_TAG}</span>}
+          {n.mentionedMe && <span className="inline-flex items-center gap-0.5 rounded-full bg-primary-soft px-2 py-px text-[10.5px] font-semibold text-primary"><AtSign className="size-3" />{T.MENTIONED}</span>}
+          {n.sent && n.email && <span className="inline-flex items-center gap-0.5 rounded-full bg-alt px-2 py-px text-[10.5px] font-semibold text-ink-600"><Mail className="size-3" />{T.EMAIL_TAG(Boolean(n.emailedAt))}</span>}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /** The text with each @mentioned name highlighted. */
 export function NoticeText({ n, className = '' }: { n: Pick<Notice, 'text' | 'mentions'>; className?: string }) {
   const names = n.mentions.map((m) => `@${m.name}`).filter(Boolean).sort((a, b) => b.length - a.length)
@@ -331,21 +383,14 @@ export function NoticeRow({ n, fresh, onSent, onOpenLink }: { n: Notice; fresh: 
     setError(null)
     try { onSent(await takeBackNotice(n.id)) } catch (e) { setError(errorText(e)) }
   }
-  const head = n.sent ? T.YOU_TO(n.toLabel) : n.to === 'everyone' || n.to === null ? T.FROM_TO(n.from.name, n.toLabel) : n.from.name
   return (
-    <div className={`flex gap-2.5 border-b border-line px-4 py-2.5 transition-colors duration-500 last:border-b-0 ${n.important ? 'border-l-2 border-l-crit' : ''} ${fresh ? 'bg-primary-soft/40' : ''}`}>
-      {n.important ? <ShieldAlert className="mt-0.5 size-4 shrink-0 text-crit" /> : <Megaphone className={`mt-0.5 size-4 shrink-0 ${n.sent ? 'text-ink-400' : 'text-primary'}`} />}
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[13px] font-semibold text-ink-900">{head}</span>
-          {n.important && <span className="rounded bg-crit-soft px-1.5 py-px text-[10.5px] font-semibold text-crit">{T.IMPORTANT_TAG}</span>}
-          {n.mentionedMe && <span className="inline-flex items-center gap-0.5 rounded bg-primary-soft px-1.5 py-px text-[10.5px] font-semibold text-primary"><AtSign className="size-3" />{T.MENTIONED}</span>}
-          {n.sent && n.email && <span className="inline-flex items-center gap-0.5 rounded bg-alt px-1.5 py-px text-[10.5px] font-semibold text-ink-600"><Mail className="size-3" />{T.EMAIL_TAG(Boolean(n.emailedAt))}</span>}
-        </div>
-        {n.replyQuote && <div className="mt-0.5 truncate text-[11.5px] italic text-ink-400">{T.RE(n.replyQuote)}</div>}
-        <NoticeText n={n} className="mt-1 text-[13px] leading-5 text-ink-900" />
-        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-ink-400">
-          <span>{istDateTime(n.createdAt)} · {T.GONE_IN(hoursLeft(n))}</span>
+    <div className={`border-b border-line px-4 py-3 transition-colors duration-500 last:border-b-0 ${n.important ? 'border-l-2 border-l-crit' : ''} ${fresh ? 'bg-primary-soft/40' : ''}`}>
+      <NoticeHead n={n} />
+      <div className="min-w-0 pl-11">
+        {n.replyQuote && <div className="mt-1.5 truncate border-l-2 border-line pl-2 text-[11.5px] italic text-ink-400">{T.RE(n.replyQuote)}</div>}
+        <NoticeText n={n} className="mt-1.5 text-[13px] leading-[1.45rem] text-ink-900" />
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-ink-400">
+          <span title={istDateTime(n.expiresAt)}>{T.GONE_IN(hoursLeft(n))}</span>
           {n.link && (
             <button type="button" onClick={() => onOpenLink(n.link!)} className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
               <ExternalLink className="size-3" />{T.OPEN_LINK}
