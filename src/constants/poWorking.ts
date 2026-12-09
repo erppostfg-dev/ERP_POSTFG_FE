@@ -36,6 +36,8 @@ export const OPW_EDIT_ROLES: readonly string[] = ['admin', 'developer']
 
 export const OPW_MASTER = {
   CHANNEL_RULES: 'channel-rules', WAREHOUSES: 'warehouses', RATE_CITIES: 'rate-cities', LANES: 'lanes', PINCODES: 'pincodes', CITIES: 'cities', SKU_PACKS: 'sku-packs',
+  // 2026-12-08: transfer days per warehouse pair (PM: depends on location)
+  TRANSFER_DAYS: 'transfer-days',
 } as const
 /** Step 5 (2026-12-07): kept by the planners on the SKU short tab (not on Masters & settings). */
 export const OPW_SKU_MASTER = { VIRTUAL_STOCK: 'virtual-stock', SKU_REMARK: 'sku-remarks' } as const
@@ -147,6 +149,16 @@ export const OPW_MASTERS: OpwMasterDef[] = [
     fields: [{ key: 'casePack', label: 'Units per box (case pack)', kind: 'int', min: 1, max: 100000, help: 'Whole number of units in one box' }],
     extra: [{ key: 'productName', label: 'Product' }],
     rowLabel: (r) => text(r.pepCode),
+  },
+  {
+    type: OPW_MASTER.TRANSFER_DAYS, label: 'Transfer days', owner: 'Warehouse / Logistics',
+    sub: 'Days to move stock from a mother warehouse to another warehouse. A pair not listed uses Settings > Transfer days between warehouses.',
+    keys: [
+      { key: 'fromWarehouse', fileKey: 'fromWarehouse', label: 'From (mother warehouse)', pick: 'facilityCode', help: 'Mother warehouse code, e.g. MUM_WAREHOUSE2' },
+      { key: 'toWarehouse', fileKey: 'toWarehouse', label: 'To warehouse', pick: 'facilityCode', help: 'Warehouse code exactly as in Masters > Warehouses, e.g. GGN_WAREHOUSE or mCaff_Mumbai3' },
+    ],
+    fields: [{ key: 'days', label: 'Transfer days', kind: 'int', min: 0, max: 30, help: 'Days from dispatch at the mother warehouse to arrival (0 to 30)', required: true }],
+    rowLabel: (r) => `${text(r.fromWarehouse)} → ${text(r.toWarehouse)}`,
   },
 ]
 export const opwMasterDef = (type: string) => OPW_MASTERS.find((m) => m.type === type)
