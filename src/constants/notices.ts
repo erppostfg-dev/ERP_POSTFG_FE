@@ -103,6 +103,9 @@ export const NOTICES_TEXT = {
   NOTIFY_OFF: 'Pop-ups off',
   NOTIFY_TEST_TITLE: 'POST FG notices',
   NOTIFY_TEST_BODY: 'Pop-ups are on. New notices will show like this, with your computer’s sound.',
+  /** Pop-up title: "Pavan", "Pavan → COPT team", "Important · Pavan → Everyone". */
+  POPUP_TITLE: (from: string, group: string | null, important: boolean) => `${important ? 'Important · ' : ''}${from}${group ? ` → ${group}` : ''}`,
+  POPUP_MENTIONED: '@ mentioned you ·',
   POPUP_MANY: (n: number) => `${n} new notices in POST FG`,
   POPUP_MANY_BODY: 'Open the bell to read them.',
   SOUND_ON: 'Sound on (click to mute)',
