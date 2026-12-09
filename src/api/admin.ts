@@ -98,6 +98,24 @@ export const getDataSync = (signal?: AbortSignal) => api<DataSyncStatus>(ADMIN_E
 export const startDataSync = (job: DataSyncJob) => api<DataSyncStatus & { state: 'started' }>(ADMIN_ENDPOINT.DATA_SYNC_RUN(job === 'pepims' ? 'pepims' : 'dev-copy'), json('POST', {}))
 export const setNightlyDataSync = (enabled: boolean) => api<DataSyncStatus>(ADMIN_ENDPOINT.DATA_SYNC_NIGHTLY, json('PUT', { enabled }))
 
+/* Uniware SKU sync (backend 2026-12-02): GET /admin/data-sync/uniware-skus, POST { mode } (202; 409 running / apply not allowed here). */
+export type UniwareSkuSyncMode = 'report' | 'apply'
+export type UniwareSkuSyncRun = {
+  id: number; mode: UniwareSkuSyncMode; status: 'running' | 'succeeded' | 'failed'; triggeredBy: string; databaseName: string
+  startedAt: string; finishedAt: string | null; summary: Record<string, number> | null; error: string | null
+}
+export type UniwareSkuSyncStatus = {
+  database: string; enabled: boolean; mode: UniwareSkuSyncMode
+  /** Why apply can't run on this server (null = it can). */
+  applyBlocked: string | null
+  running: number | null
+  nightly: { atIst: string; lastDate: string | null; timerOn: boolean }
+  runs: UniwareSkuSyncRun[]
+}
+export const getUniwareSkuSync = (signal?: AbortSignal) => api<UniwareSkuSyncStatus>(ADMIN_ENDPOINT.UNIWARE_SKU_SYNC, { signal })
+export const startUniwareSkuSync = (mode: UniwareSkuSyncMode) =>
+  api<{ state: 'started'; runId: number; mode: UniwareSkuSyncMode }>(ADMIN_ENDPOINT.UNIWARE_SKU_SYNC, json('POST', { mode }))
+
 /* Admin > Monitor (2026-11-05; developers only): GET /admin/monitor/access, /overview?window=, /peak?at=. */
 export type MonitorPart<T> = { ok: boolean; error: string | null; data: T | null }
 export type MonitorAccessCheck = { action: string; ok: boolean; error: string | null }

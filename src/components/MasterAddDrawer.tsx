@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, Lock } from 'lucide-react'
 import { ApiError } from '../api/client'
 import { addChannel, addChannelLocation, addChannelSku, addPepSku, editMasterRow, getMasterFormOptions, type EditConflict, type FieldProblem, type MasterFormOptions } from '../api/masters'
-import { ADD_RULE, ADD_TEXT, EDIT_TEXT, HISTORY_TEXT, MARGIN_ADD_TEXT, MASTER_LOG_TYPE, STOCK_EDIT_KEYS, STOCK_NOT_COUNTED, STOCK_TEXT } from '../constants/masters'
+import { ADD_RULE, ADD_TEXT, EDIT_TEXT, HISTORY_TEXT, MARGIN_ADD_TEXT, MASTER_LOG_TYPE, OWNED_TEXT, PREFG_OWNED_FACILITY_KEYS, STOCK_EDIT_KEYS, STOCK_NOT_COUNTED, STOCK_TEXT, UNIWARE_OWNED_SKU_KEYS } from '../constants/masters'
 import { Button, Drawer } from './ui'
 import { inputCls } from './kit'
 import { errorText } from '../lib/friendlyError'
@@ -108,10 +108,12 @@ const D2C_TEST_LOCKED_KEYS = ['allowInternalTransfer']
 
 /** Edit forms: the Add fields (status is switched from the row instead), keys locked, plus columns only Edit has. */
 const lock = (fields: Field[], keys: string[]): Field[] => fields.filter((f) => f.kind !== 'active').map((f) => (keys.includes(f.key) ? { ...f, locked: true } : f))
+/** Fields another system owns: read only, saying where they are changed. */
+const owned = (fields: Field[], keys: readonly string[], why: string): Field[] => fields.map((f) => (keys.includes(f.key) ? { ...f, locked: true, lockReason: why } : f))
 const EDIT_FORMS: Record<EditMaster, { title: string; fields: Field[] }> = {
   pep: {
     title: 'Edit PEP SKU',
-    fields: [...lock(FORMS.pep.fields, ['pepCode']),
+    fields: [...owned(lock(FORMS.pep.fields, ['pepCode']), UNIWARE_OWNED_SKU_KEYS, OWNED_TEXT.UNIWARE),
       // 2026-11-24: only SKUs switched on here (or loaded by npm run bulk:skus) are shown in the Bulk Orders portal
       { key: 'bulkOrderable', label: 'Shown in Bulk Orders', kind: 'select', options: pick(['Yes', 'No']) }],
   },
@@ -128,7 +130,7 @@ const EDIT_FORMS: Record<EditMaster, { title: string; fields: Field[] }> = {
   chWh: { title: 'Edit channel location', fields: lock([...FORMS.chWh.fields, { key: 'city', label: 'City', kind: 'text' }], ['channelId', 'locationCode']) },
   pepWh: {
     title: 'Edit warehouse',
-    fields: [
+    fields: owned([
       { key: 'code', label: 'Facility code (Unicommerce)', kind: 'text', mono: true, locked: true },
       { key: 'name', label: 'Name', kind: 'text' },
       { key: 'entity', label: 'Entity', kind: 'text' },
@@ -147,7 +149,7 @@ const EDIT_FORMS: Record<EditMaster, { title: string; fields: Field[] }> = {
         options: (o) => [...o.stockFormulas, { value: o.stockNotCounted, label: o.stockNotCounted }] },
       // D2C internal transfers (2026-11-03): may send / receive transfers
       { key: 'allowInternalTransfer', label: 'Allow internal transfer', kind: 'select', options: pick(['Yes', 'No']) },
-    ],
+    ], PREFG_OWNED_FACILITY_KEYS, OWNED_TEXT.PREFG),
   },
 }
 
