@@ -99,6 +99,8 @@ export interface OpwOpenPo {
 }
 export interface OpwOpenPos {
   today: string; maxAgeDays: number; stock: { loadId: number; dataDay: string | null } | null; truncated: boolean
+  /** POs left out because Uniware already finished them (dispatched / complete / cancelled; 2026-12-09). */
+  doneInUniware?: number
   warehouses: { code: string; isMother: boolean; count: number }[]; rows: OpwOpenPo[]; engineRunId: number | null
   /** Step 9: when the PO Uniware sync last ran (null = never). */
   uniwareSyncAt: string | null

@@ -208,6 +208,7 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
       </div>
       {ran && <ActionPills rows={rows} value={sec.filters.recText} onPick={(v) => { const { recText: _old, ...rest } = sec.filters; sec.setFilters(v ? { ...rest, recText: v } : rest) }} />}
       {data.truncated && <OpwNote tone="warn" icon={<AlertTriangle />}>{T.TRUNCATED(data.rows.length)}</OpwNote>}
+      {!!data.doneInUniware && <OpwNote icon={<Info />}>{T.DONE_IN_UNIWARE(data.doneInUniware)}</OpwNote>}
       {canEdit && (ticked.size > 0 || bulkNote) && (
         <div className="opw-hl-box flex flex-wrap items-center gap-2 rounded-[var(--radius-card)] px-3 py-2.5 text-[12.5px]">
           {ticked.size > 0 && (
