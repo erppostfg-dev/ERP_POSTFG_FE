@@ -87,7 +87,7 @@ export function NotificationBell() {
   const turnOnPopups = async () => {
     const s = await askNotifyPermission()
     setNotify(s)
-    if (s === 'granted') showSystemNotice({ id: 'test', title: NT.NOTIFY_TEST_TITLE, body: NT.NOTIFY_TEST_BODY, important: false, onClick: () => undefined })
+    if (s === 'granted') showSystemNotice({ id: `test-${Date.now()}`, title: NT.NOTIFY_TEST_TITLE, body: NT.NOTIFY_TEST_BODY, important: false, onClick: () => undefined })
   }
   // someone allows / blocks from the browser's own settings: pick it up when they come back to the tab
   useEffect(() => {
@@ -210,7 +210,7 @@ export function NotificationBell() {
             <span className="text-[13px] font-semibold text-ink-900">{T.TITLE}{unread > 0 && <span className="ml-1.5 text-[11.5px] font-medium text-ink-400">{T.UNREAD(unread)}</span>}</span>
             <span className="flex items-center gap-1.5">
               {nb?.enabled && notify !== 'unsupported' && (
-                <button type="button" onClick={() => (notify === 'granted' ? showSystemNotice({ id: 'test', title: NT.NOTIFY_TEST_TITLE, body: NT.NOTIFY_TEST_BODY, important: false, onClick: () => undefined }) : notify === 'default' ? void turnOnPopups() : setAskHidden(false))}
+                <button type="button" onClick={() => (notify === 'granted' ? showSystemNotice({ id: `test-${Date.now()}`, title: NT.NOTIFY_TEST_TITLE, body: NT.NOTIFY_TEST_BODY, important: false, onClick: () => undefined }) : notify === 'default' ? void turnOnPopups() : setAskHidden(false))}
                   title={notify === 'granted' ? NT.NOTIFY_ON : NT.NOTIFY_OFF}
                   className={`inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11.5px] font-semibold transition-colors hover:bg-alt ${notify === 'granted' ? 'text-ok' : 'text-crit'}`}>
                   <BellRing className="size-3.5" />{notify === 'granted' ? NT.NOTIFY_ON : NT.NOTIFY_OFF}
