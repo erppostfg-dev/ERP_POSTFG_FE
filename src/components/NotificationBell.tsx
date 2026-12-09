@@ -70,8 +70,11 @@ export function NotificationBell() {
     const fresh = unreadNow.filter((n) => !known.current!.has(n.id))
     for (const n of fresh) known.current.add(n.id)
     if (!fresh.length) return
-    // pop-ups allowed: the computer shows them with ITS OWN sound (no tone from the page, never two sounds)
-    if (notifyState() === 'granted') {
+    // page in front of the person: the page's own tone + the corner card (user 2026-12-09: "sound not coming for the
+    // internal ones"). Page hidden / minimised / behind other windows + pop-ups allowed: the computer's pop-up with ITS
+    // OWN sound instead (never two sounds).
+    const inFront = document.visibilityState === 'visible' && document.hasFocus()
+    if (!inFront && notifyState() === 'granted') {
       const popups = fresh.length > NOTICE_POPUP_MAX
         ? [showSystemNotice({ id: `many-${fresh[0].id}`, title: NT.POPUP_MANY(fresh.length), body: NT.POPUP_MANY_BODY, important: fresh.some((n) => n.important), onClick: () => setOpenRef.current(true) })]
         : fresh.map((n) => showSystemNotice({
