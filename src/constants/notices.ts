@@ -5,8 +5,8 @@
  * 1 / 2 / 7 days, take back in 5 minutes.
  */
 export const NOTICES_ENDPOINT = '/notices'
-/** Same rhythm as the Feedback bell (the server answers from memory: no DB query per ask). */
-export const NOTICES_REFRESH_MS = 30_000
+/** 10 s (was 30, user 2026-12-09: "why not immediate"); the server answers from memory (no DB query per ask). Keeps going in a hidden tab so pop-ups come (Chrome slows a long-hidden tab to ~1 / min; instant = Web Push, C14). */
+export const NOTICES_REFRESH_MS = 10_000
 export const NOTICE_TEXT_MAX = 500
 /** Closing animations (index.css): the bell panel (pf-bell-out) and the Send / Reply boxes (pf-reveal-out). */
 export const NOTICE_BELL_OUT_MS = 160
