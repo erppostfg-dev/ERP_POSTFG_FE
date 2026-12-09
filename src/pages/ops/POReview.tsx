@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ComponentType } from 'react'
 import { useChannelOptions } from '../../lib/channels'
 import { AlertTriangle, Check, ExternalLink, Link2, Mail, RefreshCw, X } from 'lucide-react'
@@ -7,7 +7,7 @@ import { DataGrid, DownloadMenu, FilterChips, FilterPanel, ColumnSort, SectionTo
 import { Reveal } from '../../components/shell'
 import type { ColKind } from '../../lib/ops'
 import {
-  getPoFile, getPoReview, listAllPoReview, recheckReview, rejectPo, submitPo,
+  getPoFile, getPoReview, recheckReview, rejectPo, submitPo,
   type LineCorrection, type Num, type PoReviewDetail, type PoReviewIssue, type PoReviewItem, type PoReviewLine, type ResubmitBody, type StillOpen,
 getReviewLineItems, bulkRereadUploads, } from '../../api/poReview'
 import { ApiError } from '../../api/client'
@@ -17,6 +17,7 @@ import {
   ADDRESS_REMARK, BULK_ENDED_TEXT, ENDED_TEXT, LINE_ITEMS, ISSUE_FIELD, ISSUE_LABELS, ISSUE_STATUS, LINE_ITEMS_TEXT, LIST_FILTER, LIST_PAGE_SIZE, LIST_SORT, PO_STATUS, FILE_VIEWER_TEXT, RECHECK_TEXT, REJECT_ONLY_ISSUES, REVIEW_ERROR, REVIEW_TEXT, SOURCE_LABELS, SUBMISSION_RETURNED, PRICE_ISSUES,
 } from '../../constants/poReview'
 import { gstOnPo } from '../../lib/gstOnPo'
+import { useReviewList } from '../../lib/useReviewList'
 import { LINE_TOLERANCE, PRICE_CHECK_TEXT, PRICE_CHOICE, TOTAL_TOLERANCE, type PriceChoice } from '../../constants/priceDifferences'
 import { PriceCheck, type PriceRow } from './PriceCheck'
 import { ACCESS } from '../../constants/auth'
@@ -82,14 +83,19 @@ const toRow = (r: PoReviewItem): ReviewRow => ({
   outside: r.uniwareOutside ?? null, inUniware: inUniwareOf(r.uniwareOutside),
 })
 
+/** In Review = every PO waiting for review, oldest first (stable object: the list hook keys on it). */
+const IN_REVIEW_PARAMS = { status: PO_STATUS.NEEDS_REVIEW }
+
 const distinct = (values: string[]) => [...new Set(values.filter(Boolean))].sort()
 const label = (type: string) => ISSUE_LABELS[type] ?? type
 const box = 'rounded-[var(--radius)] border border-line bg-surface px-4 py-10 text-center text-[13px] text-ink-600'
 
 export function InReview({ srcIcon, onCount, liveTick = 0 }: { srcIcon: Record<string, ComponentType<{ className?: string }>>; onCount: (n: number) => void; liveTick?: number }) {
-  const [rows, setRows] = useState<ReviewRow[]>([])
-  const [state, setState] = useState<{ loading: boolean; error?: string }>({ loading: true })
+  // every PO in review (2026-12-01, K2: every page); 2026-12-09: live changes fetch only what changed (useReviewList)
   const [reload, setReload] = useState(0)
+  const state = useReviewList(IN_REVIEW_PARAMS, reload, liveTick, false)
+  const rows = useMemo(() => (state.items ?? []).map(toRow), [state.items])
+  useEffect(() => { if (state.items) onCount(state.items.length) }, [state.items, onCount])
   const [sel, setSel] = useState<ReviewRow | null>(null)
   const [notice, setNotice] = useState<string>()
   // ?item=<upload id> (2026-11-05, Manual Upload "Open it"): that PO opens once the list has it; then the address is cleared
@@ -99,27 +105,6 @@ export function InReview({ srcIcon, onCount, liveTick = 0 }: { srcIcon: Record<s
     const row = rows.find((r) => r.id === item)
     if (row) { setSel(row); setItem('') }
   }, [item, rows, setItem])
-
-  // Live reloads (liveTick) keep the rows on screen; only the first load shows "Loading…".
-  const loaded = useRef(false)
-  useEffect(() => {
-    const ctrl = new AbortController()
-    if (!loaded.current) setState({ loading: true })
-    // every page (2026-12-01, audit K2): was one page of 500 -> POs past it missing, the count stuck at 500
-    listAllPoReview({ status: PO_STATUS.NEEDS_REVIEW }, ctrl.signal)
-      .then((items) => {
-        const next = items.map(toRow)
-        setRows(next)
-        onCount(next.length)
-        setState({ loading: false })
-        loaded.current = true
-      })
-      .catch((e: unknown) => {
-        if (ctrl.signal.aborted) return
-        setState({ loading: false, error: errorText(e) })
-      })
-    return () => ctrl.abort()
-  }, [reload, liveTick, onCount])
 
   // Ticked rows (by id): CSV / Excel download only these; none ticked = every row shown. Rows that left the list drop out.
   const [selected, setSelected] = useState<Set<string>>(new Set())
