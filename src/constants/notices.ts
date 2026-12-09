@@ -36,6 +36,8 @@ export const NOTICES_TEXT = {
   SEARCH: 'Search a name, role or team…',
   SEARCH_PEOPLE: 'Search a name…',
   ADD_MORE: 'Add more…',
+  SHOW_LIST: 'Show the list',
+  HIDE_LIST: 'Hide the list',
   NO_MATCH: 'No one matches',
   LOADING: 'Loading…',
   GROUP_ROLES: 'Roles',
