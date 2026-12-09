@@ -7,7 +7,7 @@ import {
 } from '../api/feedback'
 import { FEEDBACK_BELL_REFRESH_MS, FEEDBACK_BELL_TEXT as T } from '../constants/feedback'
 import { markNoticesSeen, myNotices, noticesKey, type MyNotices } from '../api/notices'
-import { NOTICE_BELL_OUT_MS, NOTICE_POPUP_MAX, NOTICE_REVEAL_OUT_MS, NOTICES_REFRESH_MS, NOTICES_TEXT as NT } from '../constants/notices'
+import { NOTICE_BELL_OUT_MS, NOTICE_CARD_OUT_MS, NOTICE_POPUP_MAX, NOTICE_REVEAL_OUT_MS, NOTICES_REFRESH_MS, NOTICES_TEXT as NT } from '../constants/notices'
 import { NoticeRow, NoticeSendForm, NoticeText } from './NoticesPanel'
 import { armNoticeSound, noticeSoundOn, playNoticeSound, setNoticeSoundOn } from '../lib/noticeSound'
 import { askLaterActive, askNotifyPermission, notifyState, setAskLater, showSystemNotice, type NotifyState } from '../lib/browserNotify'
@@ -131,11 +131,17 @@ export function NotificationBell() {
   const pending = nb?.enabled ? nb.items.filter((n) => !n.sent && !n.read).reverse().sort((a, b) => Number(b.important) - Number(a.important)) : []
   const [cardAt, setCardAt] = useState(0)
   const card = pending[Math.min(cardAt, pending.length - 1)]
+  // OK: the card slides out to the right first, then the notices count as read
+  const [cardLeaving, setCardLeaving] = useState(false)
   const okCard = () => {
-    setCardAt(0)
-    // shown read at once; a failed call brings it back on the next ask (every 30 s)
-    if (nb) saveNotices({ ...nb, unread: 0, items: nb.items.map((n) => (n.sent ? n : { ...n, read: true })) })
-    markNoticesSeen().then(saveNotices).catch(() => undefined)
+    setCardLeaving(true)
+    setTimeout(() => {
+      setCardAt(0)
+      // shown read at once; a failed call brings it back on the next ask
+      if (nb) saveNotices({ ...nb, unread: 0, items: nb.items.map((n) => (n.sent ? n : { ...n, read: true })) })
+      markNoticesSeen().then(saveNotices).catch(() => undefined)
+      setCardLeaving(false)
+    }, NOTICE_CARD_OUT_MS)
   }
 
   // outside click / Esc closes it (re-attached each render, as usePopover does, so it always sees the current state)
@@ -182,8 +188,8 @@ export function NotificationBell() {
         </div>
       )}
       {card && (
-        <div role="status" aria-live="polite" aria-hidden={panel.shown}
-          className={`pf-pop-in fixed bottom-4 right-4 transition-[opacity,transform] duration-300 ease-out ${panel.shown ? 'pointer-events-none translate-y-3 opacity-0' : ''} z-50 w-[26rem] max-w-[calc(100vw-2rem)] rounded-[var(--radius-card)] border bg-surface p-4 text-left shadow-lg ${card.important ? 'border-crit/60 ring-2 ring-crit/15' : 'border-primary/30'}`}>
+        <div role="status" aria-live="polite" aria-hidden={panel.shown || cardLeaving}
+          className={`pf-toast-in fixed right-4 top-16 transition-[opacity,transform] duration-[400ms] ease-[cubic-bezier(0.4,0,0.2,1)] ${panel.shown || cardLeaving ? 'pf-toast-away' : ''} z-50 w-[26rem] max-w-[calc(100vw-2rem)] rounded-[var(--radius-card)] border bg-surface p-4 text-left shadow-lg ${card.important ? 'border-crit/60 ring-2 ring-crit/15' : 'border-primary/30'}`}>
           <div className="flex items-center justify-between gap-2">
             <span className={`flex min-w-0 items-center gap-1.5 text-[13px] font-semibold ${card.important ? 'text-crit' : 'text-primary'}`}>
               {card.important ? <ShieldAlert className="size-4 shrink-0" /> : <Megaphone className="size-4 shrink-0" />}
