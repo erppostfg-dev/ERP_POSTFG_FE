@@ -90,6 +90,22 @@ export const LIST_FILTER = {
 } as const
 export const LIST_SORT = { CHANNEL: 'channel' } as const
 
+/**
+ * Processed loads a window of days from the server (2026-12-09, user: "pull only what is needed"): was every processed PO
+ * (~3,000 on prod, growing). POs not yet uploaded into Uniware always come, whatever the window (server rule). A PO Date
+ * filter older than the window widens it by itself; a search that finds nothing offers "Search all dates".
+ */
+export const PROCESSED_WINDOW = {
+  OPTIONS: [{ key: '7', label: '7 days', days: 7 }, { key: '30', label: '30 days', days: 30 }, { key: '90', label: '90 days', days: 90 }, { key: 'all', label: 'All', days: 0 }],
+  DEFAULT: '7',
+  ALL: 'all',
+  LABEL: 'Processed in the last',
+  NOTE: 'Older POs not yet in Uniware are always listed.',
+  WIDENED: (from: string) => `Widened to ${from} for the PO Date filter.`,
+  SEARCH_ALL: 'Not found here: search all dates',
+} as const
+export type ProcessedWindow = (typeof PROCESSED_WINDOW.OPTIONS)[number]['key']
+
 /** Dates and times are shown in Indian time. */
 export const DISPLAY_TIME_ZONE = 'Asia/Kolkata'
 
