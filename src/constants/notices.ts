@@ -73,6 +73,7 @@ export const NOTICES_TEXT = {
   SEEN_COUNT: (seen: number, total: number) => `Seen by ${seen} of ${total}`,
   NOT_SEEN_YET: 'Not seen yet',
   NOBODY: 'nobody',
+  TEST_SOUND: 'Test sound',
   SOUND_ON: 'Sound on (click to mute)',
   SOUND_OFF: 'Sound off (click to turn on)',
   /** 2026-12-02 corner card: unread notices stay on screen until OK. */
