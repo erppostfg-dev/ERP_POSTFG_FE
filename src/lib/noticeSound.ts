@@ -38,26 +38,34 @@ export const setNoticeSoundOn = (on: boolean): void => {
   try { localStorage.setItem(NOTICE_SOUND_KEY, on ? 'on' : 'off') } catch { /* kept for this visit only */ }
 }
 
-/** One chime (no-op when muted, before the first click, or when the browser has no Web Audio). */
-export const playNoticeSound = (important = false): void => {
-  if (!unlocked || !noticeSoundOn()) return
+/**
+ * One chime of about 2 seconds (user 2026-12-09: "it says tick, too fast; make it stay ~2 seconds"): a soft bell
+ * arpeggio, each note with an overtone and a long fade. Important = louder, higher, played twice (~2.6 s).
+ * No-op when muted (unless forced by the Test button), before the first click, or without Web Audio.
+ */
+export const playNoticeSound = (important = false, force = false): void => {
+  if (!unlocked || (!force && !noticeSoundOn())) return
   const a = audio()
   if (!a) return
-  const notes = important ? [880, 1175, 880] : [660, 990]
-  const step = important ? 0.16 : 0.14
-  const volume = important ? 0.22 : 0.12
-  const start = a.currentTime + 0.02
+  void a.resume().catch(() => undefined)
+  const notes = important ? [988, 1319, 1568, 988, 1319, 1568] : [784, 988, 1175]
+  const gap = important ? 0.22 : 0.26
+  const ring = important ? 1.4 : 1.6
+  const volume = important ? 0.32 : 0.24
+  const start = a.currentTime + 0.03
   notes.forEach((hz, i) => {
-    const osc = a.createOscillator()
-    const gain = a.createGain()
-    osc.type = 'sine'
-    osc.frequency.value = hz
-    const t = start + i * step
-    gain.gain.setValueAtTime(0, t)
-    gain.gain.linearRampToValueAtTime(volume, t + 0.015)
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + step + 0.18)
-    osc.connect(gain).connect(a.destination)
-    osc.start(t)
-    osc.stop(t + step + 0.2)
+    const t = start + i * gap + (important && i >= 3 ? 0.35 : 0)
+    for (const [mult, share] of [[1, 1], [2, 0.25], [3, 0.08]] as const) {
+      const osc = a.createOscillator()
+      const gain = a.createGain()
+      osc.type = 'sine'
+      osc.frequency.value = hz * mult
+      gain.gain.setValueAtTime(0, t)
+      gain.gain.linearRampToValueAtTime(volume * share, t + 0.02)
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + ring)
+      osc.connect(gain).connect(a.destination)
+      osc.start(t)
+      osc.stop(t + ring + 0.05)
+    }
   })
 }

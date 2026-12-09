@@ -166,6 +166,10 @@ export function NotificationBell() {
             <span className="text-[13px] font-semibold text-ink-900">{T.TITLE}{unread > 0 && <span className="ml-1.5 text-[11.5px] font-medium text-ink-400">{T.UNREAD(unread)}</span>}</span>
             <span className="flex items-center gap-1.5">
               {nb?.enabled && (
+                <button type="button" onClick={() => playNoticeSound(false, true)} title={NT.TEST_SOUND}
+                  className="rounded-md px-1.5 py-1 text-[11.5px] font-semibold text-ink-400 transition-colors hover:bg-alt hover:text-ink-900">{NT.TEST_SOUND}</button>
+              )}
+              {nb?.enabled && (
                 <button type="button" onClick={toggleSound} aria-label={soundOn ? NT.SOUND_ON : NT.SOUND_OFF} title={soundOn ? NT.SOUND_ON : NT.SOUND_OFF}
                   className="rounded-md p-1 text-ink-400 transition-colors hover:bg-alt hover:text-ink-900">{soundOn ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}</button>
               )}
