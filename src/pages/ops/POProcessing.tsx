@@ -5,12 +5,12 @@ import { useOutsideGuard } from './useOutsideGuard'
 import { inUniwareOf, outsideFilterDef } from '../../lib/uniwareOutside'
 import { useChannelOptions } from '../../lib/channels'
 import { AlertTriangle, ArrowRight, Eye, FileUp, Webhook, Zap, Mail } from 'lucide-react'
-import { Badge, PageTitle, SubTabs } from '../../components/ui'
+import { Badge, PageTitle, PillToggle, SubTabs } from '../../components/ui'
 import { DataGrid, DownloadMenu, FilterChips, FilterPanel, ColumnSort, SectionToolbar, exportRows, exportRowsExcel, useSection, type DownloadItem, type FilterDef } from '../../components/kit'
 import { Reveal } from '../../components/shell'
 import type { ColKind } from '../../lib/ops'
 import { DATE_SORT_KEY, SORT_FILTER_KEY, orderRows } from '../../lib/listOrder'
-import { istDateTime } from '../../lib/time'
+import { istDateTime, istDay } from '../../lib/time'
 import { InReview } from './POReview'
 import { FileCell, SourceCell } from './SourceCells'
 import { UniwareCreatePreview } from './UniwareCreatePreview'
@@ -25,7 +25,7 @@ import { oneOf, useUrlParam } from '../../lib/urlState'
 import { Check, Download as DownloadIcon, Upload as UploadIcon, X as XIcon } from 'lucide-react'
 import { type PoReviewItem } from '../../api/poReview'
 import { useReviewList } from '../../lib/useReviewList'
-import { LIST_FILTER, LIST_PAGE_SIZE, LIST_SORT, PO_STATUS, PROCESSED_FILTER, REVIEW_LIVE, SOURCE_LABELS } from '../../constants/poReview'
+import { LIST_FILTER, LIST_PAGE_SIZE, LIST_SORT, PO_STATUS, PROCESSED_FILTER, PROCESSED_WINDOW, type ProcessedWindow, REVIEW_LIVE, SOURCE_LABELS } from '../../constants/poReview'
 import { useLiveReview } from '../../lib/liveReview'
 import { LiveDot } from '../../components/LiveDot'
 import { ShieldCheck } from 'lucide-react'
@@ -143,15 +143,28 @@ const toRow = (r: PoReviewItem): ProcessedRow => ({
 
 const distinct = (rows: ProcessedRow[], k: keyof ProcessedRow) => [...new Set(rows.map((r) => String(r[k] ?? '')).filter(Boolean))].sort()
 
-const PROCESSED_PARAMS = { status: PO_STATUS.COMPLETED }
+const PROCESSED_ALL = { status: PO_STATUS.COMPLETED }
+/** The window's first day (IST, yyyy-mm-dd); '' = all dates. */
+const windowFrom = (win: ProcessedWindow) => {
+  const days = PROCESSED_WINDOW.OPTIONS.find((o) => o.key === win)?.days ?? 0
+  return days ? istDay(new Date(Date.now() - (days - 1) * 86_400_000)) : ''
+}
 
 function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTick: number }) {
   // Verification (2026-10-22): states of the loaded POs; `required` false = the check is switched off on the server.
   // 2026-11-03: they come with the Processed list itself (item.verify), no separate GET /po-verify?uploadIds=<all>.
   const [verifyOpen, setVerifyOpen] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
-  // 2026-12-09: whole list once, then a live change fetches only the POs that changed (useReviewList, newest first)
-  const state = useReviewList(PROCESSED_PARAMS, reload, liveTick, true)
+  // 2026-12-09: a window of days from the server (PROCESSED_WINDOW; ?window=), widened to an older PO Date filter;
+  // whole list once, then a live change fetches only the POs that changed (useReviewList, newest first)
+  const [win, setWin] = useUrlParam<ProcessedWindow>(PATHS.PO_REVIEW, URL_PARAM.WINDOW, oneOf(PROCESSED_WINDOW.OPTIONS.map((o) => o.key)), PROCESSED_WINDOW.DEFAULT)
+  const [widenTo, setWidenTo] = useState('')
+  const params = useMemo(() => {
+    const from = windowFrom(win)
+    const wider = from && widenTo && widenTo < from ? widenTo : from
+    return wider ? { status: PO_STATUS.COMPLETED, from: wider } : PROCESSED_ALL
+  }, [win, widenTo])
+  const state = useReviewList(params, reload, liveTick, true)
   const baseRows = useMemo(() => (state.items ?? []).map(toRow), [state.items])
   const verify = useMemo(() => {
     const states = (state.items ?? []).flatMap((i): VerifyStateItem[] => (i.verify ? [{ uploadId: i.uploadId, ...i.verify, state: i.verify.state as VerifyState }] : []))
@@ -217,6 +230,11 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
   }
 
   const s = useSection<ProcessedRow>(rows, ['poNumber', 'id', 'file', 'saleOrder'])
+  // a PO Date filter older than the window: the server brings from that day too (POs are processed on / after their PO date)
+  const poDateFrom = typeof s.filters.poDateFrom === 'string' ? s.filters.poDateFrom : ''
+  useEffect(() => { setWidenTo(poDateFrom) }, [poDateFrom])
+  const windowStart = windowFrom(win)
+  const widened = !!(windowStart && poDateFrom && poDateFrom < windowStart)
   // Ticked rows (by id): CSV / Excel download only these; none ticked = every row shown. Rows that left the list drop out.
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const picked = rows.filter((r) => selected.has(r.id))
@@ -342,6 +360,14 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
   const box = 'rounded-[var(--radius)] border border-line bg-surface px-4 py-10 text-center text-[13px] text-ink-600'
   return (
     <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-ink-600">
+        <span>{PROCESSED_WINDOW.LABEL}</span>
+        <PillToggle value={win} onChange={setWin} options={PROCESSED_WINDOW.OPTIONS.map((o) => ({ key: o.key, label: o.label }))} />
+        {win !== PROCESSED_WINDOW.ALL && <span className="text-ink-400">{widened ? PROCESSED_WINDOW.WIDENED(poDateFrom) : PROCESSED_WINDOW.NOTE}</span>}
+        {win !== PROCESSED_WINDOW.ALL && !!s.q.trim() && !state.loading && s.filtered.length === 0 && (
+          <button onClick={() => setWin(PROCESSED_WINDOW.ALL)} className="font-semibold text-primary underline">{PROCESSED_WINDOW.SEARCH_ALL}</button>
+        )}
+      </div>
       <SectionToolbar q={s.q} setQ={s.setQ} placeholder="Search PO number, ingest ID, file, sale order…" filtersOpen={s.open} onToggleFilters={() => s.setOpen(!s.open)} activeFilters={s.active}
         entity="Processed POs" onExport={(e) => exportRows('processed_pos', e, PEXPORT, tableRows)}
         exportMenu={

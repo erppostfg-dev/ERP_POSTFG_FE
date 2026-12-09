@@ -69,7 +69,7 @@ const LIVE_PAGES: ReadonlySet<string> = new Set<string>([
 export const SHOW_DUMMY_MARK = import.meta.env.DEV || import.meta.env.VITE_SHOW_DUMMY_MARK === 'true'
 
 /** Query parameters that keep a page's tab / view in the address (lib/urlState.ts): kept on refresh, shareable. */
-export const URL_PARAM = { TAB: 'tab', SECTION: 'section', VIEW: 'view', DAYS: 'days', TEAM: 'team', ITEM: 'item' } as const
+export const URL_PARAM = { TAB: 'tab', SECTION: 'section', VIEW: 'view', DAYS: 'days', TEAM: 'team', ITEM: 'item', WINDOW: 'window' } as const
 
 export const isDummyPage = (path: string) => SHOW_DUMMY_MARK && !LIVE_PAGES.has(path)
 
