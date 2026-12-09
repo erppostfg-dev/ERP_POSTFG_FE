@@ -144,6 +144,8 @@ const toRow = (r: PoReviewItem): ProcessedRow => ({
 const distinct = (rows: ProcessedRow[], k: keyof ProcessedRow) => [...new Set(rows.map((r) => String(r[k] ?? '')).filter(Boolean))].sort()
 
 const PROCESSED_ALL = { status: PO_STATUS.COMPLETED }
+/** Filters that keep the window: sorting and the PO Date range (that one widens the window to its own first day). */
+const WINDOW_KEEPS = new Set<string>([SORT_FILTER_KEY, DATE_SORT_KEY, 'poDateFrom', 'poDateTo'])
 /** The window's first day (IST, yyyy-mm-dd); '' = all dates. */
 const windowFrom = (win: ProcessedWindow) => {
   const days = PROCESSED_WINDOW.OPTIONS.find((o) => o.key === win)?.days ?? 0
@@ -159,11 +161,15 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
   // whole list once, then a live change fetches only the POs that changed (useReviewList, newest first)
   const [win, setWin] = useUrlParam<ProcessedWindow>(PATHS.PO_REVIEW, URL_PARAM.WINDOW, oneOf(PROCESSED_WINDOW.OPTIONS.map((o) => o.key)), PROCESSED_WINDOW.DEFAULT)
   const [widenTo, setWidenTo] = useState('')
+  // a search (server, all dates) and any other filter (all dates) set from the toolbar below
+  const [serverQ, setServerQ] = useState('')
+  const [filtersOn, setFiltersOn] = useState(false)
   const params = useMemo(() => {
-    const from = windowFrom(win)
+    if (serverQ) return { status: PO_STATUS.COMPLETED, q: serverQ }
+    const from = filtersOn ? '' : windowFrom(win)
     const wider = from && widenTo && widenTo < from ? widenTo : from
     return wider ? { status: PO_STATUS.COMPLETED, from: wider } : PROCESSED_ALL
-  }, [win, widenTo])
+  }, [win, widenTo, serverQ, filtersOn])
   const state = useReviewList(params, reload, liveTick, true)
   const baseRows = useMemo(() => (state.items ?? []).map(toRow), [state.items])
   const verify = useMemo(() => {
@@ -229,12 +235,22 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
     }
   }
 
-  const s = useSection<ProcessedRow>(rows, ['poNumber', 'id', 'file', 'saleOrder'])
+  const s = useSection<ProcessedRow>(rows, ['poNumber', 'id', 'file', 'saleOrder', 'channel'])
   // a PO Date filter older than the window: the server brings from that day too (POs are processed on / after their PO date)
   const poDateFrom = typeof s.filters.poDateFrom === 'string' ? s.filters.poDateFrom : ''
   useEffect(() => { setWidenTo(poDateFrom) }, [poDateFrom])
   const windowStart = windowFrom(win)
   const widened = !!(windowStart && poDateFrom && poDateFrom < windowStart)
+  // search: the server looks through every processed PO (after a short pause in typing); the screen keeps its own match too
+  const typed = s.q.trim()
+  useEffect(() => {
+    const t = setTimeout(() => setServerQ(typed), typed ? PROCESSED_WINDOW.SEARCH_DEBOUNCE_MS : 0)
+    return () => clearTimeout(t)
+  }, [typed])
+  // any filter other than the PO Date range / sorting = all dates (a Channel or Check count must cover every PO)
+  const anyFilter = Object.entries(s.filters).some(([k, v]) => !WINDOW_KEEPS.has(k) && (Array.isArray(v) ? v.length > 0 : !!v))
+  useEffect(() => { setFiltersOn(anyFilter) }, [anyFilter])
+  const allDatesWhy = serverQ ? PROCESSED_WINDOW.SEARCHING_ALL : filtersOn ? PROCESSED_WINDOW.FILTERS_ALL : ''
   // Ticked rows (by id): CSV / Excel download only these; none ticked = every row shown. Rows that left the list drop out.
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const picked = rows.filter((r) => selected.has(r.id))
@@ -363,12 +379,10 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
       <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-ink-600">
         <span>{PROCESSED_WINDOW.LABEL}</span>
         <PillToggle value={win} onChange={setWin} options={PROCESSED_WINDOW.OPTIONS.map((o) => ({ key: o.key, label: o.label }))} />
-        {win !== PROCESSED_WINDOW.ALL && <span className="text-ink-400">{widened ? PROCESSED_WINDOW.WIDENED(poDateFrom) : PROCESSED_WINDOW.NOTE}</span>}
-        {win !== PROCESSED_WINDOW.ALL && !!s.q.trim() && !state.loading && s.filtered.length === 0 && (
-          <button onClick={() => setWin(PROCESSED_WINDOW.ALL)} className="font-semibold text-primary underline">{PROCESSED_WINDOW.SEARCH_ALL}</button>
-        )}
+        {allDatesWhy ? <span className="font-medium text-primary">{allDatesWhy}</span>
+          : win !== PROCESSED_WINDOW.ALL && <span className="text-ink-400">{widened ? PROCESSED_WINDOW.WIDENED(poDateFrom) : PROCESSED_WINDOW.NOTE}</span>}
       </div>
-      <SectionToolbar q={s.q} setQ={s.setQ} placeholder="Search PO number, ingest ID, file, sale order…" filtersOpen={s.open} onToggleFilters={() => s.setOpen(!s.open)} activeFilters={s.active}
+      <SectionToolbar q={s.q} setQ={s.setQ} placeholder="Search PO number, sale order, channel, file, ingest ID (all dates)…" filtersOpen={s.open} onToggleFilters={() => s.setOpen(!s.open)} activeFilters={s.active}
         entity="Processed POs" onExport={(e) => exportRows('processed_pos', e, PEXPORT, tableRows)}
         exportMenu={
           <DownloadMenu busy={bulkBusy}
