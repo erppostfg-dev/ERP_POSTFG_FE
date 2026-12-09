@@ -34,10 +34,10 @@ export const setAskLater = (): void => {
  * One system pop-up (with the system's sound). tag = the notice id, so several open POST_FG tabs show it once.
  * Important ones stay until clicked (where the system allows). Click = back to POST_FG + onClick.
  */
-export const showSystemNotice = (o: { id: string; title: string; body: string; important: boolean; onClick: () => void }): boolean => {
+export const showSystemNotice = (o: { id: string; title: string; body: string; important: boolean; onClick: () => void; silent?: boolean }): boolean => {
   if (notifyState() !== 'granted') return false
   try {
-    const n = new Notification(o.title, { body: o.body, tag: `postfg-notice-${o.id}`, requireInteraction: o.important, silent: false })
+    const n = new Notification(o.title, { body: o.body, tag: `postfg-notice-${o.id}`, requireInteraction: o.important, silent: o.silent ?? false })
     n.onclick = () => { window.focus(); o.onClick(); n.close() }
     return true
   } catch {

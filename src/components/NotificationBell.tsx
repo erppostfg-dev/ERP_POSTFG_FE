@@ -70,18 +70,22 @@ export function NotificationBell() {
     const fresh = unreadNow.filter((n) => !known.current!.has(n.id))
     for (const n of fresh) known.current.add(n.id)
     if (!fresh.length) return
-    // page in front of the person: the page's own tone + the corner card (user 2026-12-09: "sound not coming for the
-    // internal ones"). Page hidden / minimised / behind other windows + pop-ups allowed: the computer's pop-up with ITS
-    // OWN sound instead (never two sounds).
-    const inFront = document.visibilityState === 'visible' && document.hasFocus()
-    if (!inFront && notifyState() === 'granted') {
+    // user 2026-12-09 ("sound not coming inside POST FG"):
+    //   POST FG the active window          -> the page's tone (+ corner card), no pop-up
+    //   visible but another window active  -> the page's tone + a SILENT pop-up (heard once, still seen)
+    //   minimised / hidden                 -> the computer's pop-up with ITS OWN sound
+    const visible = document.visibilityState === 'visible'
+    const active = visible && document.hasFocus()
+    const important = fresh.some((n) => n.important)
+    if (!active && notifyState() === 'granted') {
+      const silent = visible
       const popups = fresh.length > NOTICE_POPUP_MAX
-        ? [showSystemNotice({ id: `many-${fresh[0].id}`, title: NT.POPUP_MANY(fresh.length), body: NT.POPUP_MANY_BODY, important: fresh.some((n) => n.important), onClick: () => setOpenRef.current(true) })]
+        ? [showSystemNotice({ id: `many-${fresh[0].id}`, title: NT.POPUP_MANY(fresh.length), body: NT.POPUP_MANY_BODY, important, silent, onClick: () => setOpenRef.current(true) })]
         : fresh.map((n) => showSystemNotice({
-          id: n.id, title: n.important ? NT.IMPORTANT_FROM(n.from.name) : NT.NEW_FROM(n.from.name), body: n.text, important: n.important,
+          id: n.id, title: n.important ? NT.IMPORTANT_FROM(n.from.name) : NT.NEW_FROM(n.from.name), body: n.text, important: n.important, silent,
           onClick: () => { if (n.link) void navigateRef.current(n.link); else setOpenRef.current(true) },
         }))
-      if (popups.every(Boolean)) return
+      if (!visible && popups.every(Boolean)) return
     }
     playNoticeSound(fresh.some((n) => n.important))
   }, [nb])
