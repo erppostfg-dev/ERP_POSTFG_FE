@@ -195,11 +195,11 @@ export function NotificationBell() {
             {pending.length > 1 && <span className="font-medium normal-case tracking-normal text-ink-400 tabular-nums">{NT.CARD_COUNT(Math.min(cardAt, pending.length - 1) + 1, pending.length)}</span>}
           </div>
           <NoticeHead n={card} size="lg" />
-          <div className="pl-[3.25rem]">
+          <div className="pl-9">
             {card.replyQuote && <div className="mt-1.5 truncate border-l-2 border-line pl-2 text-[11.5px] italic text-ink-400">{NT.RE(card.replyQuote)}</div>}
             <NoticeText n={card} className="mt-2 max-h-72 overflow-y-auto rounded-md bg-alt/60 px-3 py-2 text-[13.5px] leading-[1.5rem] text-ink-900" />
           </div>
-          <div className="mt-3 flex items-center gap-2 pl-[3.25rem]">
+          <div className="mt-3 flex items-center gap-2 pl-9">
             {card.link && (
               <button type="button" onClick={() => void navigate(card.link!)} className="inline-flex items-center gap-1 text-[12px] font-semibold text-primary hover:underline">
                 <ExternalLink className="size-3" />{NT.OPEN_LINK}
