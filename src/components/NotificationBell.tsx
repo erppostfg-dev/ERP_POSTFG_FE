@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AtSign, Bell, BellRing, ExternalLink, Megaphone, Reply, Send, ShieldAlert, Volume2, VolumeX } from 'lucide-react'
+import { Bell, BellRing, ExternalLink, Megaphone, Reply, Send, ShieldAlert, Volume2, VolumeX } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import {
   feedbackNotifications, feedbackNotificationsKey, readFeedbackNotifications, type FeedbackNotification, type FeedbackNotifications,
@@ -8,7 +8,7 @@ import {
 import { FEEDBACK_BELL_REFRESH_MS, FEEDBACK_BELL_TEXT as T } from '../constants/feedback'
 import { markNoticesSeen, myNotices, noticesKey, type MyNotices } from '../api/notices'
 import { NOTICE_BELL_OUT_MS, NOTICE_CARD_OUT_MS, NOTICE_POPUP_MAX, NOTICE_REVEAL_OUT_MS, NOTICES_REFRESH_MS, NOTICES_TEXT as NT } from '../constants/notices'
-import { NoticeRow, NoticeSendForm, NoticeText } from './NoticesPanel'
+import { NoticeHead, NoticeRow, NoticeSendForm, NoticeText } from './NoticesPanel'
 import { armNoticeSound, noticeSoundOn, playNoticeSound, setNoticeSoundOn } from '../lib/noticeSound'
 import { askLaterActive, askNotifyPermission, notifyState, setAskLater, showSystemNotice, type NotifyState } from '../lib/browserNotify'
 import { useLeaving } from '../lib/useLeaving'
@@ -190,20 +190,16 @@ export function NotificationBell() {
       {card && (
         <div role="status" aria-live="polite" aria-hidden={panel.shown || cardLeaving}
           className={`pf-toast-in fixed right-4 top-16 transition-[opacity,transform] duration-[400ms] ease-[cubic-bezier(0.4,0,0.2,1)] ${panel.shown || cardLeaving ? 'pf-toast-away' : ''} z-50 w-[26rem] max-w-[calc(100vw-2rem)] rounded-[var(--radius-card)] border bg-surface p-4 text-left shadow-lg ${card.important ? 'border-crit/60 ring-2 ring-crit/15' : 'border-primary/30'}`}>
-          <div className="flex items-center justify-between gap-2">
-            <span className={`flex min-w-0 items-center gap-1.5 text-[13px] font-semibold ${card.important ? 'text-crit' : 'text-primary'}`}>
-              {card.important ? <ShieldAlert className="size-4 shrink-0" /> : <Megaphone className="size-4 shrink-0" />}
-              <span className="truncate">{card.important ? NT.IMPORTANT_FROM(card.from.name) : NT.NEW_FROM(card.from.name)}</span>
-            </span>
-            {pending.length > 1 && <span className="shrink-0 text-[11px] text-ink-400 tabular-nums">{NT.CARD_COUNT(Math.min(cardAt, pending.length - 1) + 1, pending.length)}</span>}
+          <div className={`mb-3 flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wide ${card.important ? 'text-crit' : 'text-primary'}`}>
+            <span className="inline-flex items-center gap-1.5">{card.important ? <ShieldAlert className="size-3.5" /> : <Megaphone className="size-3.5" />}{card.important ? NT.CARD_IMPORTANT : NT.CARD_NEW}</span>
+            {pending.length > 1 && <span className="font-medium normal-case tracking-normal text-ink-400 tabular-nums">{NT.CARD_COUNT(Math.min(cardAt, pending.length - 1) + 1, pending.length)}</span>}
           </div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-ink-400">
-            <span>{istDateTime(card.createdAt)}{card.to === null || card.to === 'everyone' ? ` · to ${card.toLabel}` : ''}</span>
-            {card.mentionedMe && <span className="inline-flex items-center gap-0.5 rounded bg-primary-soft px-1.5 py-px text-[10.5px] font-semibold text-primary"><AtSign className="size-3" />{NT.MENTIONED}</span>}
+          <NoticeHead n={card} size="lg" />
+          <div className="pl-[3.25rem]">
+            {card.replyQuote && <div className="mt-1.5 truncate border-l-2 border-line pl-2 text-[11.5px] italic text-ink-400">{NT.RE(card.replyQuote)}</div>}
+            <NoticeText n={card} className="mt-2 max-h-72 overflow-y-auto rounded-md bg-alt/60 px-3 py-2 text-[13.5px] leading-[1.5rem] text-ink-900" />
           </div>
-          {card.replyQuote && <div className="mt-1 truncate text-[11.5px] text-ink-400">{NT.RE(card.replyQuote)}</div>}
-          <NoticeText n={card} className="mt-2 max-h-72 overflow-y-auto text-[13.5px] leading-5 text-ink-900" />
-          <div className="mt-2.5 flex items-center gap-2">
+          <div className="mt-3 flex items-center gap-2 pl-[3.25rem]">
             {card.link && (
               <button type="button" onClick={() => void navigate(card.link!)} className="inline-flex items-center gap-1 text-[12px] font-semibold text-primary hover:underline">
                 <ExternalLink className="size-3" />{NT.OPEN_LINK}
