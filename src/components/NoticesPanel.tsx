@@ -148,7 +148,7 @@ function RecipientPicker({ options, loading, value, onChange }: { options: Optio
   let lastGroup = ''
   return (
     <div ref={box} className="rounded-md border border-line bg-surface transition-[border-color,box-shadow] duration-200 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
-      <div className={`flex flex-wrap items-center gap-1.5 px-2 py-1.5 ${open ? 'border-b border-line' : ''}`}>
+      <div className={`flex flex-wrap items-center gap-1.5 border-b px-2 py-1.5 transition-colors duration-300 ${open ? 'border-line' : 'border-transparent'}`}>
         {value.map((k) => {
           const o = byKey.get(k)
           return (
@@ -165,12 +165,14 @@ function RecipientPicker({ options, loading, value, onChange }: { options: Optio
             className="h-7 w-full bg-transparent text-[13px] text-ink-900 outline-none" />
           <button type="button" onClick={() => setOpen((v) => !v)} aria-label={open ? T.HIDE_LIST : T.SHOW_LIST} title={open ? T.HIDE_LIST : T.SHOW_LIST}
             className="rounded p-1 text-ink-400 transition-colors hover:bg-alt hover:text-ink-900">
-            <ChevronDown className={`size-4 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+            <ChevronDown className={`size-4 transition-transform duration-300 ${open ? 'rotate-180' : ''}`} />
           </button>
         </span>
       </div>
-      {open && (
-        <div className="pf-tab-in max-h-52 overflow-y-auto p-1" role="listbox">
+      {/* smooth fold (user 2026-12-09: "too fast, make it smooth"): height + fade over 320 ms, always in the page */}
+      <div aria-hidden={!open} className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${open ? 'grid-rows-[1fr] opacity-100' : 'pointer-events-none grid-rows-[0fr] opacity-0'}`}>
+        <div className="min-h-0 overflow-hidden">
+        <div className="max-h-52 overflow-y-auto p-1" role="listbox">
           {loading && <div className="px-2 py-2 text-[12px] text-ink-400">{T.LOADING}</div>}
           {!loading && !list.length && <div className="px-2 py-2 text-[12px] text-ink-400">{T.NO_MATCH}</div>}
           {list.map((o, i) => {
@@ -188,7 +190,8 @@ function RecipientPicker({ options, loading, value, onChange }: { options: Optio
             )
           })}
         </div>
-      )}
+        </div>
+      </div>
     </div>
   )
 }
