@@ -299,6 +299,7 @@ export const OPW_PO_TEXT = {
   EMPTY_TITLE: 'No open POs',
   EMPTY_SUB: 'Every PO is dispatched, cancelled or older than the window. New POs appear here after PO Processing & Review.',
   TRUNCATED: (n: number) => `Showing the first ${n.toLocaleString('en-IN')} open POs.`,
+  DONE_IN_UNIWARE: (n: number) => `${n.toLocaleString('en-IN')} POs already dispatched or cancelled in Uniware are not shown (nothing left to send), even where PO Overview still shows them open.`,
   STOCK_AS_OF: (d: string) => `Uniware open orders as of ${d}`,
   NO_STOCK: 'Uniware open orders: not loaded yet (Daily stock tab)',
   STEP: (n: number) => `Comes with step ${n}`,
