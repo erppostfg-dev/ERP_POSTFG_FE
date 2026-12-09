@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, ExternalLink, Megaphone, Reply, Send } from 'lucide-react'
+import { AtSign, Bell, ExternalLink, Megaphone, Reply, Send, ShieldAlert, Volume2, VolumeX } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import {
   feedbackNotifications, feedbackNotificationsKey, readFeedbackNotifications, type FeedbackNotification, type FeedbackNotifications,
@@ -8,7 +8,8 @@ import {
 import { FEEDBACK_BELL_REFRESH_MS, FEEDBACK_BELL_TEXT as T } from '../constants/feedback'
 import { markNoticesSeen, myNotices, noticesKey, type MyNotices } from '../api/notices'
 import { NOTICE_BELL_OUT_MS, NOTICE_REVEAL_OUT_MS, NOTICES_REFRESH_MS, NOTICES_TEXT as NT } from '../constants/notices'
-import { NoticeRow, NoticeSendForm } from './NoticesPanel'
+import { NoticeRow, NoticeSendForm, NoticeText } from './NoticesPanel'
+import { armNoticeSound, noticeSoundOn, playNoticeSound, setNoticeSoundOn } from '../lib/noticeSound'
 import { useLeaving } from '../lib/useLeaving'
 import { PATHS, URL_PARAM } from '../constants/pages'
 import { istDateTime } from '../lib/time'
@@ -24,6 +25,9 @@ import { istDateTime } from '../lib/time'
  * 2026-12-02 (user: "they see only the number, nobody opens it"): unread notices show as a CARD in the bottom-right
  * corner (all of the text, sender, time, link), oldest first ("1 of 3", Next); it stays until OK (= read, like opening
  * the bell), comes back after a reload until then, never blocks the screen. Reply opens the bell.
+ * 2026-12-09 (v2): a NEW unread notice rings once (important = its own louder chime; each person can mute it here, per
+ * browser; browsers allow sound only after one click on the page); important notices come first on the card, in red;
+ * "mentioned you"; the panel and the card are bigger; a send past the urgent-email limit says so.
  */
 
 const line = (n: FeedbackNotification) =>
@@ -47,6 +51,28 @@ export function NotificationBell() {
     refetchInterval: NOTICES_REFRESH_MS, refetchOnWindowFocus: true,
   })
   const nb = notices.data
+  // the sound: once per NEW unread notice (not for the ones already unread when the page opened)
+  const [soundOn, setSoundOn] = useState(noticeSoundOn)
+  const known = useRef<Set<string> | null>(null)
+  useEffect(() => { armNoticeSound() }, [])
+  useEffect(() => {
+    if (!nb) return
+    const unreadNow = nb.items.filter((n) => !n.sent && !n.read)
+    if (known.current === null) {
+      known.current = new Set(unreadNow.map((n) => n.id))
+      return
+    }
+    const fresh = unreadNow.filter((n) => !known.current!.has(n.id))
+    for (const n of fresh) known.current.add(n.id)
+    if (fresh.length) playNoticeSound(fresh.some((n) => n.important))
+  }, [nb])
+  const toggleSound = () => { setNoticeSoundOn(!soundOn); setSoundOn(!soundOn); if (!soundOn) playNoticeSound() }
+  const [sendNote, setSendNote] = useState<string | null>(null)
+  useEffect(() => {
+    if (!sendNote) return
+    const t = setTimeout(() => setSendNote(null), 8000)
+    return () => clearTimeout(t)
+  }, [sendNote])
   const unread = (bell.data?.unread ?? 0) + (nb?.unread ?? 0)
   const items = bell.data?.items ?? []
   // the notices that were new when the panel opened (they stay tinted; the server already counts them read)
@@ -62,7 +88,7 @@ export function NotificationBell() {
   }
 
   // the corner card: unread notices received (oldest first) until OK; hidden while the bell panel is open
-  const pending = nb?.enabled ? nb.items.filter((n) => !n.sent && !n.read).reverse() : []
+  const pending = nb?.enabled ? nb.items.filter((n) => !n.sent && !n.read).reverse().sort((a, b) => Number(b.important) - Number(a.important)) : []
   const [cardAt, setCardAt] = useState(0)
   const card = pending[Math.min(cardAt, pending.length - 1)]
   const okCard = () => {
@@ -102,16 +128,20 @@ export function NotificationBell() {
       </button>
       {card && !panel.shown && (
         <div role="status" aria-live="polite"
-          className="pf-pop-in fixed bottom-4 right-4 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-[var(--radius-card)] border border-primary/30 bg-surface p-3 text-left shadow-lg">
+          className={`pf-pop-in fixed bottom-4 right-4 z-50 w-[26rem] max-w-[calc(100vw-2rem)] rounded-[var(--radius-card)] border bg-surface p-4 text-left shadow-lg ${card.important ? 'border-crit/60 ring-2 ring-crit/15' : 'border-primary/30'}`}>
           <div className="flex items-center justify-between gap-2">
-            <span className="flex min-w-0 items-center gap-1.5 text-[12px] font-semibold text-primary">
-              <Megaphone className="size-3.5 shrink-0" /><span className="truncate">{NT.NEW_FROM(card.from.name)}{card.to === 'everyone' ? ` ${NT.CARD_TO_ALL}` : ''}</span>
+            <span className={`flex min-w-0 items-center gap-1.5 text-[13px] font-semibold ${card.important ? 'text-crit' : 'text-primary'}`}>
+              {card.important ? <ShieldAlert className="size-4 shrink-0" /> : <Megaphone className="size-4 shrink-0" />}
+              <span className="truncate">{card.important ? NT.IMPORTANT_FROM(card.from.name) : NT.NEW_FROM(card.from.name)}</span>
             </span>
             {pending.length > 1 && <span className="shrink-0 text-[11px] text-ink-400 tabular-nums">{NT.CARD_COUNT(Math.min(cardAt, pending.length - 1) + 1, pending.length)}</span>}
           </div>
-          <div className="mt-0.5 text-[11px] text-ink-400">{istDateTime(card.createdAt)}</div>
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-ink-400">
+            <span>{istDateTime(card.createdAt)}{card.to === null || card.to === 'everyone' ? ` · to ${card.toLabel}` : ''}</span>
+            {card.mentionedMe && <span className="inline-flex items-center gap-0.5 rounded bg-primary-soft px-1.5 py-px text-[10.5px] font-semibold text-primary"><AtSign className="size-3" />{NT.MENTIONED}</span>}
+          </div>
           {card.replyQuote && <div className="mt-1 truncate text-[11.5px] text-ink-400">{NT.RE(card.replyQuote)}</div>}
-          <p className="mt-1.5 max-h-48 overflow-y-auto whitespace-pre-wrap break-words text-[13px] text-ink-900">{card.text}</p>
+          <NoticeText n={card} className="mt-2 max-h-72 overflow-y-auto text-[13.5px] leading-5 text-ink-900" />
           <div className="mt-2.5 flex items-center gap-2">
             {card.link && (
               <button type="button" onClick={() => void navigate(card.link!)} className="inline-flex items-center gap-1 text-[12px] font-semibold text-primary hover:underline">
@@ -131,20 +161,27 @@ export function NotificationBell() {
         </div>
       )}
       {panel.shown && (
-        <div className={`${panel.leaving ? 'pf-bell-out' : 'pf-bell-in'} absolute right-0 top-10 z-50 w-96 max-w-[calc(100vw-2rem)] rounded-[var(--radius-card)] border border-line bg-surface shadow-lg`}>
+        <div className={`${panel.leaving ? 'pf-bell-out' : 'pf-bell-in'} absolute right-0 top-10 z-50 w-[34rem] max-w-[calc(100vw-2rem)] rounded-[var(--radius-card)] border border-line bg-surface shadow-lg`}>
           <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2">
             <span className="text-[13px] font-semibold text-ink-900">{T.TITLE}{unread > 0 && <span className="ml-1.5 text-[11.5px] font-medium text-ink-400">{T.UNREAD(unread)}</span>}</span>
-            {nb?.enabled && !sendBox.shown && (
-              <button type="button" onClick={sendBox.show}
-                className="pf-press inline-flex items-center gap-1 rounded-md bg-primary px-2 py-1 text-[11.5px] font-semibold text-white hover:opacity-90"><Send className="size-3" />{NT.SEND}</button>
-            )}
+            <span className="flex items-center gap-1.5">
+              {nb?.enabled && (
+                <button type="button" onClick={toggleSound} aria-label={soundOn ? NT.SOUND_ON : NT.SOUND_OFF} title={soundOn ? NT.SOUND_ON : NT.SOUND_OFF}
+                  className="rounded-md p-1 text-ink-400 transition-colors hover:bg-alt hover:text-ink-900">{soundOn ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}</button>
+              )}
+              {nb?.enabled && !sendBox.shown && (
+                <button type="button" onClick={sendBox.show}
+                  className="pf-press inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-[12px] font-semibold text-white hover:opacity-90"><Send className="size-3.5" />{NT.SEND}</button>
+              )}
+            </span>
           </div>
+          {sendNote && <div className="pf-tab-in border-b border-line bg-warn-soft px-4 py-1.5 text-[12px] text-ink-900">{sendNote}</div>}
           {sendBox.shown && nb && (
             <div className={sendBox.leaving ? 'pf-reveal-out' : 'pf-reveal'}>
-              <div><NoticeSendForm canSendEveryone={nb.canSendEveryone} onCancel={sendBox.hide} onSent={(b) => { saveNotices(b); sendBox.hide() }} /></div>
+              <div><NoticeSendForm nb={nb} onCancel={sendBox.hide} onSent={(b) => { saveNotices(b); sendBox.hide(); if (b.emailLimitReached) setSendNote(NT.EMAIL_LIMIT) }} /></div>
             </div>
           )}
-          <div className="max-h-[28rem] overflow-y-auto">
+          <div className="max-h-[36rem] overflow-y-auto">
             {!!nb?.items.length && (
               <>
                 <div className="sticky top-0 z-10 border-b border-line bg-alt px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-ink-400">{NT.SECTION}</div>

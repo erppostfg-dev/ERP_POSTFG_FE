@@ -1,6 +1,8 @@
 /*
  * Notices (2026-11-10, user: "I add a person and a message, they get a notification and it stays 2 days; not a chat").
  * Shown in the top-bar bell above Feedback's notifications. POST_FG constants/notices.ts.
+ * v2 (2026-12-09): sound, roles / teams / people + @mentions, names only, bigger, important + urgent email, seen by,
+ * 1 / 2 / 7 days, take back in 5 minutes.
  */
 export const NOTICES_ENDPOINT = '/notices'
 /** Same rhythm as the Feedback bell (the server answers from memory: no DB query per ask). */
@@ -9,6 +11,13 @@ export const NOTICE_TEXT_MAX = 500
 /** Closing animations (index.css): the bell panel (pf-bell-out) and the Send / Reply boxes (pf-reveal-out). */
 export const NOTICE_BELL_OUT_MS = 160
 export const NOTICE_REVEAL_OUT_MS = 180
+/** How long a notice stays (the server allows these); default 2. */
+export const NOTICE_KEEP_DAYS = [1, 2, 7] as const
+export const NOTICE_DEFAULT_KEEP_DAYS = 2
+/** The per-browser sound switch (localStorage; ON when never set). */
+export const NOTICE_SOUND_KEY = 'postfg:notice-sound'
+/** Picker keys: 'everyone', 'role:<key>', 'team:<key>', 'user:<id>'. */
+export const NOTICE_PICK = { EVERYONE: 'everyone', ROLE: 'role:', TEAM: 'team:', USER: 'user:' } as const
 
 export const NOTICES_TEXT = {
   SECTION: 'Notices',
@@ -16,16 +25,30 @@ export const NOTICES_TEXT = {
   SEND: 'Send notice',
   SEND_TITLE: 'Send a notice',
   TO: 'To',
-  PICK: 'Pick a person…',
+  PICK: 'Pick who it goes to',
   EVERYONE: 'Everyone',
   EVERYONE_SUB: 'all people in POST FG',
-  SEARCH: 'Search a name or email…',
+  SEARCH: 'Search a name, role or team…',
+  SEARCH_PEOPLE: 'Search a name…',
+  ADD_MORE: 'Add more…',
   NO_MATCH: 'No one matches',
-  LOADING: 'Loading people…',
-  CHANGE: 'Pick someone else',
+  LOADING: 'Loading…',
+  GROUP_ROLES: 'Roles',
+  GROUP_TEAMS: 'Teams (PO Overview)',
+  GROUP_PEOPLE: 'People',
+  ROLE_SUB: (n: number) => `role · ${n} ${n === 1 ? 'person' : 'people'}`,
+  TEAM_SUB: (n: number) => `team · ${n} ${n === 1 ? 'person' : 'people'}`,
+  ONCE_NOTE: 'Someone in two picked groups gets it once.',
+  REMOVE: 'Remove',
   MESSAGE: 'Message',
-  PLACEHOLDER: 'Short note. It shows in their bell for 2 days, then it is gone.',
+  PLACEHOLDER: 'Write the notice. Type @ to mention someone (they get it too).',
   LINK_PAGE: 'Add a link to this page',
+  IMPORTANT: 'Important',
+  IMPORTANT_SUB: 'red, its own sound, stays on screen until OK',
+  EMAIL: 'Also email who has not seen it in 15 min',
+  KEEP: 'Keep for',
+  KEEP_DAYS: (d: number) => `${d} day${d === 1 ? '' : 's'}`,
+  EMAIL_LIMIT: 'Sent in the app only: today\'s urgent email limit (20) is used up.',
   SENDING: 'Sending…',
   SENT: 'Sent',
   CANCEL: 'Cancel',
@@ -34,18 +57,29 @@ export const NOTICES_TEXT = {
   REPLY_PLACEHOLDER: 'Your reply (goes to them only)',
   OPEN_LINK: 'Open page',
   YOU_TO: (to: string) => `You → ${to}`,
-  FROM_TO_ALL: (from: string) => `${from} → everyone`,
+  FROM_TO: (from: string, to: string) => `${from} → ${to}`,
   RE: (quote: string) => `Re: ${quote}`,
   GONE_IN: (h: number) => (h >= 24 ? `gone in ${Math.round(h / 24)} day${Math.round(h / 24) === 1 ? '' : 's'}` : h >= 1 ? `gone in ${h} h` : 'gone soon'),
   COUNT: (n: number, max: number) => `${n} / ${max}`,
   OFF: 'Notices are switched off by the admin.',
   NEW_FROM: (name: string) => `Notice from ${name}`,
+  IMPORTANT_FROM: (name: string) => `Important notice from ${name}`,
+  MENTIONED: 'mentioned you',
+  IMPORTANT_TAG: 'Important',
+  EMAIL_TAG: (sent: boolean) => (sent ? 'emailed' : 'email in 15 min'),
+  TAKE_BACK: (min: number) => `Take back (${min} min left)`,
+  TAKE_BACK_SECONDS: 'Take back (<1 min left)',
+  SEEN_BY: 'Seen by',
+  SEEN_COUNT: (seen: number, total: number) => `Seen by ${seen} of ${total}`,
+  NOT_SEEN_YET: 'Not seen yet',
+  NOBODY: 'nobody',
+  SOUND_ON: 'Sound on (click to mute)',
+  SOUND_OFF: 'Sound off (click to turn on)',
   /** 2026-12-02 corner card: unread notices stay on screen until OK. */
   CARD_COUNT: (i: number, n: number) => `${i} of ${n}`,
   NEXT: 'Next',
   OK: 'OK',
-  CARD_TO_ALL: 'to everyone',
   SETTINGS_TITLE: 'Notices in the bell',
-  SETTINGS_SUB: 'People send a short notice to one person; admins and developers can also send to everyone. Notices show in the bell and are deleted after 2 days (no history, no read receipts). Replies go to the sender only. OFF hides "Send notice" and the notices for everyone.',
+  SETTINGS_SUB: 'People send short notices to people they pick or @mention; admins and developers can also send to roles, PO Overview teams or everyone (each person gets one notice), mark it Important and email it to whoever has not seen it in 15 minutes (at most 20 a day). The sender picks 1, 2 or 7 days, sees who has seen it and may take it back in the first 5 minutes. A new notice rings once (each person can mute it in the bell). Replies go to the sender only. OFF hides "Send notice" and the notices for everyone.',
   SAVED: (on: boolean) => `Notices switched ${on ? 'ON' : 'OFF'} for everyone.`,
 } as const
