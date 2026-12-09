@@ -6,7 +6,7 @@ import {
   noticeGroups, noticeGroupsKey, noticePeople, noticePeopleKey, noticeReads, sendNotice, takeBackNotice,
   type MyNotices, type Notice, type NoticePickPerson, type NoticeSend,
 } from '../api/notices'
-import { NOTICE_DEFAULT_KEEP_DAYS, NOTICE_KEEP_DAYS, NOTICE_PICK as P, NOTICE_REVEAL_OUT_MS, NOTICE_TEXT_MAX, NOTICES_TEXT as T } from '../constants/notices'
+import { NOTICE_DEFAULT_KEEP_DAYS, NOTICE_INDENT, NOTICE_KEEP_DAYS, NOTICE_PICK as P, NOTICE_REVEAL_OUT_MS, NOTICE_TEXT_MAX, NOTICES_TEXT as T } from '../constants/notices'
 import { istDateTime } from '../lib/time'
 import { useLeaving } from '../lib/useLeaving'
 import { errorText } from '../lib/friendlyError'
@@ -50,8 +50,8 @@ const noticeAgo = (iso: string): string => {
 
 /** A round picture with the sender's first letter (own colour per person); POST_FG itself = the megaphone. */
 function NoticeAvatar({ person, size = 'md' }: { person: { id: number; name: string }; size?: 'md' | 'lg' }) {
-  const box = size === 'lg' ? 'size-7 text-[12px]' : 'size-6 text-[11px]'
-  if (person.id === 0) return <span className={`${box} flex shrink-0 items-center justify-center rounded-full bg-primary text-white`}><Megaphone className="size-3.5" /></span>
+  const box = size === 'lg' ? 'size-[22px] text-[11px]' : 'size-5 text-[10.5px]'
+  if (person.id === 0) return <span className={`${box} flex shrink-0 items-center justify-center rounded-full bg-primary text-white`}><Megaphone className="size-3" /></span>
   return (
     <span aria-hidden className={`${box} flex shrink-0 select-none items-center justify-center rounded-full font-bold text-white`} style={{ backgroundColor: `hsl(${(person.id * 47) % 360} 52% 46%)` }}>
       {initial(person.name)}
@@ -67,20 +67,20 @@ export function NoticeHead({ n, size = 'md' }: { n: Notice; size?: 'md' | 'lg' }
   useTick(true, 30_000)
   const who = n.sent ? T.YOU : n.from.name
   const to = n.sent || n.to === null || n.to === 'everyone' ? n.toLabel : T.TO_YOU
+  // the circle sits ON the name line, the same height as the name (user 2026-12-09: "align it with the sender's name");
+  // "to ..." and the message start under the name (NOTICE_INDENT)
   return (
-    <div className="flex items-center gap-2">
-      <NoticeAvatar person={n.from} size={size} />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-baseline justify-between gap-3">
-          <span className={`truncate font-semibold text-ink-900 ${size === 'lg' ? 'text-[14.5px]' : 'text-[13.5px]'}`}>{who}</span>
-          <span title={istDateTime(n.createdAt)} className="shrink-0 text-[11.5px] tabular-nums text-ink-400">{noticeAgo(n.createdAt)}</span>
-        </div>
-        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-ink-600">
-          <span className="truncate">{T.TO_LINE(to)}</span>
-          {n.important && <span className="inline-flex items-center gap-0.5 rounded-full bg-crit-soft px-2 py-px text-[10.5px] font-semibold text-crit"><ShieldAlert className="size-3" />{T.IMPORTANT_TAG}</span>}
-          {n.mentionedMe && <span className="inline-flex items-center gap-0.5 rounded-full bg-primary-soft px-2 py-px text-[10.5px] font-semibold text-primary"><AtSign className="size-3" />{T.MENTIONED}</span>}
-          {n.sent && n.email && <span className="inline-flex items-center gap-0.5 rounded-full bg-alt px-2 py-px text-[10.5px] font-semibold text-ink-600"><Mail className="size-3" />{T.EMAIL_TAG(Boolean(n.emailedAt))}</span>}
-        </div>
+    <div>
+      <div className="flex items-center gap-2">
+        <NoticeAvatar person={n.from} size={size} />
+        <span className={`min-w-0 flex-1 truncate font-semibold leading-5 text-ink-900 ${size === 'lg' ? 'text-[14px]' : 'text-[13.5px]'}`}>{who}</span>
+        <span title={istDateTime(n.createdAt)} className="shrink-0 text-[11.5px] tabular-nums text-ink-400">{noticeAgo(n.createdAt)}</span>
+      </div>
+      <div className={`mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-ink-600 ${NOTICE_INDENT[size]}`}>
+        <span className="truncate">{T.TO_LINE(to)}</span>
+        {n.important && <span className="inline-flex items-center gap-0.5 rounded-full bg-crit-soft px-2 py-px text-[10.5px] font-semibold text-crit"><ShieldAlert className="size-3" />{T.IMPORTANT_TAG}</span>}
+        {n.mentionedMe && <span className="inline-flex items-center gap-0.5 rounded-full bg-primary-soft px-2 py-px text-[10.5px] font-semibold text-primary"><AtSign className="size-3" />{T.MENTIONED}</span>}
+        {n.sent && n.email && <span className="inline-flex items-center gap-0.5 rounded-full bg-alt px-2 py-px text-[10.5px] font-semibold text-ink-600"><Mail className="size-3" />{T.EMAIL_TAG(Boolean(n.emailedAt))}</span>}
       </div>
     </div>
   )
@@ -386,7 +386,7 @@ export function NoticeRow({ n, fresh, onSent, onOpenLink }: { n: Notice; fresh: 
   return (
     <div className={`border-b border-line px-4 py-3 transition-colors duration-500 last:border-b-0 ${n.important ? 'border-l-2 border-l-crit' : ''} ${fresh ? 'bg-primary-soft/40' : ''}`}>
       <NoticeHead n={n} />
-      <div className="min-w-0 pl-8">
+      <div className={`min-w-0 ${NOTICE_INDENT.md}`}>
         {n.replyQuote && <div className="mt-1.5 truncate border-l-2 border-line pl-2 text-[11.5px] italic text-ink-400">{T.RE(n.replyQuote)}</div>}
         <NoticeText n={n} className="mt-1.5 text-[13px] leading-[1.45rem] text-ink-900" />
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-ink-400">

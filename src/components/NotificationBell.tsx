@@ -7,7 +7,7 @@ import {
 } from '../api/feedback'
 import { FEEDBACK_BELL_REFRESH_MS, FEEDBACK_BELL_TEXT as T } from '../constants/feedback'
 import { markNoticesSeen, myNotices, noticesKey, type MyNotices } from '../api/notices'
-import { NOTICE_BELL_OUT_MS, NOTICE_CARD_OUT_MS, NOTICE_POPUP_MAX, NOTICE_REVEAL_OUT_MS, NOTICES_REFRESH_MS, NOTICES_TEXT as NT } from '../constants/notices'
+import { NOTICE_BELL_OUT_MS, NOTICE_INDENT, NOTICE_CARD_OUT_MS, NOTICE_POPUP_MAX, NOTICE_REVEAL_OUT_MS, NOTICES_REFRESH_MS, NOTICES_TEXT as NT } from '../constants/notices'
 import { NoticeHead, NoticeRow, NoticeSendForm, NoticeText } from './NoticesPanel'
 import { armNoticeSound, noticeSoundOn, playNoticeSound, setNoticeSoundOn } from '../lib/noticeSound'
 import { askLaterActive, askNotifyPermission, notifyState, setAskLater, showSystemNotice, type NotifyState } from '../lib/browserNotify'
@@ -195,11 +195,11 @@ export function NotificationBell() {
             {pending.length > 1 && <span className="font-medium normal-case tracking-normal text-ink-400 tabular-nums">{NT.CARD_COUNT(Math.min(cardAt, pending.length - 1) + 1, pending.length)}</span>}
           </div>
           <NoticeHead n={card} size="lg" />
-          <div className="pl-9">
+          <div className={NOTICE_INDENT.lg}>
             {card.replyQuote && <div className="mt-1.5 truncate border-l-2 border-line pl-2 text-[11.5px] italic text-ink-400">{NT.RE(card.replyQuote)}</div>}
             <NoticeText n={card} className="mt-2 max-h-72 overflow-y-auto rounded-md bg-alt/60 px-3 py-2 text-[13.5px] leading-[1.5rem] text-ink-900" />
           </div>
-          <div className="mt-3 flex items-center gap-2 pl-9">
+          <div className={`mt-3 flex items-center gap-2 ${NOTICE_INDENT.lg}`}>
             {card.link && (
               <button type="button" onClick={() => void navigate(card.link!)} className="inline-flex items-center gap-1 text-[12px] font-semibold text-primary hover:underline">
                 <ExternalLink className="size-3" />{NT.OPEN_LINK}

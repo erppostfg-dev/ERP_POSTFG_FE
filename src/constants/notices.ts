@@ -115,3 +115,5 @@ export const NOTICES_TEXT = {
   SETTINGS_SUB: 'People send short notices to people they pick or @mention; admins and developers can also send to roles, PO Overview teams or everyone (each person gets one notice), mark it Important and email it to whoever has not seen it in 15 minutes (at most 20 a day). The sender picks 1, 2 or 7 days, sees who has seen it and may take it back in the first 5 minutes. A new notice rings once (each person can mute it in the bell). Replies go to the sender only. OFF hides "Send notice" and the notices for everyone.',
   SAVED: (on: boolean) => `Notices switched ${on ? 'ON' : 'OFF'} for everyone.`,
 } as const
+/** Where the lines under the sender's name start in a notice: circle (20 / 22 px) + gap 8 px. */
+export const NOTICE_INDENT = { md: 'pl-7', lg: 'pl-[1.875rem]' } as const
