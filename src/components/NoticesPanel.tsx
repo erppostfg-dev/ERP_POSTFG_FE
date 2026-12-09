@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { AtSign, Eye, ExternalLink, Loader2, Mail, Megaphone, Reply, Search, Send, ShieldAlert, Undo2, Users, X } from 'lucide-react'
+import { AtSign, ChevronDown, Eye, ExternalLink, Loader2, Mail, Megaphone, Reply, Search, Send, ShieldAlert, Undo2, Users, X } from 'lucide-react'
 import { useLocation } from 'react-router'
 import {
   noticeGroups, noticeGroupsKey, noticePeople, noticePeopleKey, noticeReads, sendNotice, takeBackNotice,
@@ -118,29 +118,37 @@ interface Option { key: string; label: string; sub: string; group: string }
 function RecipientPicker({ options, loading, value, onChange }: { options: Option[]; loading: boolean; value: string[]; onChange: (v: string[]) => void }) {
   const [q, setQ] = useState('')
   const [active, setActive] = useState(0)
-  const [open, setOpen] = useState(true)
+  // the list opens on focus / typing / the arrow, folds on a click outside, Esc or the arrow (user 2026-12-09: "always expanded, put something to minimise")
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const away = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
+    document.addEventListener('mousedown', away)
+    return () => document.removeEventListener('mousedown', away)
+  }, [open])
   const input = useRef<HTMLInputElement>(null)
   const byKey = useMemo(() => new Map(options.map((o) => [o.key, o])), [options])
   const list = useMemo(() => {
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
     return options.filter((o) => !value.includes(o.key) && words.every((w) => o.label.toLowerCase().includes(w)))
   }, [options, q, value])
-  const add = (key: string) => { onChange(key === P.EVERYONE ? [P.EVERYONE] : [...value.filter((v) => v !== P.EVERYONE), key]); setQ(''); setActive(0); input.current?.focus() }
+  const add = (key: string) => { onChange(key === P.EVERYONE ? [P.EVERYONE] : [...value.filter((v) => v !== P.EVERYONE), key]); setQ(''); setActive(0); setOpen(false) }
   const remove = (key: string) => onChange(value.filter((v) => v !== key))
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(a + 1, list.length - 1)) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)) }
     else if (e.key === 'Enter' && list[active]) { e.preventDefault(); add(list[active].key) }
     else if (e.key === 'Backspace' && !q && value.length) remove(value[value.length - 1])
-    else if (e.key === 'Escape' && q) { e.stopPropagation(); setQ('') }
+    else if (e.key === 'Escape' && (q || open)) { e.stopPropagation(); setQ(''); setOpen(false) }
   }
   const icon = (key: string, label: string, on: boolean) => key === P.EVERYONE || key.startsWith(P.ROLE) || key.startsWith(P.TEAM)
     ? <Users className={`size-3.5 shrink-0 ${on ? 'text-white' : 'text-primary'}`} />
     : <span className={`flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${on ? 'bg-white/25 text-white' : 'bg-alt text-ink-600'}`}>{initial(label)}</span>
   let lastGroup = ''
   return (
-    <div className="rounded-md border border-line bg-surface transition-[border-color,box-shadow] duration-200 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-2 py-1.5">
+    <div ref={box} className="rounded-md border border-line bg-surface transition-[border-color,box-shadow] duration-200 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
+      <div className={`flex flex-wrap items-center gap-1.5 px-2 py-1.5 ${open ? 'border-b border-line' : ''}`}>
         {value.map((k) => {
           const o = byKey.get(k)
           return (
@@ -153,12 +161,16 @@ function RecipientPicker({ options, loading, value, onChange }: { options: Optio
         <span className="flex min-w-[10rem] flex-1 items-center gap-1.5">
           <Search className="size-3.5 shrink-0 text-ink-400" />
           <input ref={input} value={q} onChange={(e) => { setQ(e.target.value); setActive(0); setOpen(true) }} onFocus={() => setOpen(true)} onKeyDown={onKey}
-            placeholder={value.length ? T.ADD_MORE : options.some((o) => o.group !== T.GROUP_PEOPLE) ? T.SEARCH : T.SEARCH_PEOPLE} aria-label={T.TO} autoFocus
+            placeholder={value.length ? T.ADD_MORE : options.some((o) => o.group !== T.GROUP_PEOPLE) ? T.SEARCH : T.SEARCH_PEOPLE} aria-label={T.TO}
             className="h-7 w-full bg-transparent text-[13px] text-ink-900 outline-none" />
+          <button type="button" onClick={() => setOpen((v) => !v)} aria-label={open ? T.HIDE_LIST : T.SHOW_LIST} title={open ? T.HIDE_LIST : T.SHOW_LIST}
+            className="rounded p-1 text-ink-400 transition-colors hover:bg-alt hover:text-ink-900">
+            <ChevronDown className={`size-4 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+          </button>
         </span>
       </div>
       {open && (
-        <div className="max-h-52 overflow-y-auto p-1" role="listbox">
+        <div className="pf-tab-in max-h-52 overflow-y-auto p-1" role="listbox">
           {loading && <div className="px-2 py-2 text-[12px] text-ink-400">{T.LOADING}</div>}
           {!loading && !list.length && <div className="px-2 py-2 text-[12px] text-ink-400">{T.NO_MATCH}</div>}
           {list.map((o, i) => {
