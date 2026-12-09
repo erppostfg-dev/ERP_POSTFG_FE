@@ -16,6 +16,11 @@ export const NOTICE_KEEP_DAYS = [1, 2, 7] as const
 export const NOTICE_DEFAULT_KEEP_DAYS = 2
 /** The per-browser sound switch (localStorage; ON when never set). */
 export const NOTICE_SOUND_KEY = 'postfg:notice-sound'
+/** 'Later' on the turn-on-notifications bar hides it this long (per browser). */
+export const NOTICE_ASK_LATER_KEY = 'postfg:notify-ask-later'
+export const NOTICE_ASK_LATER_MS = 24 * 3_600_000
+/** At most this many system pop-ups at once; more new notices = one "n new notices" pop-up. */
+export const NOTICE_POPUP_MAX = 3
 /** Picker keys: 'everyone', 'role:<key>', 'team:<key>', 'user:<id>'. */
 export const NOTICE_PICK = { EVERYONE: 'everyone', ROLE: 'role:', TEAM: 'team:', USER: 'user:' } as const
 
@@ -74,6 +79,18 @@ export const NOTICES_TEXT = {
   NOT_SEEN_YET: 'Not seen yet',
   NOBODY: 'nobody',
   TEST_SOUND: 'Test sound',
+  ASK_TITLE: 'Turn on notifications',
+  ASK_TEXT: 'Get a Windows / Mac pop-up with its sound when someone sends you a notice, even when POST FG is behind other windows.',
+  ASK_ALLOW: 'Turn on',
+  ASK_LATER: 'Later',
+  ASK_BLOCKED_TITLE: 'Notifications are blocked for POST FG',
+  ASK_BLOCKED_TEXT: 'Click the lock / settings icon left of the address bar, set Notifications to Allow, then reload the page.',
+  NOTIFY_ON: 'Pop-ups on',
+  NOTIFY_OFF: 'Pop-ups off',
+  NOTIFY_TEST_TITLE: 'POST FG notices',
+  NOTIFY_TEST_BODY: 'Pop-ups are on. New notices will show like this, with your computer’s sound.',
+  POPUP_MANY: (n: number) => `${n} new notices in POST FG`,
+  POPUP_MANY_BODY: 'Open the bell to read them.',
   SOUND_ON: 'Sound on (click to mute)',
   SOUND_OFF: 'Sound off (click to turn on)',
   /** 2026-12-02 corner card: unread notices stay on screen until OK. */

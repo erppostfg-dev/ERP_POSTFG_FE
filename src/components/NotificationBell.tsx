@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AtSign, Bell, ExternalLink, Megaphone, Reply, Send, ShieldAlert, Volume2, VolumeX } from 'lucide-react'
+import { AtSign, Bell, BellRing, ExternalLink, Megaphone, Reply, Send, ShieldAlert, Volume2, VolumeX } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import {
   feedbackNotifications, feedbackNotificationsKey, readFeedbackNotifications, type FeedbackNotification, type FeedbackNotifications,
 } from '../api/feedback'
 import { FEEDBACK_BELL_REFRESH_MS, FEEDBACK_BELL_TEXT as T } from '../constants/feedback'
 import { markNoticesSeen, myNotices, noticesKey, type MyNotices } from '../api/notices'
-import { NOTICE_BELL_OUT_MS, NOTICE_REVEAL_OUT_MS, NOTICES_REFRESH_MS, NOTICES_TEXT as NT } from '../constants/notices'
+import { NOTICE_BELL_OUT_MS, NOTICE_POPUP_MAX, NOTICE_REVEAL_OUT_MS, NOTICES_REFRESH_MS, NOTICES_TEXT as NT } from '../constants/notices'
 import { NoticeRow, NoticeSendForm, NoticeText } from './NoticesPanel'
 import { armNoticeSound, noticeSoundOn, playNoticeSound, setNoticeSoundOn } from '../lib/noticeSound'
+import { askLaterActive, askNotifyPermission, notifyState, setAskLater, showSystemNotice, type NotifyState } from '../lib/browserNotify'
 import { useLeaving } from '../lib/useLeaving'
 import { PATHS, URL_PARAM } from '../constants/pages'
 import { istDateTime } from '../lib/time'
@@ -38,9 +39,13 @@ export function NotificationBell() {
   const panel = useLeaving(NOTICE_BELL_OUT_MS)
   const open = panel.shown && !panel.leaving
   const setOpen = (v: boolean) => (v ? panel.show() : panel.hide())
+  const setOpenRef = useRef(setOpen)
+  setOpenRef.current = setOpen
   const sendBox = useLeaving(NOTICE_REVEAL_OUT_MS)
   const ref = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
+  const navigateRef = useRef(navigate)
+  navigateRef.current = navigate
   const queryClient = useQueryClient()
   const bell = useQuery({
     queryKey: feedbackNotificationsKey, queryFn: ({ signal }) => feedbackNotifications(signal),
@@ -64,8 +69,32 @@ export function NotificationBell() {
     }
     const fresh = unreadNow.filter((n) => !known.current!.has(n.id))
     for (const n of fresh) known.current.add(n.id)
-    if (fresh.length) playNoticeSound(fresh.some((n) => n.important))
+    if (!fresh.length) return
+    // pop-ups allowed: the computer shows them with ITS OWN sound (no tone from the page, never two sounds)
+    if (notifyState() === 'granted') {
+      const popups = fresh.length > NOTICE_POPUP_MAX
+        ? [showSystemNotice({ id: `many-${fresh[0].id}`, title: NT.POPUP_MANY(fresh.length), body: NT.POPUP_MANY_BODY, important: fresh.some((n) => n.important), onClick: () => setOpenRef.current(true) })]
+        : fresh.map((n) => showSystemNotice({
+          id: n.id, title: n.important ? NT.IMPORTANT_FROM(n.from.name) : NT.NEW_FROM(n.from.name), body: n.text, important: n.important,
+          onClick: () => { if (n.link) void navigateRef.current(n.link); else setOpenRef.current(true) },
+        }))
+      if (popups.every(Boolean)) return
+    }
+    playNoticeSound(fresh.some((n) => n.important))
   }, [nb])
+  const [notify, setNotify] = useState<NotifyState>(notifyState)
+  const [askHidden, setAskHidden] = useState(askLaterActive)
+  const turnOnPopups = async () => {
+    const s = await askNotifyPermission()
+    setNotify(s)
+    if (s === 'granted') showSystemNotice({ id: 'test', title: NT.NOTIFY_TEST_TITLE, body: NT.NOTIFY_TEST_BODY, important: false, onClick: () => undefined })
+  }
+  // someone allows / blocks from the browser's own settings: pick it up when they come back to the tab
+  useEffect(() => {
+    const again = () => setNotify(notifyState())
+    window.addEventListener('focus', again)
+    return () => window.removeEventListener('focus', again)
+  }, [])
   const toggleSound = () => { setNoticeSoundOn(!soundOn); setSoundOn(!soundOn); if (!soundOn) playNoticeSound() }
   const [sendNote, setSendNote] = useState<string | null>(null)
   useEffect(() => {
@@ -126,6 +155,21 @@ export function NotificationBell() {
           </span>
         )}
       </button>
+      {nb?.enabled && (notify === 'default' || notify === 'denied') && !askHidden && (
+        <div role="status" className="pf-pop-in fixed left-1/2 top-3 z-[60] flex w-[36rem] max-w-[calc(100vw-2rem)] -translate-x-1/2 items-start gap-3 rounded-[var(--radius-card)] border border-primary/30 bg-surface px-4 py-3 text-left shadow-lg">
+          <BellRing className="mt-0.5 size-5 shrink-0 text-primary" />
+          <div className="min-w-0 flex-1">
+            <div className="text-[13px] font-semibold text-ink-900">{notify === 'denied' ? NT.ASK_BLOCKED_TITLE : NT.ASK_TITLE}</div>
+            <div className="mt-0.5 text-[12.5px] leading-5 text-ink-600">{notify === 'denied' ? NT.ASK_BLOCKED_TEXT : NT.ASK_TEXT}</div>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button type="button" onClick={() => { setAskLater(); setAskHidden(true) }} className="rounded-md px-2.5 py-1.5 text-[12.5px] font-semibold text-ink-600 hover:bg-alt">{NT.ASK_LATER}</button>
+            {notify === 'default' && (
+              <button type="button" onClick={() => void turnOnPopups()} className="pf-press rounded-md bg-primary px-3 py-1.5 text-[12.5px] font-semibold text-white hover:opacity-90">{NT.ASK_ALLOW}</button>
+            )}
+          </div>
+        </div>
+      )}
       {card && !panel.shown && (
         <div role="status" aria-live="polite"
           className={`pf-pop-in fixed bottom-4 right-4 z-50 w-[26rem] max-w-[calc(100vw-2rem)] rounded-[var(--radius-card)] border bg-surface p-4 text-left shadow-lg ${card.important ? 'border-crit/60 ring-2 ring-crit/15' : 'border-primary/30'}`}>
@@ -165,6 +209,13 @@ export function NotificationBell() {
           <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2">
             <span className="text-[13px] font-semibold text-ink-900">{T.TITLE}{unread > 0 && <span className="ml-1.5 text-[11.5px] font-medium text-ink-400">{T.UNREAD(unread)}</span>}</span>
             <span className="flex items-center gap-1.5">
+              {nb?.enabled && notify !== 'unsupported' && (
+                <button type="button" onClick={() => (notify === 'granted' ? showSystemNotice({ id: 'test', title: NT.NOTIFY_TEST_TITLE, body: NT.NOTIFY_TEST_BODY, important: false, onClick: () => undefined }) : notify === 'default' ? void turnOnPopups() : setAskHidden(false))}
+                  title={notify === 'granted' ? NT.NOTIFY_ON : NT.NOTIFY_OFF}
+                  className={`inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11.5px] font-semibold transition-colors hover:bg-alt ${notify === 'granted' ? 'text-ok' : 'text-crit'}`}>
+                  <BellRing className="size-3.5" />{notify === 'granted' ? NT.NOTIFY_ON : NT.NOTIFY_OFF}
+                </button>
+              )}
               {nb?.enabled && (
                 <button type="button" onClick={() => playNoticeSound(false, true)} title={NT.TEST_SOUND}
                   className="rounded-md px-1.5 py-1 text-[11.5px] font-semibold text-ink-400 transition-colors hover:bg-alt hover:text-ink-900">{NT.TEST_SOUND}</button>
