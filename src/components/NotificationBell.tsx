@@ -53,7 +53,7 @@ export function NotificationBell() {
   })
   const notices = useQuery({
     queryKey: noticesKey, queryFn: ({ signal }) => myNotices(signal),
-    refetchInterval: NOTICES_REFRESH_MS, refetchOnWindowFocus: true,
+    refetchInterval: NOTICES_REFRESH_MS, refetchIntervalInBackground: true, refetchOnWindowFocus: true,
   })
   const nb = notices.data
   // the sound: once per NEW unread notice (not for the ones already unread when the page opened)
