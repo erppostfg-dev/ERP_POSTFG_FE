@@ -49,9 +49,9 @@ const noticeAgo = (iso: string): string => {
 }
 
 /** A round picture with the sender's first letter (own colour per person); POST_FG itself = the megaphone. */
-export function NoticeAvatar({ person, size = 'md' }: { person: { id: number; name: string }; size?: 'md' | 'lg' }) {
-  const box = size === 'lg' ? 'size-10 text-[15px]' : 'size-8 text-[13px]'
-  if (person.id === 0) return <span className={`${box} flex shrink-0 items-center justify-center rounded-full bg-primary text-white`}><Megaphone className="size-4" /></span>
+function NoticeAvatar({ person, size = 'md' }: { person: { id: number; name: string }; size?: 'md' | 'lg' }) {
+  const box = size === 'lg' ? 'size-7 text-[12px]' : 'size-6 text-[11px]'
+  if (person.id === 0) return <span className={`${box} flex shrink-0 items-center justify-center rounded-full bg-primary text-white`}><Megaphone className="size-3.5" /></span>
   return (
     <span aria-hidden className={`${box} flex shrink-0 select-none items-center justify-center rounded-full font-bold text-white`} style={{ backgroundColor: `hsl(${(person.id * 47) % 360} 52% 46%)` }}>
       {initial(person.name)}
@@ -68,7 +68,7 @@ export function NoticeHead({ n, size = 'md' }: { n: Notice; size?: 'md' | 'lg' }
   const who = n.sent ? T.YOU : n.from.name
   const to = n.sent || n.to === null || n.to === 'everyone' ? n.toLabel : T.TO_YOU
   return (
-    <div className="flex items-start gap-3">
+    <div className="flex items-center gap-2">
       <NoticeAvatar person={n.from} size={size} />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-3">
@@ -386,7 +386,7 @@ export function NoticeRow({ n, fresh, onSent, onOpenLink }: { n: Notice; fresh: 
   return (
     <div className={`border-b border-line px-4 py-3 transition-colors duration-500 last:border-b-0 ${n.important ? 'border-l-2 border-l-crit' : ''} ${fresh ? 'bg-primary-soft/40' : ''}`}>
       <NoticeHead n={n} />
-      <div className="min-w-0 pl-11">
+      <div className="min-w-0 pl-8">
         {n.replyQuote && <div className="mt-1.5 truncate border-l-2 border-line pl-2 text-[11.5px] italic text-ink-400">{T.RE(n.replyQuote)}</div>}
         <NoticeText n={n} className="mt-1.5 text-[13px] leading-[1.45rem] text-ink-900" />
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-ink-400">
