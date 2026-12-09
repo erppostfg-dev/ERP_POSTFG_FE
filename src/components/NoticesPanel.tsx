@@ -172,7 +172,7 @@ function RecipientPicker({ options, loading, value, onChange }: { options: Optio
       {/* smooth fold (user 2026-12-09: "too fast, make it smooth"): height + fade over 320 ms, always in the page */}
       <div aria-hidden={!open} className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${open ? 'grid-rows-[1fr] opacity-100' : 'pointer-events-none grid-rows-[0fr] opacity-0'}`}>
         <div className="min-h-0 overflow-hidden">
-        <div className="max-h-52 overflow-y-auto p-1" role="listbox">
+        <div className="max-h-[5.75rem] overflow-y-auto overscroll-contain p-1" role="listbox">
           {loading && <div className="px-2 py-2 text-[12px] text-ink-400">{T.LOADING}</div>}
           {!loading && !list.length && <div className="px-2 py-2 text-[12px] text-ink-400">{T.NO_MATCH}</div>}
           {list.map((o, i) => {
