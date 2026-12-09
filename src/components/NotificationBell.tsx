@@ -110,6 +110,10 @@ export function NotificationBell() {
     return () => clearTimeout(t)
   }, [sendNote])
   const unread = (bell.data?.unread ?? 0) + (nb?.unread ?? 0)
+  // the badge keeps its last number while it fades out (never shows 0)
+  const lastCount = useRef(0)
+  if (unread > 0) lastCount.current = unread
+  const shownCount = unread > 0 ? unread : lastCount.current
   const items = bell.data?.items ?? []
   // the notices that were new when the panel opened (they stay tinted; the server already counts them read)
   const [fresh, setFresh] = useState<Set<string>>(new Set())
@@ -154,13 +158,13 @@ export function NotificationBell() {
   return (
     <div ref={ref} className="relative">
       <button type="button" onClick={toggle} aria-label={unread ? `${T.TITLE}: ${T.UNREAD(unread)}` : T.TITLE} title={T.TITLE}
-        className={`relative flex size-8 items-center justify-center rounded-full text-ink-600 hover:bg-alt hover:text-ink-900 ${nb?.unread && !open ? 'pf-attn' : ''}`}>
+        className={`relative flex size-8 items-center justify-center rounded-full text-ink-600 transition-colors duration-300 hover:bg-alt hover:text-ink-900 ${nb?.unread && !open ? 'pf-attn' : ''}`}>
         <Bell className="size-4" />
-        {unread > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-crit px-1 text-[10px] font-bold leading-none text-white tabular-nums">
-            {unread > 9 ? '9+' : unread}
-          </span>
-        )}
+        {/* fades / shrinks away instead of vanishing (user 2026-12-09: "flicker when I click the bell") */}
+        <span aria-hidden={unread === 0}
+          className={`absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-crit px-1 text-[10px] font-bold leading-none text-white tabular-nums transition-[opacity,transform] duration-300 ease-out ${unread > 0 ? 'scale-100 opacity-100' : 'scale-50 opacity-0'}`}>
+          {shownCount > 9 ? '9+' : shownCount}
+        </span>
       </button>
       {nb?.enabled && (notify === 'default' || notify === 'denied') && !askHidden && (
         <div role="status" className="pf-pop-in fixed left-1/2 top-3 z-[60] flex w-[36rem] max-w-[calc(100vw-2rem)] -translate-x-1/2 items-start gap-3 rounded-[var(--radius-card)] border border-primary/30 bg-surface px-4 py-3 text-left shadow-lg">
@@ -177,9 +181,9 @@ export function NotificationBell() {
           </div>
         </div>
       )}
-      {card && !panel.shown && (
-        <div role="status" aria-live="polite"
-          className={`pf-pop-in fixed bottom-4 right-4 z-50 w-[26rem] max-w-[calc(100vw-2rem)] rounded-[var(--radius-card)] border bg-surface p-4 text-left shadow-lg ${card.important ? 'border-crit/60 ring-2 ring-crit/15' : 'border-primary/30'}`}>
+      {card && (
+        <div role="status" aria-live="polite" aria-hidden={panel.shown}
+          className={`pf-pop-in fixed bottom-4 right-4 transition-[opacity,transform] duration-300 ease-out ${panel.shown ? 'pointer-events-none translate-y-3 opacity-0' : ''} z-50 w-[26rem] max-w-[calc(100vw-2rem)] rounded-[var(--radius-card)] border bg-surface p-4 text-left shadow-lg ${card.important ? 'border-crit/60 ring-2 ring-crit/15' : 'border-primary/30'}`}>
           <div className="flex items-center justify-between gap-2">
             <span className={`flex min-w-0 items-center gap-1.5 text-[13px] font-semibold ${card.important ? 'text-crit' : 'text-primary'}`}>
               {card.important ? <ShieldAlert className="size-4 shrink-0" /> : <Megaphone className="size-4 shrink-0" />}
