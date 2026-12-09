@@ -9,7 +9,7 @@ export const NOTICES_ENDPOINT = '/notices'
 export const NOTICES_REFRESH_MS = 10_000
 export const NOTICE_TEXT_MAX = 500
 /** Closing animations (index.css): the bell panel (pf-bell-out) and the Send / Reply boxes (pf-reveal-out). */
-export const NOTICE_BELL_OUT_MS = 160
+export const NOTICE_BELL_OUT_MS = 280
 export const NOTICE_REVEAL_OUT_MS = 180
 /** How long a notice stays (the server allows these); default 2. */
 export const NOTICE_KEEP_DAYS = [1, 2, 7] as const
