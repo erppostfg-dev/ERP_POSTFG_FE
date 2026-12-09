@@ -20,6 +20,7 @@ import { errorText } from '../../lib/friendlyError'
 import { OPW_KEYS, useCanEditOpwRules } from '../../lib/opwFinal'
 import type { ColKind } from '../../lib/ops'
 import { useUrlParam } from '../../lib/urlState'
+import { OpwMissingDownload } from './OpwMissingDownload'
 import { Timeline } from './ShipmentHistory'
 import { OpwBadge as Badge, OpwHelp, OpwLoading, OpwNote, OpwSeg, OpwSelect } from './OpwUi'
 
@@ -67,6 +68,7 @@ export default function OpwMasters() {
     <div className="space-y-4">
       <OpwHelp>{T.TAB_SUB}</OpwHelp>
       <DefaultedRules />
+      <OpwMissingDownload />
       <OpwSeg value={view} onChange={setView} options={views} />
       {!canEdit && <div><Badge tone="neutral">{T.VIEW_ONLY}</Badge></div>}
       {options.error && <div className="text-[12.5px] text-crit">{errorText(options.error)}</div>}

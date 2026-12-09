@@ -161,6 +161,27 @@ export const OPW_MASTERS: OpwMasterDef[] = [
     rowLabel: (r) => `${text(r.fromWarehouse)} → ${text(r.toWarehouse)}`,
   },
 ]
+/** 'What's still missing' Excel (2026-12-09): every empty rule / value, for the teams; first sheet = our assumptions. */
+export const OPW_MISSING_TEXT = {
+  BUTTON: "Download what's still missing",
+  BUSY: 'Preparing…',
+  HELP: 'One Excel for the teams: empty channel rules, warehouse values, transfer days, places without a rate city and POs missing data.',
+  NO_PO_TYPE: 'PO type', NO_DEADLINE: 'Deadline', NO_LANE: 'Lane (no rate city / lane)',
+  SHEET_ASSUMPTIONS: '0 Our assumptions', SHEET_RULES: '1 Channel rules', SHEET_WAREHOUSES: '2 Warehouses', SHEET_TRANSFER: '3 Transfer days',
+  SHEET_PLACES: '4 Places no rate city', SHEET_POS: '5 POs missing data',
+  ASSUMPTIONS: [
+    'Until Priority is set: earliest critical dispatch date first (as the planners sheet)',
+    'Until Partial dispatch allowed is set: part of a PO can go (Yes)',
+    'Until packing capacity is set: no packing limit per day',
+    'Until putaway days are set: stock is pickable the day it arrives',
+    'No minimum fill %: any part that can go is sent',
+    'No buffer days: packed and dispatched the same day',
+    'Transfer days: a pair not listed takes 2 days',
+    'Replenishment days: mother -> child warehouse 35, Amazon / Myntra / Flipkart 45',
+    'MUM_Warehouse2 / GGN_warehouse (small letters) do not pack: left out',
+  ],
+} as const
+
 export const opwMasterDef = (type: string) => OPW_MASTERS.find((m) => m.type === type)
 
 const WH_SKU_KEYS: OpwKey[] = [
