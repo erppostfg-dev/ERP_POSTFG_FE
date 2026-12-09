@@ -34,6 +34,8 @@ export const ADMIN_ENDPOINT = {
   DATA_SYNC: '/admin/data-sync',
   DATA_SYNC_RUN: (job: 'pepims' | 'dev-copy') => `/admin/data-sync/${job}`,
   DATA_SYNC_NIGHTLY: '/admin/data-sync/nightly',
+  // Uniware Item Master -> SKUs (backend modules/uniware-sku-sync, 2026-12-02; admins + developers)
+  UNIWARE_SKU_SYNC: '/admin/data-sync/uniware-skus',
 } as const
 
 /** Only this role sees Admin > Server (2026-11-04; POST_FG ROLES.DEVELOPER). */
@@ -155,6 +157,27 @@ export const DATA_SYNC_TEXT = {
   } as Record<string, string>,
 } as const
 export const DATA_SYNC_REFRESH_MS = 10_000
+
+/** Admin > Data sync: the Uniware SKU sync card (2026-12-09). */
+export const UNIWARE_SKU_SYNC_TEXT = {
+  TITLE: 'Uniware SKUs',
+  WHAT: 'New SKUs and their name, MRP, EAN, HSN, GST, brand, sizes, weight and shelf life come from Uniware\'s Item Master into PEP SKUs and the shared SKU list. Uniware is only read.',
+  NIGHTLY: (at: string, on: boolean) => (on ? `Every day at ${at} IST (a server that was down catches up until 11:00 IST).` : 'The nightly run is off on this server.'),
+  LAST_NIGHT: (d: string | null) => (d ? `Last nightly run: ${d}` : 'Not run at night yet'),
+  OFF: 'Off', ON: 'On',
+  MODE: { apply: 'writes changes', report: 'report only' } as Record<string, string>,
+  APPLY_BLOCKED: (why: string) => `Sync now can only report here: ${why}.`,
+  REPORT_BUTTON: 'Check now (report only)',
+  APPLY_BUTTON: 'Sync now',
+  STARTED: 'Started: the result shows here when it ends (about a minute).',
+  NO_RUNS: 'No runs yet.',
+  RUNS: 'Last runs',
+  BY: (by: string) => (by === 'nightly' ? 'automatic' : by),
+  SUMMARY: {
+    skusAdded: 'new SKUs', skusUpdated: 'updated', skusDeactivated: 'set inactive', skusActivated: 'set active again',
+    skusDetailsUpdated: 'new sizes / weight / shelf life', detailsFailed: 'details not read',
+  } as Record<string, string>,
+} as const
 
 /** Admin > Monitor > People & Errors (2026-12-01): per person, from CloudWatch. */
 export const PEOPLE_TEXT = {

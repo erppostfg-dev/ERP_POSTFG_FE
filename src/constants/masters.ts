@@ -125,6 +125,20 @@ export const SKU_STATUS = { ACTIVE: 'Active', INACTIVE: 'Inactive' } as const
  * Edit + switch on / off (2026-10-28): keys are locked (a wrong key = switch the row off and add a new one); what
  * switching a row off does to new POs, per master.
  */
+/**
+ * Fields another system owns (backend constants/common-registry.ts: UNIWARE_OWNED_SKU_FIELDS, PREFG_OWNED_FACILITY_FIELDS;
+ * Release B 2026-12-07 + item details 2026-12-09). Shown read only; the backend refuses a change (FIELD_LOCKED) anyway.
+ */
+export const UNIWARE_OWNED_SKU_KEYS = [
+  'productName', 'brand', 'mrp', 'gstTaxType', 'eanCode', 'hsnCode', 'lengthMm', 'widthMm', 'heightMm', 'weightG', 'shelfLife',
+] as const
+export const PREFG_OWNED_FACILITY_KEYS = ['entity', 'state', 'billToGstin', 'shipToGstin'] as const
+export const OWNED_TEXT = {
+  UNIWARE: 'From Uniware: change it in Uniware\'s Item Master; the nightly sync copies it here.',
+  PREFG: "From the Pre-FG ERP: the warehouse's entities, state and GSTINs are kept there.",
+  PEP_ADD: "New SKUs are created in Uniware; the nightly sync (07:30 IST) adds them here.",
+} as const
+
 export const EDIT_TEXT = {
   /** 2026-12-02: double-click / View open the same form as Edit; read only without edit rights. */
   VIEW_ONLY: 'View only: you can see this row; ask an admin for Editor on this page to change it.',

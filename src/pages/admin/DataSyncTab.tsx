@@ -6,6 +6,7 @@ import { getDataSync, setNightlyDataSync, startDataSync, type DataSyncJob, type 
 import { DATA_SYNC_REFRESH_MS, DATA_SYNC_TEXT as T } from '../../constants/admin'
 import { istDateTime } from '../../lib/time'
 import { errorText } from '../../lib/friendlyError'
+import { UniwareSkuSyncCard } from './UniwareSkuSyncCard'
 
 /*
  * Admin > Data sync (2026-11-17, user: "every night ~1 AM IST until I say; a tab in Admin for developers with the
@@ -87,6 +88,7 @@ export function DataSyncTab() {
           <JobCard key={job} job={job} run={d[job]} d={d} busy={busy} onRun={() => void act(() => startDataSync(job), T.STARTED)} />
         ))}
       </div>
+      <UniwareSkuSyncCard />
     </div>
   )
 }
