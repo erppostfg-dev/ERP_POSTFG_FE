@@ -10,7 +10,7 @@ import { markNoticesSeen, myNotices, noticesKey, type MyNotices } from '../api/n
 import { NOTICE_BELL_OUT_MS, NOTICE_INDENT, NOTICE_CARD_OUT_MS, NOTICE_POPUP_MAX, NOTICE_REVEAL_OUT_MS, NOTICES_REFRESH_MS, NOTICES_TEXT as NT } from '../constants/notices'
 import { NoticeHead, NoticeRow, NoticeSendForm, NoticeText } from './NoticesPanel'
 import { armNoticeSound, noticeSoundOn, playNoticeSound, setNoticeSoundOn } from '../lib/noticeSound'
-import { askLaterActive, askNotifyPermission, notifyState, setAskLater, showSystemNotice, type NotifyState } from '../lib/browserNotify'
+import { askLaterActive, askNotifyPermission, notifyState, personIcon, popupText, setAskLater, showSystemNotice, type NotifyState } from '../lib/browserNotify'
 import { useLeaving } from '../lib/useLeaving'
 import { PATHS, URL_PARAM } from '../constants/pages'
 import { istDateTime } from '../lib/time'
@@ -80,9 +80,10 @@ export function NotificationBell() {
     if (!active && notifyState() === 'granted') {
       const silent = visible
       const popups = fresh.length > NOTICE_POPUP_MAX
-        ? [showSystemNotice({ id: `many-${fresh[0].id}`, title: NT.POPUP_MANY(fresh.length), body: NT.POPUP_MANY_BODY, important, silent, onClick: () => setOpenRef.current(true) })]
+        ? [showSystemNotice({ id: `many-${fresh[0].id}`, title: NT.POPUP_MANY(fresh.length), body: NT.POPUP_MANY_BODY, important, silent, icon: personIcon({ id: 0, name: 'POST FG' }), onClick: () => setOpenRef.current(true) })]
         : fresh.map((n) => showSystemNotice({
-          id: n.id, title: n.important ? NT.IMPORTANT_FROM(n.from.name) : NT.NEW_FROM(n.from.name), body: n.text, important: n.important, silent,
+          id: n.id, title: NT.POPUP_TITLE(n.from.name, n.to === null || n.to === 'everyone' ? n.toLabel : null, n.important),
+          body: (n.mentionedMe ? `${NT.POPUP_MENTIONED} ` : '') + popupText(n.text), important: n.important, silent, icon: personIcon(n.from),
           onClick: () => { if (n.link) void navigateRef.current(n.link); else setOpenRef.current(true) },
         }))
       if (!visible && popups.every(Boolean)) return
@@ -94,7 +95,7 @@ export function NotificationBell() {
   const turnOnPopups = async () => {
     const s = await askNotifyPermission()
     setNotify(s)
-    if (s === 'granted') showSystemNotice({ id: `test-${Date.now()}`, title: NT.NOTIFY_TEST_TITLE, body: NT.NOTIFY_TEST_BODY, important: false, onClick: () => undefined })
+    if (s === 'granted') showSystemNotice({ id: `test-${Date.now()}`, title: NT.NOTIFY_TEST_TITLE, body: NT.NOTIFY_TEST_BODY, important: false, icon: personIcon({ id: 0, name: 'POST FG' }), onClick: () => undefined })
   }
   // someone allows / blocks from the browser's own settings: pick it up when they come back to the tab
   useEffect(() => {
@@ -223,7 +224,7 @@ export function NotificationBell() {
             <span className="text-[13px] font-semibold text-ink-900">{T.TITLE}{unread > 0 && <span className="ml-1.5 text-[11.5px] font-medium text-ink-400">{T.UNREAD(unread)}</span>}</span>
             <span className="flex items-center gap-1.5">
               {nb?.enabled && notify !== 'unsupported' && (
-                <button type="button" onClick={() => (notify === 'granted' ? showSystemNotice({ id: `test-${Date.now()}`, title: NT.NOTIFY_TEST_TITLE, body: NT.NOTIFY_TEST_BODY, important: false, onClick: () => undefined }) : notify === 'default' ? void turnOnPopups() : setAskHidden(false))}
+                <button type="button" onClick={() => (notify === 'granted' ? showSystemNotice({ id: `test-${Date.now()}`, title: NT.NOTIFY_TEST_TITLE, body: NT.NOTIFY_TEST_BODY, important: false, icon: personIcon({ id: 0, name: 'POST FG' }), onClick: () => undefined }) : notify === 'default' ? void turnOnPopups() : setAskHidden(false))}
                   title={notify === 'granted' ? NT.NOTIFY_ON : NT.NOTIFY_OFF}
                   className={`inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11.5px] font-semibold transition-colors hover:bg-alt ${notify === 'granted' ? 'text-ok' : 'text-crit'}`}>
                   <BellRing className="size-3.5" />{notify === 'granted' ? NT.NOTIFY_ON : NT.NOTIFY_OFF}
