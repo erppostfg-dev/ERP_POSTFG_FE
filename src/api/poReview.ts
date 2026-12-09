@@ -1,4 +1,4 @@
-import { api, apiUrl, ApiError } from './client'
+import { api, apiUrl, apiWithMeta, ApiError } from './client'
 import { ERROR_CODE } from '../constants/auth'
 import { LINE_ITEMS, PO_REVIEW_ENDPOINT, PO_REVIEW_MAX_PAGE_SIZE, PO_REVIEW_MAX_PAGES, UNIWARE_ENDPOINT, type UniwareCreateStatus } from '../constants/poReview'
 import type { PriceChoice } from '../constants/priceDifferences'
@@ -56,21 +56,31 @@ export type PoReviewListParams = {
   pageSize?: number
 }
 
-export function listPoReview(params: PoReviewListParams, signal?: AbortSignal) {
-  const qs = new URLSearchParams()
-  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') qs.set(k, String(v))
-  return api<PoReviewItem[]>(`${PO_REVIEW_ENDPOINT}?${qs}`, { signal })
-}
-
-/* Every PO of a status: GET /po-review page by page (500 each) until a short page (2026-10-26, Processed tab shows all). */
+/*
+ * Every PO of a status (+ from / to): GET /po-review page by page (500 each) until a short page (2026-10-26). 2026-12-09:
+ * also the cursor of the FIRST page (the database clock before anything was read): live changes then ask only what
+ * changed since it (listPoReviewChanges) instead of loading every row again.
+ */
 export async function listAllPoReview(params: Omit<PoReviewListParams, 'page' | 'pageSize'>, signal?: AbortSignal) {
   const all: PoReviewItem[] = []
+  let cursor: string | null = null
   for (let page = 1; page <= PO_REVIEW_MAX_PAGES; page++) {
-    const items = await listPoReview({ ...params, page, pageSize: PO_REVIEW_MAX_PAGE_SIZE }, signal)
-    all.push(...items)
-    if (items.length < PO_REVIEW_MAX_PAGE_SIZE) break
+    const qs = new URLSearchParams()
+    for (const [k, v] of Object.entries({ ...params, page, pageSize: PO_REVIEW_MAX_PAGE_SIZE })) if (v !== undefined && v !== '') qs.set(k, String(v))
+    const r = await apiWithMeta<PoReviewItem[], { cursor?: string }>(`${PO_REVIEW_ENDPOINT}?${qs}`, { signal })
+    cursor ??= r.meta?.cursor ?? null
+    all.push(...r.data)
+    if (r.data.length < PO_REVIEW_MAX_PAGE_SIZE) break
   }
-  return all
+  return { items: all, cursor }
+}
+
+/** GET /po-review?changedSince: the POs of this list changed since the cursor, the ones that left it, the next cursor. */
+export async function listPoReviewChanges(params: Omit<PoReviewListParams, 'page' | 'pageSize'>, since: string, signal?: AbortSignal) {
+  const qs = new URLSearchParams({ changedSince: since })
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') qs.set(k, String(v))
+  const r = await apiWithMeta<PoReviewItem[], { cursor: string; removed: string[]; full: boolean }>(`${PO_REVIEW_ENDPOINT}?${qs}`, { signal })
+  return { items: r.data, removed: r.meta.removed, full: r.meta.full, cursor: r.meta.cursor }
 }
 
 /* GET /po-review/:uploadId: one PO for the review panel. A number field is "" when the PO doesn't have it. */

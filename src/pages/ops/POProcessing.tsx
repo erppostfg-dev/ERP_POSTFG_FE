@@ -23,7 +23,8 @@ import { ACCESS } from '../../constants/auth'
 import { PATHS, URL_PARAM } from '../../constants/pages'
 import { oneOf, useUrlParam } from '../../lib/urlState'
 import { Check, Download as DownloadIcon, Upload as UploadIcon, X as XIcon } from 'lucide-react'
-import { listAllPoReview, type PoReviewItem } from '../../api/poReview'
+import { type PoReviewItem } from '../../api/poReview'
+import { useReviewList } from '../../lib/useReviewList'
 import { LIST_FILTER, LIST_PAGE_SIZE, LIST_SORT, PO_STATUS, PROCESSED_FILTER, REVIEW_LIVE, SOURCE_LABELS } from '../../constants/poReview'
 import { useLiveReview } from '../../lib/liveReview'
 import { LiveDot } from '../../components/LiveDot'
@@ -142,44 +143,27 @@ const toRow = (r: PoReviewItem): ProcessedRow => ({
 
 const distinct = (rows: ProcessedRow[], k: keyof ProcessedRow) => [...new Set(rows.map((r) => String(r[k] ?? '')).filter(Boolean))].sort()
 
+const PROCESSED_PARAMS = { status: PO_STATUS.COMPLETED }
+
 function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTick: number }) {
-  const [baseRows, setRows] = useState<ProcessedRow[]>([])
   // Verification (2026-10-22): states of the loaded POs; `required` false = the check is switched off on the server.
   // 2026-11-03: they come with the Processed list itself (item.verify), no separate GET /po-verify?uploadIds=<all>.
-  const [verify, setVerify] = useState<{ required: boolean; items: Map<string, VerifyStateItem> }>({ required: false, items: new Map() })
   const [verifyOpen, setVerifyOpen] = useState<string | null>(null)
-  const [state, setState] = useState<{ loading: boolean; error?: string }>({ loading: true })
   const [reload, setReload] = useState(0)
+  // 2026-12-09: whole list once, then a live change fetches only the POs that changed (useReviewList, newest first)
+  const state = useReviewList(PROCESSED_PARAMS, reload, liveTick, true)
+  const baseRows = useMemo(() => (state.items ?? []).map(toRow), [state.items])
+  const verify = useMemo(() => {
+    const states = (state.items ?? []).flatMap((i): VerifyStateItem[] => (i.verify ? [{ uploadId: i.uploadId, ...i.verify, state: i.verify.state as VerifyState }] : []))
+    return { required: states.some((v) => v.required), items: new Map(states.map((v) => [v.uploadId, v])) }
+  }, [state.items])
+  useEffect(() => { if (state.items) onCount(state.items.length) }, [state.items, onCount])
   const { accessFor } = useAuth()
   const canEdit = accessFor(PATHS.PO_REVIEW) === ACCESS.EDITOR
   const [note, setNote] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null)
   const [bulkBusy, setBulkBusy] = useState(false)
   const done = (text: string) => { setNote({ tone: 'ok', text }); setReload((n) => n + 1) }
   const fail = (text: string) => setNote({ tone: 'err', text })
-  // Every processed PO (user, 2026-10-26: all by default, dates in the Filters panel, 50 per page). A live reload keeps
-  // the rows on screen (no "Loading…" flash).
-  const loaded = useRef(false)
-
-  useEffect(() => {
-    const ctrl = new AbortController()
-    if (!loaded.current) setState({ loading: true })
-    listAllPoReview({ status: PO_STATUS.COMPLETED }, ctrl.signal)
-      .then((items) => {
-        const next = items.map(toRow)
-        const states = items.flatMap((i): VerifyStateItem[] => (i.verify ? [{ uploadId: i.uploadId, ...i.verify, state: i.verify.state as VerifyState }] : []))
-        setVerify({ required: states.some((v) => v.required), items: new Map(states.map((v) => [v.uploadId, v])) })
-        setRows(next)
-        onCount(next.length)
-        loaded.current = true
-        setState({ loading: false })
-      })
-      .catch((e: unknown) => {
-        if (ctrl.signal.aborted) return
-        setState({ loading: false, error: errorText(e) })
-      })
-    return () => ctrl.abort()
-  }, [reload, liveTick, onCount])
-
   const rows = useMemo(() => baseRows.map((r) => {
     const v = verify.items.get(r.id)
     return { ...r, verify: v, check: v && verify.required ? CHECK_LABEL[v.state] : '' }
