@@ -10,7 +10,8 @@ import { fmtDateTime, num } from './format'
 
 /*
  * The invoice rows of the two inward tabs (phase 7; plan 1.3 / 9.1; GET /d2c-transfers/invoices):
- *   Create inward PO  one row per dispatched invoice without an inward PO (or a refused one): transfer, invoice no,
+ *   Create inward PO  one row per dispatched invoice without an inward PO (or a refused one) - same-city lanes from
+ *                     the picklist on (2026-12-09, package status shown): transfer, invoice no,
  *                     dispatched units, receiving WH and the route's vendor code ("Vendor missing" blocks the row);
  *                     editors tick rows for one "Create inward PO" (confirm dialog + job progress).
  *   Inward POs        one row per inward PO in flight / created (transfer not closed): code + request state, Uniware PO
@@ -72,16 +73,34 @@ const variance = (r: D2cInvoiceRow) => {
   )
 }
 
+/** Dispatched time, else (same city, before dispatch) the Uniware package status. */
+const dispatched = (r: D2cInvoiceRow) => (r.dispatchedAt
+  ? <span className="tnum text-[12.5px]">{fmtDateTime(r.dispatchedAt)}</span>
+  : <span title={r.sameCity ? D2C_TEXT.PICKLIST_HINT : undefined}><Badge tone="info">{r.packageStatus ?? 'not dispatched'}</Badge></span>)
+
+/** Things to fix in Uniware on a made inward PO (short pick / cancelled package or transfer), and the Auto tag. */
+const inwardFlags = (r: D2cInvoiceRow) => (
+  <>
+    {r.auto && <span title={D2C_TEXT.AUTO_INWARD}><Badge tone="neutral">Auto</Badge></span>}
+    {!!r.inwardQtyDiffers?.length && (
+      <span title={r.inwardQtyDiffers.map((x) => `${x.sku}: PO ${x.inward}, packed ${x.packed}`).join(', ')}>
+        <Badge tone="warn"><AlertTriangle className="size-3" />Qty changed: fix the PO in Uniware</Badge>
+      </span>
+    )}
+    {r.cancelledAfterPo && <Badge tone="crit"><AlertTriangle className="size-3" />{r.cancelledAfterPo}</Badge>}
+  </>
+)
+
 const C = {
   ref: { label: 'Reference ID', render: (r) => mono(r.reference) },
   invoice: { label: 'Invoice no', render: (r) => mono(r.invoiceNo) },
-  dispatchedAt: { label: 'Dispatched at', render: (r) => <span className="tnum text-[12.5px]">{fmtDateTime(r.dispatchedAt)}</span> },
+  dispatchedAt: { label: 'Dispatched at', render: dispatched },
   sender: { label: 'Dispatch WH', render: (r) => mono(r.sender) },
   receiving: { label: 'Receiving WH', render: (r) => mono(r.receiving) },
-  units: { label: 'Dispatched units', render: (r) => n(r.units), right: true },
+  units: { label: 'Units', render: (r) => n(r.units), right: true },
   vendor: { label: 'Vendor code', render: vendor },
   state: { label: 'Inward PO', render: inwardState },
-  inwardPo: { label: 'Inward PO', render: (r) => <span className="inline-flex flex-col">{mono(r.inwardPoCode)}{r.inwardPoState !== D2C_SO_STATE.CREATED && inwardState(r)}</span> },
+  inwardPo: { label: 'Inward PO', render: (r) => <span className="inline-flex flex-col items-start gap-0.5">{mono(r.inwardPoCode)}{r.inwardPoState !== D2C_SO_STATE.CREATED && inwardState(r)}{inwardFlags(r)}</span> },
   poStatus: { label: 'Uniware status', render: poStatus },
   grn: { label: 'GRN', render: grns },
   received: { label: 'Received', render: (r) => n(r.receivedUnits), right: true },

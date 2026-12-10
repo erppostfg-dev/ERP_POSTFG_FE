@@ -90,6 +90,12 @@ export type D2cInvoiceRow = {
   varianceReason: string | null; varianceNote: string | null
   /** An inward PO may be requested now (state, vendor, receiving WH, gate); else why not. */
   canCreate: boolean; createBlockedBecause: string | null; canVarianceReason: boolean
+  /** 2026-12-09 (same-city inward PO at picklist): Uniware package status, same-city lane, made by the tool itself. */
+  packageStatus?: string | null; sameCity?: boolean; auto?: boolean
+  /** Inward PO made, but the packed qty changed afterwards (short pick): fix the PO in Uniware. */
+  inwardQtyDiffers?: { sku: string; inward: number; packed: number }[]
+  /** Inward PO made, but the package / transfer was cancelled: cancel the PO in Uniware. */
+  cancelledAfterPo?: string | null
 }
 export type D2cInwardOutcome = 'created' | 'failed' | 'unknown' | 'skipped'
 export type D2cInwardResult = {
@@ -196,6 +202,10 @@ export type D2cSyncCounts = {
   reconciled: number; candidates: number; read: number; changed: number; unchanged: number; errors: number; notStarted: number
   /** Phase 7: inward PO requests looked up; invoices whose GRN was read / changed / failed. */
   reconciledInward?: number; grnRead?: number; grnChanged?: number; grnErrors?: number
+  /** Same-city automatic inward PO at picklist (2026-12-09): what the last sync made / would make. */
+  autoInward?: {
+    mode: 'live' | 'dry_run'; reason: string | null; candidates: number; created: number; failed: number; unknown: number; blocked: number; wouldCreate: number; notes: string[]
+  }
 }
 export type D2cSyncStatus = {
   lastStartedAt: string | null; lastEndedAt: string | null; lastOkAt: string | null; lastError: string | null; counts: D2cSyncCounts | null
@@ -206,7 +216,8 @@ export type D2cSyncStatus = {
 }
 export type D2cSku = { code: string; name: string | null; brand: string | null; mrp: number | null; soUnitPrice: number | null }
 export type D2cCounts = Record<D2cTab, number>
-export type D2cIssue = { field: string; message: string }
+/** label = the upload's column name of the field (From, To, Date, SKU ...; 2026-12-10). */
+export type D2cIssue = { field: string; message: string; label?: string }
 
 export type D2cProposedTransfer = {
   key: string; group: string | null; rows: number[]; valid: boolean; senderId: number | null; senderCode: string | null; channel: string | null
@@ -220,6 +231,10 @@ export type D2cProposedTransfer = {
   /** The sheet's PO Number (null = generated); referencePreview is then that number. */
   poNumber?: string | null
   referencePreview: string | null
+  /** One Separate SKU's own order (2026-12-10). */
+  separate?: boolean
+  /** Tag of a generated reference (first 2 letters / digits of Priority); null = the sheet's PO Number. */
+  refTag?: string | null
 }
 export type D2cUploadPreview = {
   fileName: string | null; rowCount: number; canImport: boolean; errorCount: number; warningCount: number
@@ -229,7 +244,7 @@ export type D2cUploadPreview = {
 export type D2cUploadImport = {
   batchId: string; fileUrl: string | null; notices: string[]
   transfers: { uid: string; transferCode: string; reference: string; group: string | null; rows: number[] }[]
-  warnings: { row: number; field: string; message: string }[]
+  warnings: { row: number; field: string; message: string; label?: string }[]
 }
 
 /** POST /d2c-transfers and PATCH header (a draft). */
@@ -310,8 +325,10 @@ export const createTransfer = (h: D2cHeaderBody, lines: D2cLineBody[]) =>
   offline()?.create(h, lines) ?? api<D2cDetail>(D2C_ENDPOINT.LIST, { method: 'POST', body: JSON.stringify({ ...h, lines }) })
 export const editTransfer = (id: string, token: string, h: D2cHeaderBody, lines: D2cLineBody[]) =>
   offline()?.edit(id, token, h, lines) ?? api<D2cDetail>(D2C_ENDPOINT.ONE(id), { method: 'PATCH', body: JSON.stringify({ token, header: h, lines }) })
-export const cancelTransfer = (id: string, reason: string) =>
-  offline()?.cancel(id, reason) ?? api<D2cDetail>(D2C_ENDPOINT.CANCEL(id), { method: 'POST', body: JSON.stringify({ reason }) })
+/** The cancel answers the transfer + what Uniware did; `uniware.warning` = an inward PO left in Uniware (cancel it there). */
+export type D2cCancelResult = D2cDetail & { uniware?: { warning?: string | null } | null }
+export const cancelTransfer = (id: string, reason: string): Promise<D2cCancelResult> =>
+  offline()?.cancel(id, reason) ?? api<D2cCancelResult>(D2C_ENDPOINT.CANCEL(id), { method: 'POST', body: JSON.stringify({ reason }) })
 export const changeExpiry = (id: string, date: string, remark: string) =>
   offline()?.expiry(id, date, remark) ?? api<D2cDetail>(D2C_ENDPOINT.EXPIRY(id), { method: 'POST', body: JSON.stringify({ date, remark: remark || undefined }) })
 
@@ -365,6 +382,80 @@ export const getSyncStatus = (signal?: AbortSignal) => offline()?.syncStatus() ?
 /** Sync now (editor): 202 started / queued; full = also closed / cancelled (needs the full-resync permission). */
 export const syncNow = (ids?: string[], full?: boolean) =>
   offline()?.syncNow(ids, full) ?? api<D2cSyncStatus & { state: 'started' | 'queued' }>(D2C_ENDPOINT.SYNC, { method: 'POST', body: JSON.stringify({ ids, full: full || undefined }) })
+
+/** The Open Sale SKU Transfer mail record (2026-12-09, BE open-sale/ledger.ts). */
+export type D2cOpenSaleEntry = {
+  gmailId: string
+  receivedAt: string
+  from: string
+  upTo: string | null
+  fileName: string | null
+  fileUrl: string | null
+  mode: 'live' | 'dry_run'
+  modeReason: string | null
+  status: 'applied' | 'dry_run' | 'refused' | 'duplicate_file' | 'older' | 'older_report' | 'failed'
+  reason: string | null
+  counts: { lines: number; units: number; transfers: number; linesSkipped: number; draftsSkipped: number; cancelled: number; kept: number } | null
+  transfers: { uid: string | null; code: string | null; reference: string; sender: string; location: string; remark: string; lines: number; units: number; priority: string }[]
+  problems: { row: number; sku: string; sender: string; location: string; message: string }[]
+  notes: { row: number; sku: string; location: string; note: string }[]
+  cancelled: { code: string; replacedBy: string }[]
+  kept: { code: string; why: string }[]
+  at: string
+}
+export type D2cOpenSaleRecord = {
+  lastCheckAt: string | null
+  lastError: string | null
+  mails: D2cOpenSaleEntry[]
+  ignored: { gmailId: string; from: string; at: string }[]
+  mode: { mode: 'live' | 'dry_run'; reason: string | null }
+}
+const EMPTY_OPEN_SALE: D2cOpenSaleRecord = { lastCheckAt: null, lastError: null, mails: [], ignored: [], mode: { mode: 'dry_run', reason: 'preview' } }
+export const getOpenSaleMail = (signal?: AbortSignal) =>
+  (offline() ? Promise.resolve(EMPTY_OPEN_SALE) : api<D2cOpenSaleRecord>(D2C_ENDPOINT.OPEN_SALE_MAIL, { signal }))
+/** Check mail now (editor); dryRun = look only, even on prod. */
+export const runOpenSaleMail = (dryRun: boolean) =>
+  (offline() ? Promise.resolve({ record: EMPTY_OPEN_SALE }) : api<{ record: D2cOpenSaleRecord }>(D2C_ENDPOINT.OPEN_SALE_MAIL_RUN, { method: 'POST', body: JSON.stringify({ dryRun }) }))
+
+/** The saved Uniware web login (never the cookie itself). */
+export type D2cUniwareSession = {
+  connected: boolean; stale: boolean; obtainedAt: string | null; obtainedBy: string | null; expiresHint: string | null; lastOkAt: string | null
+  staleSince: string | null; unavailable: string | null; host: string | null
+}
+export type D2cInvoiceDocsRun = {
+  at: string; mode: 'live' | 'dry_run'; reason: string | null; candidates: number; attached: number; alreadyThere: number; errors: number
+  stoppedBecause: string | null; notes: string[]
+}
+export type D2cInvoiceDocs = {
+  mode: 'live' | 'dry_run'; reason: string | null; lastRun: D2cInvoiceDocsRun | null
+  failing: { invoiceId: string; tries: number; nextAt: string | null; error: string | null; gaveUp: boolean }[]
+}
+const NO_SESSION: D2cUniwareSession = { connected: false, stale: false, obtainedAt: null, obtainedBy: null, expiresHint: null, lastOkAt: null, staleSince: null, unavailable: 'offline preview', host: null }
+export const getUniwareSession = (signal?: AbortSignal) =>
+  (offline() ? Promise.resolve(NO_SESSION) : api<D2cUniwareSession>(D2C_ENDPOINT.UNIWARE_SESSION, { signal }))
+/** Connect Uniware (editor): this browser's Uniware cookies, from the ERP Robot Login extension. */
+export const connectUniwareSession = (cookies: unknown[]) =>
+  (offline() ? Promise.resolve(NO_SESSION) : api<D2cUniwareSession>(D2C_ENDPOINT.UNIWARE_SESSION, { method: 'POST', body: JSON.stringify({ cookies }) }))
+export const getInvoiceDocs = (signal?: AbortSignal) =>
+  (offline() ? Promise.resolve<D2cInvoiceDocs>({ mode: 'dry_run', reason: 'offline preview', lastRun: null, failing: [] }) : api<D2cInvoiceDocs>(D2C_ENDPOINT.INVOICE_DOCS, { signal }))
+
+/** GET /auto-report: what the automatic jobs did (2026-12-10). */
+export type D2cPdfRow = {
+  invoiceId: string; uid: string; transferCode: string; invoiceNo: string | null; packageCode: string; inwardPoCode: string; receiving: string | null
+  inwardPoAt: string | null; autoMade: boolean; status: 'attached' | 'missing'; attachedAt: string | null; attachedNote: string | null; why: string | null
+}
+export type D2cAutoRow = {
+  invoiceId: string; uid: string; transferCode: string; packageCode: string; packageStatus: string | null; sender: string | null; receiving: string | null
+  units: number; seenAt: string | null; inwardPoCode: string | null; inwardPoState: string | null; status: 'auto' | 'hand' | 'missed' | 'waiting'; why: string | null
+}
+export type D2cAutoReport = {
+  days: number; capped: boolean; pdfMode: { live: boolean; reason: string | null }; autoMode: { live: boolean; reason: string | null }
+  pdfCounts: Partial<Record<D2cPdfRow['status'], number>>; autoCounts: Partial<Record<D2cAutoRow['status'], number>>; pdfs: D2cPdfRow[]; auto: D2cAutoRow[]
+}
+export const getAutoReport = (days: number, signal?: AbortSignal) =>
+  (offline()
+    ? Promise.resolve<D2cAutoReport>({ days, capped: false, pdfMode: { live: false, reason: 'offline preview' }, autoMode: { live: false, reason: 'offline preview' }, pdfCounts: {}, autoCounts: {}, pdfs: [], auto: [] })
+    : api<D2cAutoReport>(`${D2C_ENDPOINT.AUTO_REPORT}?days=${days}`, { signal }))
 
 export const previewUpload = (file: File) => offline()?.preview(file) ?? sendFile<D2cUploadPreview>(D2C_ENDPOINT.UPLOAD_PREVIEW, file)
 export const importUpload = (file: File) => offline()?.importFile(file) ?? sendFile<D2cUploadImport>(D2C_ENDPOINT.UPLOAD_IMPORT, file)
