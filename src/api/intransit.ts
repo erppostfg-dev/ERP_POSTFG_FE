@@ -1,6 +1,6 @@
 import { api, ApiError, apiUrl } from './client'
 import { ERROR_CODE } from '../constants/auth'
-import { INPUTS_BOOK, INTRANSIT_ENDPOINT, mailFileName, PEPIMS_CONNECTOR, type RunStatus, type Source } from '../constants/intransit'
+import { INPUTS_BOOK, INTRANSIT_ENDPOINT, mailFileName, PEPIMS_CONNECTOR, type QcStatus, type RunStatus, type Source } from '../constants/intransit'
 import * as P from '../dev/intransitPreview'
 
 /* In-transit stock API (POST_FG src/routes/intransit.routes.ts). */
@@ -462,7 +462,13 @@ export interface QcPortalsDay {
 export interface QcChannelRow {
   channel: string
   sohUnits: number
+  /** The sum of statusUnits. */
   intransitUnits: number
+  /** In transit per Stock Type (builds from 2026-12-10 on). */
+  statusUnits?: Partial<Record<QcStatus, number>>
+  /** Uniware's open qty on Working / Working Hold / Manual Check POs (builds from 2026-12-10 on). */
+  openPoUnits?: number
+  /** SOH + in transit + open PO (older builds: SOH + in transit). */
   units: number
   gmv: number
   cogs: number
@@ -471,7 +477,7 @@ export interface QcChannelRow {
 }
 
 /** What a QC build used (result.inputsUsed). */
-export interface QcInputUsed { name: string; from: 'date' | 'earlier' | 'history' | 'pepims' | 'missing'; day: string | null; at: string | null }
+export interface QcInputUsed { name: string; from: 'date' | 'earlier' | 'history' | 'pepims' | 'uniware' | 'missing'; day: string | null; at: string | null }
 
 const NO_QC_DAY = (date: string): QcDay => ({ date, today: date, files: [], days: [], latestRun: null, running: [], portals: { robots: { enabled: false, reason: 'preview', lookOnly: false }, reports: [] } })
 
@@ -484,9 +490,12 @@ export const startQcReport = (asOf: string, portals = true) => api<IntransitRun>
 export const listQcRuns = (signal?: AbortSignal) => pv() ? Promise.resolve([] as IntransitRun[]) : api<IntransitRun[]>(`${E}/qc/runs`, { signal })
 export const downloadQcReport = (id: string, asOf: string | null) =>
   saveFrom(`${E}/runs/${id}/report`, `QC_InTransit_SOH_Report_${(asOf ?? '').replace(/-/g, '')}_run${id}.xlsx`)
-/** GET /intransit/runs/:id/mail: the build's in-transit mail as it will be sent (opened in a new tab). */
+/** GET /intransit/runs/:id/mail: the build's in-transit mail as it will be sent (opened in a new tab); a B2B build: its channel table. */
 export const runMailUrl = (id: string) => apiUrl(`${E}/runs/${id}/mail`)
-/** POST /intransit/runs/:id/mail/send: that mail, with the build's Stock / B2C workbooks, to the "In-transit daily report" list. */
+/**
+ * POST /intransit/runs/:id/mail/send: that mail, with the build's Stock / B2C workbooks, to the "In-transit daily report"
+ * list; a B2B build: its channel table and page link, no attachments, to the "B2B daily report" list (2026-12-10).
+ */
 export const sendRunMail = (id: string) =>
   api<{ to: string[]; cc: string[]; bcc: string[]; attachments: string[] }>(`${E}/runs/${id}/mail/send`, { method: 'POST' })
 /** One of the mail's workbooks of a build, under the name it is mailed with. */
