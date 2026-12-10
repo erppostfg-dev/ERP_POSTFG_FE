@@ -31,6 +31,13 @@ export const D2C_ENDPOINT = {
   /* Phase 6: the Uniware status sync. */
   SYNC: '/d2c-transfers/sync',
   SYNC_STATUS: '/d2c-transfers/sync-status',
+  /* The Open Sale SKU Transfer mail -> drafts (2026-12-09). */
+  OPEN_SALE_MAIL: '/d2c-transfers/open-sale-mail',
+  OPEN_SALE_MAIL_RUN: '/d2c-transfers/open-sale-mail/run',
+  /** The saved Uniware web login for invoice PDFs (2026-12-09): GET info, POST { cookies } = Connect Uniware. */
+  UNIWARE_SESSION: '/d2c-transfers/uniware-session',
+  INVOICE_DOCS: '/d2c-transfers/invoice-docs',
+  AUTO_REPORT: '/d2c-transfers/auto-report',
   /* Phase 7: inward POs (one per dispatched invoice), GRN, variance reason. */
   INVOICES: '/d2c-transfers/invoices',
   CREATE_INWARD_PO: '/d2c-transfers/create-inward-po',
@@ -105,7 +112,7 @@ export const D2C_STAGE_ACTION: Record<string, string> = {
 }
 
 /** Where a transfer came from (the source of its `created` log). */
-export const D2C_SOURCE_LABEL: Record<string, string> = { screen: 'Form', bulk_csv: 'Upload' }
+export const D2C_SOURCE_LABEL: Record<string, string> = { screen: 'Form', bulk_csv: 'Upload', system: 'Open Sale mail' }
 
 /** Sale order request state (soState); null = not asked yet. */
 export const D2C_SO_STATE_LABEL: Record<string, string> = { requested: 'Requested', created: 'Created', failed: 'Failed', unknown: 'Checking in Uniware' }
@@ -192,6 +199,9 @@ export const D2C_FIELD_LABEL: Record<string, string> = {
 }
 
 export const D2C_TEXT = {
+  /** Same-city transfer before dispatch (2026-12-09). */
+  PICKLIST_HINT: 'Same city: the inward PO can be made once the picklist exists in Uniware (PICKING or later), before dispatch',
+  AUTO_INWARD: 'Made by the tool itself when the picklist was created in Uniware (same city)',
   TITLE: 'D2C Internal Transfers',
   SUB: 'Warehouse-to-warehouse transfers: draft → sale order → dispatch → inward PO → GRN. Sorted by priority, then oldest PO date.',
   UNIWARE_PENDING: 'Uniware: not connected yet',
@@ -241,7 +251,7 @@ export const D2C_TEXT = {
   PO_APPROVAL: 'Waiting for the warehouse to approve it in Uniware',
   VARIANCE_HELP: 'Received is not equal to dispatched on this invoice. Say why: the transfer closes once every variance has a reason. A saved reason can be changed later; every change is kept in the history.',
   GRN_PENDING: 'GRN not complete yet',
-  UPLOAD_HELP: 'One row per SKU line. A filled PO Number becomes the PO number of the transfer (rows with the same one make one transfer); left empty, one is generated. Rows with the same Group make one transfer; other rows are combined when dispatch, receiving, date and priority match. Import is all or nothing.',
+  UPLOAD_HELP: 'One row per SKU. Columns: Date, To, From, SKU, Qty, Priority, Remark, Separate (the first five are required). Every row is an internal transfer of McaffeineB2C. Rows with the same To, From, Date, Priority and Remark become one order (one sale order in Uniware); Separate = Yes or 1 gives that SKU its own order. The PO number is always made: To|Date|Serial|first 2 letters of Priority, e.g. mCaff_Mumbai2|10Dec2026|01|P1. Priority blank = P2. Dates are read day first (10-12-2026, 10/12/2026, 10-Dec-2026). The template\'s sample rows use dummy SKUs: replace them. Import is all or nothing.',
 } as const
 
 /** Inward PO dates (user, 2026-11-12): PO date = the day it is created; expiry = PO date + this many days (as the backend). */

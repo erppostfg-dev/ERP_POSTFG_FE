@@ -11,6 +11,16 @@ const PORTALS = {
     loginCookies: ['session', 'erp.at'],
     storageTabs: 'https://partners.myntrainfo.com/*',
   },
+  // D2C invoice PDFs (2026-12-09): POST_FG's own Uniware user (Google sign-in); only this exact host's cookies
+  uniware: {
+    label: 'Uniware',
+    home: 'https://pep.unicommerce.com/',
+    domains: ['pep.unicommerce.com'],
+    exactHost: 'pep.unicommerce.com',
+    loginHost: 'pep.unicommerce.com',
+    loginCookies: ['JSESSIONID'],
+    storageTabs: null,
+  },
 }
 
 const isLoggedIn = (portal, cookies) =>

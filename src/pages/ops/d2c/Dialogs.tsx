@@ -39,14 +39,17 @@ export function CancelDialog({ t, onClose, testFacilities = [] }: { t: DialogTar
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<ReturnType<typeof errorOf> | null>(null)
+  const [warning, setWarning] = useState<string | null>(null)
   const ok = reason.trim().length > 0 && reason.length <= D2C_REASON_MAX
   const save = async () => {
     setBusy(true)
     setError(null)
     try {
-      await cancelTransfer(t.uid, reason.trim())
+      const r = await cancelTransfer(t.uid, reason.trim())
       refresh(t.uid)
-      onClose()
+      // an inward PO made at picklist stays in Uniware (2026-12-09): say so before closing
+      if (r.uniware?.warning) setWarning(r.uniware.warning)
+      else onClose()
     } catch (e) {
       setError(errorOf(e))
     } finally {
@@ -56,7 +59,10 @@ export function CancelDialog({ t, onClose, testFacilities = [] }: { t: DialogTar
   return (
     <Modal open onClose={onClose} title={`Cancel ${t.transferCode}`}
       sub={t.soCode ? `${D2C_TEXT.CANCEL_WITH_SO} SO ${t.soCode} at ${t.sender ?? '-'}. The reason is kept in its history.` : 'The draft is cancelled for good: nothing will be sent to Uniware. The reason is kept in its history.'}
-      footer={<><Button onClick={onClose}>Keep it</Button><Button variant="primary" disabled={!ok || busy} onClick={() => void save()}>{busy ? 'Cancelling…' : 'Cancel transfer'}</Button></>}>
+      footer={warning
+        ? <Button variant="primary" onClick={onClose}>OK</Button>
+        : <><Button onClick={onClose}>Keep it</Button><Button variant="primary" disabled={!ok || busy} onClick={() => void save()}>{busy ? 'Cancelling…' : 'Cancel transfer'}</Button></>}>
+      {warning && <div className="mb-3 rounded-[var(--radius)] border border-warn/40 bg-warn-soft p-2.5 text-[12.5px] text-warn">Cancelled. {warning}.</div>}
       <label className="block text-[12px] font-medium text-ink-600">Reason *</label>
       <textarea autoFocus value={reason} onChange={(e) => setReason(e.target.value)} maxLength={D2C_REASON_MAX} placeholder="e.g. raised twice, stock moved by another transfer…" className={`${textareaCls} mt-1`} />
       <div className="mt-1 text-right text-[11px] text-ink-400">{reason.length}/{D2C_REASON_MAX}</div>

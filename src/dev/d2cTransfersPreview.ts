@@ -1,6 +1,6 @@
 import { ApiError } from '../api/client'
 import type {
-  D2cCounts, D2cDetail, D2cHeaderBody, D2cInvoiceRow, D2cInwardJob, D2cLine, D2cLineBody, D2cListItem, D2cOptions, D2cParams, D2cProposedTransfer, D2cSku,
+  D2cCounts, D2cDetail, D2cHeaderBody, D2cInvoiceRow, D2cIssue, D2cInwardJob, D2cLine, D2cLineBody, D2cListItem, D2cOptions, D2cParams, D2cProposedTransfer, D2cSku,
   D2cSoJob, D2cStandIn, D2cStockCheck, D2cSyncStatus, D2cTimelineItem, D2cUploadPreview,
 } from '../api/d2cTransfers'
 import { D2C_PRIORITY_MAX } from '../constants/d2cTransfers'
@@ -321,46 +321,84 @@ const apply = (r: Row, h: D2cHeaderBody) => {
 }
 
 // ---- upload ----------------------------------------------------------------------------------------------------------
-const TEMPLATE = ['Channel', 'Location', 'PO Date', 'PO Number', 'Sr No', 'SKU Name', 'SKU Code', 'Channel SKU Code', 'Qty', 'GMV', 'PO Value', 'Dispatch Location', 'Priority', 'Group', 'Type', 'PO Expiry Date', 'Uniware Channel']
+// the new upload format (2026-12-10; BE upload.service.ts + constants D2C_UPLOAD_FIELDS / D2C_UPLOAD_SAMPLE)
+const TEMPLATE = ['Date', 'To', 'From', 'SKU', 'Qty', 'Priority', 'Remark', 'Separate']
+const SAMPLE = [
+  'Mumbai2,MUM_WAREHOUSE2,SAMPLE_SKU_1,24,P1,,No', 'Mumbai2,MUM_WAREHOUSE2,SAMPLE_SKU_2,12,P1,,No', 'Mumbai2,MUM_WAREHOUSE2,SAMPLE_SKU_3,6,P1,,Yes',
+  'Gurgaon3,GGN_WAREHOUSE,SAMPLE_SKU_4,30,P0,Urgent restock,No', 'Gurgaon3,GGN_WAREHOUSE,SAMPLE_SKU_5,8,P0,Urgent restock,1', 'Bangalore2,MUM_WAREHOUSE2,SAMPLE_SKU_6,40,,,',
+]
+/** Field -> the header names it is read under (old PEPIMS columns too). */
+const ALIASES: Record<string, string[]> = {
+  date: ['date', 'podate'], to: ['to', 'location'], from: ['from', 'dispatchlocation'], sku: ['sku', 'skucode'], qty: ['qty', 'quantity'],
+  priority: ['priority'], remark: ['remark', 'remarks'], separate: ['separate', 'seperate'], po: ['ponumber', 'pono'], channel: ['channel'],
+  uniware: ['uniwarechannel'], group: ['group'], type: ['type'], skuname: ['skuname'],
+}
+const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+const tagOf = (priority: string) => priority.replace(/[^A-Za-z0-9]+/g, '').slice(0, 2) || 'NA'
+const taggedRef = (prefix: string, poDate: string, tag: string) => {
+  const k = `${prefix}|${poDate}`
+  refSerial[k] = (refSerial[k] ?? 0) + 1
+  const [y, m, d] = poDate.split('-')
+  return `${prefix}|${d}${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m) - 1]}${y}|${String(refSerial[k]).padStart(2, '0')}|${tag}`
+}
 const cells = (line: string) => line.split(',').map((c) => c.trim().replace(/^"|"$/g, ''))
-const dayOf = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? v : /^(\d{2})-(\d{2})-(\d{4})$/.test(v) ? v.replace(/^(\d{2})-(\d{2})-(\d{4})$/, '$3-$2-$1') : null)
+const dayOf = (v: string): string | null => {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v
+  const a = /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/.exec(v)
+  if (a) return `${a[3]}-${a[2].padStart(2, '0')}-${a[1].padStart(2, '0')}`
+  const b = /^(\d{1,2})[- ]?([A-Za-z]{3})[A-Za-z]*[- ]?(\d{2}|\d{4})$/.exec(v)
+  const mo = b ? MON.indexOf(b[2].toLowerCase()) + 1 : 0
+  return b && mo ? `${b[3].length === 2 ? `20${b[3]}` : b[3]}-${String(mo).padStart(2, '0')}-${b[1].padStart(2, '0')}` : null
+}
 const previewFile = async (file: File): Promise<D2cUploadPreview> => {
   const [head = '', ...body] = (await file.text()).replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim())
-  const cols = cells(head).map((c) => c.toLowerCase().replace(/[^a-z]/g, ''))
-  const col = (r: string[], name: string) => r[cols.indexOf(name.toLowerCase().replace(/[^a-z]/g, ''))] ?? ''
+  const cols = cells(head).map((c) => c.toLowerCase().replace(/[^a-z0-9]/g, ''))
+  const col = (r: string[], field: string) => {
+    const i = cols.findIndex((c) => ALIASES[field].includes(c))
+    return i < 0 ? '' : r[i] ?? ''
+  }
   const groups = new Map<string, D2cProposedTransfer>()
   const rows = body.map((line, i) => {
     const r = cells(line)
     const row = i + 2
-    const errors: { field: string; message: string }[] = []
-    const warnings: { field: string; message: string }[] = []
-    const channel = col(r, 'Channel')
-    const loc = LOCS.find((l) => l[1].toLowerCase() === channel.toLowerCase() && (l[2].toLowerCase() === col(r, 'Location').toLowerCase() || l[4].toLowerCase() === col(r, 'Location').toLowerCase()))
-    const sender = SENDERS.find((s) => s.code.toLowerCase() === col(r, 'Dispatch Location').toLowerCase())
-    const sku = SKUS.find((s) => s.code.toLowerCase() === col(r, 'SKU Code').toLowerCase())
-    const qty = Number(col(r, 'Qty'))
-    const poDate = dayOf(col(r, 'PO Date'))
-    const priority = col(r, 'Priority') || 'P2'
-    const type = col(r, 'Type') || 'Regular'
-    if (!CHANNELS.some((c) => c.toLowerCase() === channel.toLowerCase())) errors.push({ field: 'Channel', message: `${channel || '(empty)'} is not a transfer channel` })
-    else if (!loc) errors.push({ field: 'Location', message: `${col(r, 'Location') || '(empty)'} is not a transfer location of ${channel}` })
-    if (!sender) errors.push({ field: 'Dispatch Location', message: `${col(r, 'Dispatch Location') || '(empty)'} is not a warehouse allowed for transfers` })
-    if (!sku) errors.push({ field: 'SKU Code', message: `${col(r, 'SKU Code') || '(empty)'} is not an active SKU with an MRP` })
-    if (!Number.isInteger(qty) || qty <= 0) errors.push({ field: 'Qty', message: 'must be a whole number above 0' })
-    if (!poDate) errors.push({ field: 'PO Date', message: 'must be a date (YYYY-MM-DD or DD-MM-YYYY)' })
-    if (priority.length > D2C_PRIORITY_MAX) errors.push({ field: 'Priority', message: `must be at most ${D2C_PRIORITY_MAX} characters` })
-    if (sku && col(r, 'SKU Name') && col(r, 'SKU Name') !== sku.name) warnings.push({ field: 'SKU Name', message: `differs from the master (${sku.name}): the master name is used` })
+    const errors: D2cIssue[] = []
+    const warnings: D2cIssue[] = []
+    const channel = 'McaffeineB2C' // every upload (2026-12-10)
+    const to = col(r, 'to').toLowerCase()
+    // a blank Channel: the To location in any channel (2+ -> fill Channel)
+    const found = LOCS.filter((l) => (!channel || l[1].toLowerCase() === channel.toLowerCase()) && (l[2].toLowerCase() === to || l[4].toLowerCase() === to))
+    const loc = new Set(found.map((l) => l[1])).size === 1 ? found[0] : undefined
+    const sender = SENDERS.find((s) => s.code.toLowerCase() === col(r, 'from').toLowerCase())
+    const sku = SKUS.find((s) => s.code.toLowerCase() === col(r, 'sku').toLowerCase())
+    const qty = Number(col(r, 'qty'))
+    const poDate = dayOf(col(r, 'date'))
+    const priority = col(r, 'priority') || 'P2'
+    const type = col(r, 'type') || 'Regular'
+    const sepText = col(r, 'separate').toLowerCase()
+    const separate = ['yes', 'y', '1', 'true'].includes(sepText)
+    const remark = col(r, 'remark').trim()
+    if (channel && !CHANNELS.some((c) => c.toLowerCase() === channel.toLowerCase())) errors.push({ field: 'channel', label: 'Channel', message: `${channel} is not a transfer channel` })
+    else if (found.length && !loc) errors.push({ field: 'channel', label: 'Channel', message: `To ${col(r, 'to')} is a location of more than one channel: fill Channel` })
+    else if (!loc) errors.push({ field: 'location', label: 'To', message: `To ${col(r, 'to') || '(empty)'} is not a transfer location of any transfer channel` })
+    if (!sender) errors.push({ field: 'sender', label: 'From', message: `${col(r, 'from') || '(empty)'} is not a warehouse allowed for transfers` })
+    if (!sku) errors.push({ field: 'skuCode', label: 'SKU', message: `${col(r, 'sku') || '(empty)'} is not an active SKU with an MRP` })
+    if (!Number.isInteger(qty) || qty <= 0) errors.push({ field: 'qty', label: 'Qty', message: 'must be a whole number above 0' })
+    if (!poDate) errors.push({ field: 'poDate', label: 'Date', message: 'must be a date, day first (10-12-2026, 10/12/2026, 10-Dec-2026)' })
+    if (priority.length > D2C_PRIORITY_MAX) errors.push({ field: 'priority', label: 'Priority', message: `must be at most ${D2C_PRIORITY_MAX} characters` })
+    if (!['yes', 'y', '1', 'true', 'no', 'n', '0', 'false', ''].includes(sepText)) errors.push({ field: 'separate', label: 'Separate', message: `Separate ${sepText} must be Yes, 1, No, 0 or blank` })
+    if (sku && col(r, 'skuname') && col(r, 'skuname') !== sku.name) warnings.push({ field: 'skuName', label: 'SKU Name', message: `differs from the master (${sku.name}): the master name is used` })
     const all = sender && loc ? routesOf(sender.id, loc[0]) : []
-    const route = sender && loc ? routeOf(sender.id, loc[0], { channel: col(r, 'Uniware Channel') }) : null
-    if (sender && loc && !all.length) errors.push({ field: 'Dispatch Location', message: `no route from ${sender.code} to ${loc[2]}` })
-    else if (sender && loc && !route) errors.push({ field: 'Uniware Channel', message: `route has ${all.length} Uniware channels (${all.map((x) => x.uniwareChannelCode).join(', ')}), fill Uniware Channel` })
-    if (route?.missingVendor) warnings.push({ field: 'Route', message: 'vendor code missing: the inward PO is blocked until it is filled in Masters' })
-    const poNumber = col(r, 'PO Number') || null
-    const key = col(r, 'Group') || (poNumber ? `n:${poNumber.toLowerCase()}` : `${sender?.code}|${loc?.[0]}|${route?.routeId ?? ''}|${poDate}|${priority}`)
+    const route = sender && loc ? routeOf(sender.id, loc[0], { channel: col(r, 'uniware') }) : null
+    if (sender && loc && !all.length) errors.push({ field: 'sender', label: 'From', message: `no route from ${sender.code} to ${loc[2]}` })
+    else if (sender && loc && !route) errors.push({ field: 'uniwareChannel', label: 'Uniware Channel', message: `route has ${all.length} Uniware channels (${all.map((x) => x.uniwareChannelCode).join(', ')}), fill Uniware Channel` })
+    if (route?.missingVendor) warnings.push({ field: 'location', label: 'To', message: 'vendor code missing: the inward PO is blocked until it is filled in Masters' })
+    const poNumber: string | null = null // always made (2026-12-10)
+    const set = `${sender?.code}|${loc?.[0]}|${route?.routeId ?? ''}|${poDate}|${priority}|${remark.toLowerCase().replace(/\s+/g, ' ')}`
+    const key = col(r, 'group') || (separate ? `s:${set}|${sku?.code ?? col(r, 'sku')}` : `k:${set}`)
     const g = groups.get(key) ?? {
-      key, group: col(r, 'Group') || null, poNumber, rows: [], valid: true, senderId: sender?.id ?? null, senderCode: sender?.code ?? null, channel: loc?.[1] ?? channel, locationId: loc?.[0] ?? null,
+      key, group: separate && sku ? `Separate · ${sku.code}` : col(r, 'group') || null, separate, poNumber, rows: [], valid: true, senderId: sender?.id ?? null, senderCode: sender?.code ?? null, channel: loc?.[1] ?? channel, locationId: loc?.[0] ?? null,
       location: loc?.[2] ?? null, receivingId: loc?.[3] ?? null, receivingCode: loc?.[4] ?? null, prefix: loc?.[5] ?? null, poDate, priority, type,
-      expiry: poDate ? addDays(poDate, 15) : null, remarks: null, route: route ? { id: route.routeId, customerCode: 'C', vendorCode: route.missingVendor ? null : 'V', uniwareChannelCode: route.uniwareChannelCode } : null,
+      expiry: poDate ? addDays(poDate, 15) : null, remarks: remark || null, route: route ? { id: route.routeId, customerCode: 'C', vendorCode: route.missingVendor ? null : 'V', uniwareChannelCode: route.uniwareChannelCode } : null,
       routeChannels: all.map((x) => x.uniwareChannelCode),
       lines: [], totalUnits: 0, referencePreview: null,
     }
@@ -374,8 +412,14 @@ const previewFile = async (file: File): Promise<D2cUploadPreview> => {
     groups.set(key, g)
     return { row, errors, warnings }
   })
-  const transfers = [...groups.values()]
-  for (const t of transfers) if (t.valid && t.prefix && t.poDate) t.referencePreview = t.poNumber ?? peekRef(t.prefix, t.poDate, t.type ?? 'Regular')
+  // normal orders first, then Separate ones; a blank PO Number -> To|Date|NN|Priority (2 letters)
+  const transfers = [...[...groups.values()].filter((t) => !t.separate), ...[...groups.values()].filter((t) => t.separate)]
+  const saved = { ...refSerial }
+  for (const t of transfers) {
+    t.refTag = t.poNumber ? null : tagOf(t.priority ?? 'P2')
+    if (t.valid && t.prefix && t.poDate) t.referencePreview = t.poNumber ?? taggedRef(t.prefix, t.poDate, t.refTag as string)
+  }
+  Object.keys(refSerial).forEach((k) => { if (saved[k] === undefined) delete refSerial[k]; else refSerial[k] = saved[k] })
   const errorCount = rows.reduce((n, r) => n + r.errors.length, 0)
   return wait({ fileName: file.name, rowCount: rows.length, canImport: errorCount === 0 && rows.length > 0, errorCount, warningCount: rows.reduce((n, r) => n + r.warnings.length, 0), rows, transfers }, 500)
 }
@@ -695,7 +739,7 @@ export const d2cStandIn = (on: () => boolean): D2cStandIn => ({
     })
     return wait({ batchId: 'preview', fileUrl: null, notices: ['Preview: nothing was saved anywhere'], transfers: made, warnings: p.rows.flatMap((r) => r.warnings.map((w) => ({ row: r.row, ...w }))) })
   },
-  template: () => `${TEMPLATE.join(',')}\r\n`,
+  template: () => `${[TEMPLATE.join(','), ...SAMPLE.map((r) => `${today().split('-').reverse().join('-')},${r}`)].join('\r\n')}\r\n`,
   exportCsv: (p, level) => {
     ensure()
     const rows = sorted(store.filter((r) => inTab(r, String(p.tab ?? 'overview')) && matches(r, p)))
