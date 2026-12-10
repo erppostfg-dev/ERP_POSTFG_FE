@@ -477,7 +477,7 @@ export interface QcChannelRow {
 }
 
 /** What a QC build used (result.inputsUsed). */
-export interface QcInputUsed { name: string; from: 'date' | 'earlier' | 'history' | 'pepims' | 'missing'; day: string | null; at: string | null }
+export interface QcInputUsed { name: string; from: 'date' | 'earlier' | 'history' | 'pepims' | 'uniware' | 'missing'; day: string | null; at: string | null }
 
 const NO_QC_DAY = (date: string): QcDay => ({ date, today: date, files: [], days: [], latestRun: null, running: [], portals: { robots: { enabled: false, reason: 'preview', lookOnly: false }, reports: [] } })
 
