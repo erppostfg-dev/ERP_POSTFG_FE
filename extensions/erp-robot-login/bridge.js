@@ -5,7 +5,11 @@
  * A login is handed over only after the person confirms it, and only to this page's own window.
  */
 const VERSION = chrome.runtime.getManifest().version
-const LABELS = { myntra: 'Myntra Partner Portal' }
+const LABELS = { myntra: 'Myntra Partner Portal', uniware: 'Uniware' }
+const USES = {
+  myntra: 'The in-transit robot will use it to download the files from the portal.',
+  uniware: 'D2C Transfers will use it to put invoice PDFs on inward POs in Uniware.',
+}
 
 window.addEventListener('message', async (event) => {
   if (event.source !== window || event.origin !== location.origin) return
@@ -18,7 +22,7 @@ window.addEventListener('message', async (event) => {
 
   const ok = window.confirm(
     `Hand your ${LABELS[msg.portal]} login to the ERP at ${location.host}?\n\n`
-    + 'The in-transit robot will use it to download the files from the portal. Your password is not sent.',
+    + `${USES[msg.portal]} Your password is not sent.`,
   )
   if (!ok) return reply({ error: 'cancelled' })
   try {

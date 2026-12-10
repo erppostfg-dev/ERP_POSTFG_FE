@@ -1,5 +1,9 @@
 # ERP Robot Login (Chrome extension)
 
+Version 1.1.0 (2026-12-09) also hands the **Uniware** login (pep.unicommerce.com only) for D2C invoice PDFs: sign in to
+Uniware with the ERP's own Uniware user, then D2C Transfers → **Connect Uniware** (once a day: the login lasts about
+10 hours). After updating the folder, press the reload icon of the extension on `chrome://extensions`.
+
 Myntra's bot check blocks the in-transit robot from logging in from the server. This extension lets the person who runs
 the report log in to the Myntra Partner Portal in their own Chrome and hand that login to the ERP. The robot then uses
 it until it expires.
