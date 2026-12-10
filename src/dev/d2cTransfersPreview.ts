@@ -322,11 +322,10 @@ const apply = (r: Row, h: D2cHeaderBody) => {
 
 // ---- upload ----------------------------------------------------------------------------------------------------------
 // the new upload format (2026-12-10; BE upload.service.ts + constants D2C_UPLOAD_FIELDS / D2C_UPLOAD_SAMPLE)
-const TEMPLATE = ['Date', 'To', 'From', 'SKU', 'Qty', 'Priority', 'Remark', 'Separate', 'PO Number', 'Channel', 'Uniware Channel']
+const TEMPLATE = ['Date', 'To', 'From', 'SKU', 'Qty', 'Priority', 'Remark', 'Separate']
 const SAMPLE = [
-  'Mumbai2,MUM_WAREHOUSE2,SAMPLE_SKU_1,24,P1,,No,,McaffeineB2C,', 'Mumbai2,MUM_WAREHOUSE2,SAMPLE_SKU_2,12,P1,,No,,McaffeineB2C,',
-  'Mumbai2,MUM_WAREHOUSE2,SAMPLE_SKU_3,6,P1,,Yes,,McaffeineB2C,', 'Gurgaon3,GGN_WAREHOUSE,SAMPLE_SKU_4,30,P0,Urgent restock,No,,McaffeineB2C,',
-  'Gurgaon3,GGN_WAREHOUSE,SAMPLE_SKU_5,8,P0,Urgent restock,1,,McaffeineB2C,', 'Bangalore2,MUM_WAREHOUSE2,SAMPLE_SKU_6,40,,,,MY-PO-0001,,',
+  'Mumbai2,MUM_WAREHOUSE2,SAMPLE_SKU_1,24,P1,,No', 'Mumbai2,MUM_WAREHOUSE2,SAMPLE_SKU_2,12,P1,,No', 'Mumbai2,MUM_WAREHOUSE2,SAMPLE_SKU_3,6,P1,,Yes',
+  'Gurgaon3,GGN_WAREHOUSE,SAMPLE_SKU_4,30,P0,Urgent restock,No', 'Gurgaon3,GGN_WAREHOUSE,SAMPLE_SKU_5,8,P0,Urgent restock,1', 'Bangalore2,MUM_WAREHOUSE2,SAMPLE_SKU_6,40,,,',
 ]
 /** Field -> the header names it is read under (old PEPIMS columns too). */
 const ALIASES: Record<string, string[]> = {
@@ -364,7 +363,7 @@ const previewFile = async (file: File): Promise<D2cUploadPreview> => {
     const row = i + 2
     const errors: D2cIssue[] = []
     const warnings: D2cIssue[] = []
-    const channel = col(r, 'channel')
+    const channel = 'McaffeineB2C' // every upload (2026-12-10)
     const to = col(r, 'to').toLowerCase()
     // a blank Channel: the To location in any channel (2+ -> fill Channel)
     const found = LOCS.filter((l) => (!channel || l[1].toLowerCase() === channel.toLowerCase()) && (l[2].toLowerCase() === to || l[4].toLowerCase() === to))
@@ -393,9 +392,9 @@ const previewFile = async (file: File): Promise<D2cUploadPreview> => {
     if (sender && loc && !all.length) errors.push({ field: 'sender', label: 'From', message: `no route from ${sender.code} to ${loc[2]}` })
     else if (sender && loc && !route) errors.push({ field: 'uniwareChannel', label: 'Uniware Channel', message: `route has ${all.length} Uniware channels (${all.map((x) => x.uniwareChannelCode).join(', ')}), fill Uniware Channel` })
     if (route?.missingVendor) warnings.push({ field: 'location', label: 'To', message: 'vendor code missing: the inward PO is blocked until it is filled in Masters' })
-    const poNumber = col(r, 'po') || null
+    const poNumber: string | null = null // always made (2026-12-10)
     const set = `${sender?.code}|${loc?.[0]}|${route?.routeId ?? ''}|${poDate}|${priority}|${remark.toLowerCase().replace(/\s+/g, ' ')}`
-    const key = col(r, 'group') || (poNumber ? `n:${poNumber.toLowerCase()}` : separate ? `s:${set}|${sku?.code ?? col(r, 'sku')}` : `k:${set}`)
+    const key = col(r, 'group') || (separate ? `s:${set}|${sku?.code ?? col(r, 'sku')}` : `k:${set}`)
     const g = groups.get(key) ?? {
       key, group: separate && sku ? `Separate · ${sku.code}` : col(r, 'group') || null, separate, poNumber, rows: [], valid: true, senderId: sender?.id ?? null, senderCode: sender?.code ?? null, channel: loc?.[1] ?? channel, locationId: loc?.[0] ?? null,
       location: loc?.[2] ?? null, receivingId: loc?.[3] ?? null, receivingCode: loc?.[4] ?? null, prefix: loc?.[5] ?? null, poDate, priority, type,
