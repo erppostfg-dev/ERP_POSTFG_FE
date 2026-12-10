@@ -13,7 +13,8 @@ import { errorOf, num } from './format'
  * "Upload internal transfers" (PRD creation flow A, plan 5.1): download the template, pick a .csv, see every row's
  * errors / warnings and the transfers it makes (with the reference IDs the import would take now), then Import, which
  * is enabled only with no error at all (all or nothing). The same file is sent again on Import and checked again.
- * 2026-12-10: the new columns (Date, To, From, SKU, Qty, Priority, Remark, Separate, PO Number); a Separate SKU's order
+ * 2026-12-10: the new columns (Date, To, From, SKU, Qty, Priority, Remark, Separate;
+ * channel always McaffeineB2C, PO number always made); a Separate SKU's order
  * has a badge, the remark shows, problems name the upload's column (label).
  */
 
@@ -127,7 +128,7 @@ export function UploadDialog({ onClose }: { onClose: () => void }) {
                             {t.senderCode ?? '?'} → {t.receivingCode ?? '?'}
                             {t.separate && <span className="ml-1.5 align-middle font-sans"><Badge tone="info">Separate</Badge></span>}
                           </td>
-                          <td className="whitespace-nowrap px-3 py-2 font-mono">{t.referencePreview ?? <span className="text-ink-400">—</span>}{t.poNumber && <span className="font-sans text-[11px] text-ink-400"> · from sheet</span>}</td>
+                          <td className="whitespace-nowrap px-3 py-2 font-mono">{t.referencePreview ?? <span className="text-ink-400">—</span>}</td>
                           <td className="whitespace-nowrap px-3 py-2">{t.channel ?? '—'} / {t.location ?? '—'}{t.group && !t.separate && <span className="text-ink-400"> · group {t.group}</span>}</td>
                           <td className="whitespace-nowrap px-3 py-2 font-mono" title={t.routeChannels.length > 1 ? D2C_TEXT.CHANNELS_HINT : undefined}>
                             {t.route?.uniwareChannelCode ?? <span className="text-ink-400">—</span>}
