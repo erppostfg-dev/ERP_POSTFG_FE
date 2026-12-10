@@ -168,6 +168,10 @@ export const QC_PORTAL_STATUS_TEXT: Record<string, { label: string; tone: 'ok' |
 }
 export const QC_PORTAL_NAME: Record<string, string> = { zepto: 'Zepto', purplle: 'Purplle', instamart: 'Instamart', nykaa: 'Nykaa', blinkit: 'Blinkit' }
 
+/** The B2B report's in-transit Stock Types, in column order (2026-12-10): each PO line's Final Status. */
+export const QC_STATUSES = ['Working', 'Working Hold', 'RTS', 'Intransit', 'Manual Check'] as const
+export type QcStatus = (typeof QC_STATUSES)[number]
+
 export const QC_TEXT = {
   INTRO: 'Zepto, Blinkit, Instamart, Nykaa, Purplle and BigBasket: their stock on hand from the portals, and our shipments to them in transit, worked out with the same rules as the B2C report (a PO delivered more than 10 days ago with no GRN counts as received).',
   FILES: "The day's files",
@@ -199,6 +203,12 @@ export const QC_TEXT = {
   REQUESTED: 'requested',
   DOWNLOADED: 'downloaded',
   STARTED_PAST: (day: string) => `B2B build for ${day} queued: it uses the files and GRN history as they were that day.`,
+  OPEN_PO: 'Open PO',
+  OPEN_PO_TITLE: 'What Uniware still has to allocate or cannot fulfil (Unallocated + Unfulfillable) on POs in Working, Working Hold or Manual Check; counted in Total units, GMV and COGS',
+  MAIL_PREVIEW: 'Mail preview',
+  SEND_MAIL: 'Send mail',
+  SEND_CONFIRM: 'Send to the B2B daily report list?',
+  MAILED: (id: string, to: string[]) => `B2B report #${id} mailed to ${to.length} ${to.length === 1 ? 'person' : 'people'} (${to.join(', ')}).`,
 } as const
 
 /** CSV viewer: rows per page (server max 500) and the pause before a search is sent. */

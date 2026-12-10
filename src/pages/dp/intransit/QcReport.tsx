@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Download, Play, Square, Upload } from 'lucide-react'
+import { Download, Mail, Play, Send, Square, Upload } from 'lucide-react'
 import { Badge, Button, Card, SectionHeader, Td, Th } from '../../../components/ui'
 import {
-  downloadQcReport, getQcDay, listQcRuns, startQcReport, stopRun, uploadQcInput,
+  downloadQcReport, getQcDay, listQcRuns, runMailUrl, sendRunMail, startQcReport, stopRun, uploadQcInput,
   type IntransitRun, type QcChannelRow, type QcFile, type QcInputUsed, type QcPortalsDay,
 } from '../../../api/intransit'
-import { INTRANSIT_POLL_MS, QC_PORTAL_NAME, QC_PORTAL_STATUS_TEXT, QC_TEXT } from '../../../constants/intransit'
+import { INTRANSIT_POLL_MS, QC_PORTAL_NAME, QC_PORTAL_STATUS_TEXT, QC_STATUSES, QC_TEXT } from '../../../constants/intransit'
 import DayRibbon from './DayRibbon'
 import RunLog from './RunLog'
 import { dayLabel, errText, FileGlyph, isActive, StatusBadge, took, whenOn, type FileState, type OnNotice } from './shared'
@@ -19,7 +19,8 @@ import { dayLabel, errText, FileGlyph, isActive, StatusBadge, took, whenOn, type
  *   Robots  the portal robots (R2 2026-12-03, R3 2026-12-08): Zepto SOH + GRN, Purplle GRN, Instamart SOH, Nykaa SOH + GRN, Blinkit SOH at each build for today,
  *           only on the live server; each report requested once a day
  *   Build   the day's B2B build (POST_FG /intransit/qc/runs), its progress and log, Stop
- *   Result  the channel table of the day's build (stock on hand, in transit, GMV, COGS) and its workbook
+ *   Result  the channel table of the day's build (stock on hand, in transit per status, open PO, GMV, COGS; 2026-12-10)
+ *           and its workbook; Mail preview / Send mail to the "B2B daily report" list
  * Earlier builds are listed under it.
  */
 
@@ -136,6 +137,77 @@ function PortalsCard({ portals }: { portals: QcPortalsDay }) {
   )
 }
 
+/** The channel table of a build from 2026-12-10 on: in transit per status and the Open PO, both in Total units / GMV / COGS. */
+function StatusChannelTable({ rows }: { rows: QcChannelRow[] }) {
+  const vals = (r: QcChannelRow) => [r.sohUnits, ...QC_STATUSES.map((s) => r.statusUnits?.[s] ?? 0), r.openPoUnits ?? 0, r.units]
+  const t = rows.reduce((a, r) => vals(r).map((v, i) => a[i] + v), new Array<number>(QC_STATUSES.length + 3).fill(0))
+  const g = rows.reduce((a, r) => a + r.gmv, 0)
+  const c = rows.reduce((a, r) => a + r.cogs, 0)
+  const cells = (v: number[]) => v.map((x, i) => <Td key={i} right mono>{i === 0 && !x ? '–' : n(x)}</Td>)
+  return (
+    <div className="mt-3 overflow-x-auto">
+      <table className="w-full">
+        <thead>
+          <tr>
+            <Th>Channel</Th><Th right>Stock on hand</Th>
+            {QC_STATUSES.map((s) => <Th key={s} right>{s}</Th>)}
+            <Th right><span title={QC_TEXT.OPEN_PO_TITLE}>{QC_TEXT.OPEN_PO}</span></Th>
+            <Th right>Total units</Th><Th right>GMV</Th><Th right>COGS</Th><Th right>COGS split</Th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.channel} className="border-t border-line">
+              <Td className="font-medium">{r.channel}</Td>
+              {cells(vals(r))}
+              <Td right mono>{rs(r.gmv)}</Td>
+              <Td right mono>{rs(r.cogs)}</Td>
+              <Td right mono>{`${(r.cogsSplit * 100).toFixed(1)}%`}</Td>
+            </tr>
+          ))}
+          <tr className="border-t-2 border-line font-semibold">
+            <Td>Total</Td>{t.map((x, i) => <Td key={i} right mono>{n(x)}</Td>)}<Td right mono>{rs(g)}</Td><Td right mono>{rs(c)}</Td><Td right mono>{c ? '100%' : ''}</Td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/** Mail preview + Send mail (to the B2B daily report list) of a finished build with the per-status table. */
+function MailActions({ run, canEdit, onNotice }: { run: IntransitRun; canEdit: boolean; onNotice: OnNotice }) {
+  const [confirming, setConfirming] = useState(false)
+  const [sending, setSending] = useState(false)
+  const send = async () => {
+    setSending(true)
+    try {
+      const r = await sendRunMail(run.id)
+      onNotice('ok', QC_TEXT.MAILED(run.id, [...r.to, ...r.cc, ...r.bcc]))
+    } catch (e) {
+      onNotice('warn', errText(e))
+    } finally {
+      setSending(false)
+      setConfirming(false)
+    }
+  }
+  return (
+    <div className="mt-3 flex flex-wrap items-center justify-end gap-3">
+      <a href={runMailUrl(run.id)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[12px] font-medium text-primary hover:underline">
+        <Mail className="size-3.5" /> {QC_TEXT.MAIL_PREVIEW}
+      </a>
+      {canEdit && !confirming && <Button icon={<Send className="size-3.5" />} onClick={() => setConfirming(true)}>{QC_TEXT.SEND_MAIL}</Button>}
+      {canEdit && confirming && (
+        <span className="inline-flex items-center gap-2 text-[12px] text-ink-600">
+          {QC_TEXT.SEND_CONFIRM}
+          <Button variant="primary" disabled={sending} onClick={() => void send()}>{sending ? 'Sending…' : 'Send'}</Button>
+          <Button variant="ghost" disabled={sending} onClick={() => setConfirming(false)}>Cancel</Button>
+        </span>
+      )}
+    </div>
+  )
+}
+
+/** The channel table of a build before 2026-12-10 (SOH + in transit only), as it was shown then. */
 function ChannelTable({ rows }: { rows: QcChannelRow[] }) {
   const t = rows.reduce((a, r) => ({ soh: a.soh + r.sohUnits, it: a.it + r.intransitUnits, u: a.u + r.units, g: a.g + r.gmv, c: a.c + r.cogs }), { soh: 0, it: 0, u: 0, g: 0, c: 0 })
   return (
@@ -170,6 +242,8 @@ function RunCard({ run, canEdit, onNotice }: { run: IntransitRun; canEdit: boole
   const live = isActive(run)
   const [showLog, setShowLog] = useState(live)
   const channels = ((run.result as { channels?: QcChannelRow[] } | null)?.channels) ?? []
+  // builds from 2026-12-10 on carry in transit per status + Open PO (and have a mail); older ones keep their old table
+  const perStatus = channels.length > 0 && channels.every((c) => c.statusUnits)
   const used = ((run.result as { inputsUsed?: QcInputUsed[] } | null)?.inputsUsed) ?? []
   const warnings = run.result?.warnings ?? []
   const step = (run.options as { step?: string; progress?: string } | null) ?? {}
@@ -193,7 +267,8 @@ function RunCard({ run, canEdit, onNotice }: { run: IntransitRun; canEdit: boole
       />
       {live && <div className="mt-3 text-[12.5px] text-ink-600"><span className="font-medium text-ink-900">{step.step ?? 'queued'}</span>{step.progress ? ` · ${step.progress}` : ''}</div>}
       {run.error && <div className="mt-3 rounded-[var(--radius)] bg-crit-soft px-3 py-2 text-[12.5px] text-crit">{run.error}</div>}
-      {channels.length > 0 && <ChannelTable rows={channels} />}
+      {channels.length > 0 && (perStatus ? <StatusChannelTable rows={channels} /> : <ChannelTable rows={channels} />)}
+      {perStatus && run.status === 'succeeded' && <MailActions run={run} canEdit={canEdit} onNotice={onNotice} />}
       {warnings.length > 0 && (
         <ul className="mt-3 list-disc space-y-0.5 pl-5 text-[12px] text-warn">{warnings.map((w) => <li key={w}>{w}</li>)}</ul>
       )}
