@@ -3,7 +3,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Badge, Button, Modal } from '../../../components/ui'
 import { D2cOpenSaleEntry, runOpenSaleMail } from '../../../api/d2cTransfers'
 import { D2C_KEY } from '../../../lib/liveTransfers'
-import { errorOf, fmtDateTime } from './format'
+import { PriorityBadge } from './bits'
+import { errorOf, fmtDateTime, num } from './format'
 import { OPEN_SALE_KEY, OPEN_SALE_STATUS_TEXT as STATUS_TEXT, useOpenSaleRecord } from './jobSummary'
 
 /*
@@ -31,8 +32,8 @@ function Entry({ e, onOpen }: { e: D2cOpenSaleEntry; onOpen: (uid: string) => vo
       {e.reason && <div className="text-ink-600">{e.reason}</div>}
       {c && <div className="text-ink-600">{c.transfers} draft(s), {c.units} units · {c.linesSkipped} line(s) skipped · {c.cancelled} earlier replaced · {c.kept} kept</div>}
       {e.transfers.length > 0 && (
-        <table className="w-full text-left text-[12px]">
-          <thead className="text-ink-500"><tr><th>Transfer</th><th>Reference</th><th>From → To</th><th>Remark</th><th className="text-right">SKUs</th><th className="text-right">Units</th><th>Priority</th></tr></thead>
+        <table className="w-full text-left text-[12px] [&_td]:px-2 [&_td]:py-1 [&_th]:px-2 [&_th]:py-1 [&_th]:font-medium">
+          <thead className="text-ink-500"><tr><th>Transfer</th><th>Reference</th><th>From → To</th><th>Remark</th><th className="text-right">SKUs</th><th className="text-right">Units</th><th className="!pl-4">Priority</th></tr></thead>
           <tbody>
             {e.transfers.map((t) => (
               <tr key={`${t.reference}-${t.remark}`} className="border-t border-line">
@@ -40,9 +41,9 @@ function Entry({ e, onOpen }: { e: D2cOpenSaleEntry; onOpen: (uid: string) => vo
                 <td className="font-mono">{t.reference}</td>
                 <td>{t.sender} → {t.location}</td>
                 <td>{t.remark || '—'}</td>
-                <td className="text-right">{t.lines}</td>
-                <td className="text-right">{t.units}</td>
-                <td>{t.priority}</td>
+                <td className="text-right tabular-nums">{num(t.lines)}</td>
+                <td className="text-right tabular-nums">{num(t.units)}</td>
+                <td className="!pl-4"><PriorityBadge p={t.priority} /></td>
               </tr>
             ))}
           </tbody>
