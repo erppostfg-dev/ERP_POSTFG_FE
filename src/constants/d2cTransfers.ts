@@ -37,6 +37,8 @@ export const D2C_ENDPOINT = {
   /** The saved Uniware web login for invoice PDFs (2026-12-09): GET info, POST { cookies } = Connect Uniware. */
   UNIWARE_SESSION: '/d2c-transfers/uniware-session',
   INVOICE_DOCS: '/d2c-transfers/invoice-docs',
+  /** Put PDF now (2026-12-11): { invoiceIds } -> 202 job, read at JOB(id). */
+  INVOICE_PDFS: '/d2c-transfers/invoice-pdfs',
   AUTO_REPORT: '/d2c-transfers/auto-report',
   /* Phase 7: inward POs (one per dispatched invoice), GRN, variance reason. */
   INVOICES: '/d2c-transfers/invoices',
@@ -130,7 +132,7 @@ export const D2C_INWARD_MAX_IDS = 200
 export const D2C_INWARD_STATE_LABEL: Record<string, string> = { requested: 'Requested', created: 'Created', failed: 'Refused', unknown: 'Checking in Uniware' }
 /** The PO was cancelled in Uniware (no GRN): the invoice is back in Create inward PO; the next create takes a new number. */
 export const D2C_INWARD_CANCELLED = 'Cancelled in Uniware'
-export const D2C_INWARD_OUTCOME_LABEL: Record<string, string> = { created: 'Inward PO created', failed: 'Refused by Uniware', unknown: 'No clear answer: checking', skipped: 'Not sent' }
+export const D2C_INWARD_OUTCOME_LABEL: Record<string, string> = { created: 'Inward PO created', failed: 'Refused by Uniware', unknown: 'No clear answer: checking', skipped: 'Not sent', linked: 'Made by hand in Uniware: linked' }
 /** Uniware PO statuses (raw): CREATED = waiting for the warehouse to approve it in Uniware. */
 export const D2C_PO_STATUS_TONE: Record<string, 'ok' | 'warn' | 'crit' | 'info' | 'neutral' | 'primary'> = {
   CREATED: 'neutral', WAITING_FOR_APPROVAL: 'warn', APPROVED: 'info', PARTIALLY_RECEIVED: 'info', COMPLETE: 'ok', CLOSED: 'ok', CANCELLED: 'crit',
@@ -202,6 +204,7 @@ export const D2C_TEXT = {
   /** Same-city transfer before dispatch (2026-12-09). */
   PICKLIST_HINT: 'Same city: the inward PO can be made once the picklist exists in Uniware (PICKING or later), before dispatch',
   AUTO_INWARD: 'Made by the tool itself when the picklist was created in Uniware (same city)',
+  HAND_INWARD: 'Made by hand in Uniware (found there by Reference ID / invoice number / SO code, or typed in PO Number (Inward - CWH)); its GRN is followed',
   TITLE: 'D2C Internal Transfers',
   SUB: 'Warehouse-to-warehouse transfers: draft → sale order → dispatch → inward PO → GRN. Sorted by priority, then oldest PO date.',
   UNIWARE_PENDING: 'Uniware: not connected yet',

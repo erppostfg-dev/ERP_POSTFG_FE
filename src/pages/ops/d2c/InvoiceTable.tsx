@@ -82,6 +82,7 @@ const dispatched = (r: D2cInvoiceRow) => (r.dispatchedAt
 const inwardFlags = (r: D2cInvoiceRow) => (
   <>
     {r.auto && <span title={D2C_TEXT.AUTO_INWARD}><Badge tone="neutral">Auto</Badge></span>}
+    {r.madeBy === 'hand' && <span title={D2C_TEXT.HAND_INWARD}><Badge tone="info">By hand</Badge></span>}
     {!!r.inwardQtyDiffers?.length && (
       <span title={r.inwardQtyDiffers.map((x) => `${x.sku}: PO ${x.inward}, packed ${x.packed}`).join(', ')}>
         <Badge tone="warn"><AlertTriangle className="size-3" />Qty changed: fix the PO in Uniware</Badge>
