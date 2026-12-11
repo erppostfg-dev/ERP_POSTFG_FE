@@ -1,6 +1,8 @@
 import { api, ApiError, apiUrl } from './client'
 import { ERROR_CODE } from '../constants/auth'
-import { INPUTS_BOOK, INTRANSIT_ENDPOINT, mailFileName, PEPIMS_CONNECTOR, type QcStatus, type RunStatus, type Source } from '../constants/intransit'
+import {
+  INPUTS_BOOK, INTRANSIT_ENDPOINT, mailFileName, PEPIMS_CONNECTOR, QC_FLOW, QC_TOTAL_INTRANSIT, type QcFlowType, type QcStatus, type RunStatus, type Source,
+} from '../constants/intransit'
 import * as P from '../dev/intransitPreview'
 
 /* In-transit stock API (POST_FG src/routes/intransit.routes.ts). */
@@ -462,19 +464,36 @@ export interface QcPortalsDay {
 export interface QcChannelRow {
   channel: string
   sohUnits: number
-  /** The sum of statusUnits. */
+  /** Allocated in-transit units (every Stock Type but Unallocated). */
   intransitUnits: number
-  /** In transit per Stock Type (builds from 2026-12-10 on). */
-  statusUnits?: Partial<Record<QcStatus, number>>
-  /** Uniware's open qty on Working / Working Hold / Manual Check POs (builds from 2026-12-10 on). */
+  /** Units per Stock Type: QC_FLOW keys from 2026-12-11 (layout 2), QcStatus keys on builds of 2026-12-10; read with qcFlowUnits. */
+  statusUnits?: Partial<Record<QcStatus | QcFlowType, number>>
+  /** Working + RTS + Dispatched (layout 2). */
+  totalIntransitUnits?: number
+  /** POs counted as Manual Check (layout 2). */
+  manualCheckPos?: number
+  /** Unallocated (Uniware) units (builds from 2026-12-10 on). */
   openPoUnits?: number
-  /** SOH + in transit + open PO (older builds: SOH + in transit). */
+  /** SOH + in transit + unallocated (older builds: SOH + in transit). */
   units: number
   gmv: number
   cogs: number
   cogsSplit: number
   unpricedUnits: number
+  /** 2 = the flow layout of 2026-12-11. */
+  layout?: number
 }
+
+/** A channel's units per flow Stock Type, for builds of 2026-12-10 too (Intransit -> Dispatched, Open PO -> Unallocated). */
+export const qcFlowUnits = (r: QcChannelRow): Record<QcFlowType, number> => {
+  const st = r.statusUnits ?? {}
+  if (r.layout === 2) return Object.fromEntries(QC_FLOW.map((s) => [s, st[s] ?? 0])) as Record<QcFlowType, number>
+  return {
+    'Unallocated (Uniware)': r.openPoUnits ?? 0, Working: st.Working ?? 0, 'Working Hold': st['Working Hold'] ?? 0, RTS: st.RTS ?? 0,
+    Dispatched: st.Intransit ?? 0, 'Manual Check': st['Manual Check'] ?? 0,
+  }
+}
+export const qcTotalIntransit = (f: Record<QcFlowType, number>): number => QC_TOTAL_INTRANSIT.reduce((t, s) => t + f[s], 0)
 
 /** What a QC build used (result.inputsUsed). */
 export interface QcInputUsed { name: string; from: 'date' | 'earlier' | 'history' | 'pepims' | 'uniware' | 'missing'; day: string | null; at: string | null }
