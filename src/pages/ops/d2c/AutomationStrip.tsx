@@ -1,4 +1,5 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react'
+import type { D2cGate } from '../../../api/d2cTransfers'
 import { Bot, ChevronDown, ChevronRight, FileText, Mail, PackagePlus } from 'lucide-react'
 import { fmtDateTime } from './format'
 import { OpenSaleMail } from './OpenSaleMail'
@@ -51,7 +52,7 @@ function Card({ icon, title, s, metrics, foot, onOpen }: { icon: ReactNode; titl
   )
 }
 
-export function AutomationStrip({ editor, onOpen }: { editor: boolean; onOpen: (uid: string) => void }) {
+export function AutomationStrip({ editor, gate, onOpen }: { editor: boolean; gate: D2cGate | undefined; onOpen: (uid: string) => void }) {
   const [folded, setFolded] = useState(readFold)
   const [dialog, setDialog] = useState<Dialog>(null)
   const mail = useOpenSaleSummary()
@@ -123,7 +124,7 @@ export function AutomationStrip({ editor, onOpen }: { editor: boolean; onOpen: (
 
       <OpenSaleMail editor={editor} onOpen={onOpen} open={dialog === 'mail'} onClose={close} />
       <UniwareLogin editor={editor} open={dialog === 'login'} onClose={close} />
-      <AutoReport onOpen={onOpen} open={dialog === 'report-pdfs' || dialog === 'report-auto'} onClose={close} start={dialog === 'report-auto' ? 'auto' : 'pdfs'} />
+      <AutoReport editor={editor} gate={gate} onOpen={onOpen} open={dialog === 'report-pdfs' || dialog === 'report-auto'} onClose={close} start={dialog === 'report-auto' ? 'auto' : 'pdfs'} />
     </section>
   )
 }
