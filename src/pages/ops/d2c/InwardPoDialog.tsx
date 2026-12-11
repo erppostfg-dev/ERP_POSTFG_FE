@@ -131,7 +131,7 @@ const showDay = (d: string) => d.split('-').reverse().join('-')
 
 function Result({ outcome, code }: { outcome: string; code: string | null }) {
   const label = D2C_INWARD_OUTCOME_LABEL[outcome] ?? outcome
-  if (outcome === 'created') return <span className="inline-flex items-center gap-1 font-semibold text-ok"><CheckCircle2 className="size-3.5" />{label}{code && <span className="font-mono font-normal"> · {code}</span>}</span>
+  if (outcome === 'created' || outcome === 'linked') return <span className="inline-flex items-center gap-1 font-semibold text-ok"><CheckCircle2 className="size-3.5" />{label}{code && <span className="font-mono font-normal"> · {code}</span>}</span>
   if (outcome === 'unknown') return <span className="inline-flex items-center gap-1 font-semibold text-warn"><CircleAlert className="size-3.5" />{label}</span>
   return <span className="inline-flex items-center gap-1 font-semibold text-crit"><XCircle className="size-3.5" />{label}</span>
 }

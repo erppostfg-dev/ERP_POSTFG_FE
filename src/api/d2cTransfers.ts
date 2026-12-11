@@ -92,12 +92,15 @@ export type D2cInvoiceRow = {
   canCreate: boolean; createBlockedBecause: string | null; canVarianceReason: boolean
   /** 2026-12-09 (same-city inward PO at picklist): Uniware package status, same-city lane, made by the tool itself. */
   packageStatus?: string | null; sameCity?: boolean; auto?: boolean
+  /** Who made the inward PO (2026-12-11): tool / auto / hand (made in Uniware, found or typed, then linked). */
+  madeBy?: 'tool' | 'auto' | 'hand' | null
   /** Inward PO made, but the packed qty changed afterwards (short pick): fix the PO in Uniware. */
   inwardQtyDiffers?: { sku: string; inward: number; packed: number }[]
   /** Inward PO made, but the package / transfer was cancelled: cancel the PO in Uniware. */
   cancelledAfterPo?: string | null
 }
-export type D2cInwardOutcome = 'created' | 'failed' | 'unknown' | 'skipped'
+/** linked = an inward PO made by hand in Uniware was found and put on the invoice instead (2026-12-11). */
+export type D2cInwardOutcome = 'created' | 'failed' | 'unknown' | 'skipped' | 'linked'
 export type D2cInwardResult = {
   invoiceId: string; uid: string | null; transferCode: string | null; invoiceNo: string | null; outcome: D2cInwardOutcome; inwardPoCode: string | null; error: string | null; code?: string
 }
