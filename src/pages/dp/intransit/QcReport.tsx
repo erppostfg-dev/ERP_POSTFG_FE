@@ -3,10 +3,10 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { Download, FileText, Mail, Play, Send, Square, Upload } from 'lucide-react'
 import { Badge, Button, Card, Modal, SectionHeader, Td, Th } from '../../../components/ui'
 import {
-  downloadQcReport, getQcDay, listQcRuns, runMailUrl, sendRunMail, startQcReport, stopRun, uploadQcInput,
+  downloadQcReport, getQcDay, listQcRuns, qcFlowUnits, qcTotalIntransit, runMailUrl, sendRunMail, startQcReport, stopRun, uploadQcInput,
   type IntransitRun, type QcChannelRow, type QcFile, type QcInputUsed, type QcPortalsDay,
 } from '../../../api/intransit'
-import { INTRANSIT_POLL_MS, QC_PORTAL_NAME, QC_PORTAL_STATUS_TEXT, QC_STATUSES, QC_TEXT } from '../../../constants/intransit'
+import { INTRANSIT_POLL_MS, QC_FLOW, QC_PORTAL_NAME, QC_PORTAL_STATUS_TEXT, QC_TEXT, type QcFlowType } from '../../../constants/intransit'
 import DayRibbon from './DayRibbon'
 import RunLog from './RunLog'
 import { dayLabel, errText, FileGlyph, isActive, StatusBadge, took, whenOn, type FileState, type OnNotice } from './shared'
@@ -137,21 +137,37 @@ function PortalsCard({ portals }: { portals: QcPortalsDay }) {
   )
 }
 
-/** The channel table of a build from 2026-12-10 on: in transit per status and the Open PO, both in Total units / GMV / COGS. */
+/** The flow's Stock Types before Total in-transit (Manual Check comes after it), as the workbook's Summary. */
+const FLOW_HEAD = QC_FLOW.filter((s) => s !== 'Manual Check')
+const FLOW_TITLE: Partial<Record<QcFlowType, string>> = { 'Unallocated (Uniware)': QC_TEXT.UNALLOCATED_TITLE, Dispatched: QC_TEXT.DISPATCHED_TITLE }
+
+/**
+ * The channel table of a build from 2026-12-10 on, in the flow's order (2026-12-11): Unallocated, Working, Working
+ * Hold, RTS, Dispatched, Total in-transit (Working + RTS + Dispatched), Manual Check, Manual Check POs, stock on hand,
+ * Total units (every Stock Type), GMV, COGS. A build of 2026-12-10 is read the same way (qcFlowUnits).
+ */
 function StatusChannelTable({ rows }: { rows: QcChannelRow[] }) {
-  const vals = (r: QcChannelRow) => [r.sohUnits, ...QC_STATUSES.map((s) => r.statusUnits?.[s] ?? 0), r.openPoUnits ?? 0, r.units]
-  const t = rows.reduce((a, r) => vals(r).map((v, i) => a[i] + v), new Array<number>(QC_STATUSES.length + 3).fill(0))
+  const hasPos = rows.some((r) => r.manualCheckPos !== undefined)
+  const vals = (r: QcChannelRow) => {
+    const f = qcFlowUnits(r)
+    return [...FLOW_HEAD.map((s) => f[s]), qcTotalIntransit(f), f['Manual Check'], ...(hasPos ? [r.manualCheckPos ?? 0] : []), r.sohUnits, r.units]
+  }
+  const t = rows.reduce((a, r) => vals(r).map((v, i) => a[i] + v), new Array<number>(FLOW_HEAD.length + (hasPos ? 5 : 4)).fill(0))
   const g = rows.reduce((a, r) => a + r.gmv, 0)
   const c = rows.reduce((a, r) => a + r.cogs, 0)
-  const cells = (v: number[]) => v.map((x, i) => <Td key={i} right mono>{i === 0 && !x ? '–' : n(x)}</Td>)
+  const bold = (i: number, len: number) => (i === FLOW_HEAD.length || i === len - 1 ? 'font-semibold' : undefined) // Total in-transit, Total units
+  const cells = (v: number[]) => v.map((x, i) => <Td key={i} right mono className={bold(i, v.length)}>{n(x)}</Td>)
   return (
     <div className="mt-3 overflow-x-auto">
       <table className="w-full">
         <thead>
           <tr>
-            <Th>Channel</Th><Th right>Stock on hand</Th>
-            {QC_STATUSES.map((s) => <Th key={s} right>{s}</Th>)}
-            <Th right><span title={QC_TEXT.OPEN_PO_TITLE}>{QC_TEXT.OPEN_PO}</span></Th>
+            <Th>Channel</Th>
+            {FLOW_HEAD.map((s) => <Th key={s} right>{FLOW_TITLE[s] ? <span title={FLOW_TITLE[s]}>{s}</span> : s}</Th>)}
+            <Th right><span title={QC_TEXT.TOTAL_INTRANSIT_TITLE}>{QC_TEXT.TOTAL_INTRANSIT}</span></Th>
+            <Th right>Manual Check</Th>
+            {hasPos && <Th right><span title={QC_TEXT.MANUAL_POS_TITLE}>{QC_TEXT.MANUAL_POS}</span></Th>}
+            <Th right>Stock on hand</Th>
             <Th right>Total units</Th><Th right>GMV</Th><Th right>COGS</Th><Th right>COGS split</Th>
           </tr>
         </thead>

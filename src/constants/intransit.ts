@@ -168,9 +168,18 @@ export const QC_PORTAL_STATUS_TEXT: Record<string, { label: string; tone: 'ok' |
 }
 export const QC_PORTAL_NAME: Record<string, string> = { zepto: 'Zepto', purplle: 'Purplle', instamart: 'Instamart', nykaa: 'Nykaa', blinkit: 'Blinkit' }
 
-/** The B2B report's in-transit Stock Types, in column order (2026-12-10): each PO line's Final Status. */
+/** The B2B report's in-transit Stock Types of builds of 2026-12-10: each PO line's Final Status. */
 export const QC_STATUSES = ['Working', 'Working Hold', 'RTS', 'Intransit', 'Manual Check'] as const
 export type QcStatus = (typeof QC_STATUSES)[number]
+
+/**
+ * The B2B report's Stock Types in the flow's order (2026-12-11, BE QC_FLOW): Unallocated in Uniware, then the PO's
+ * stage (Working, Working Hold, RTS, Dispatched = Intransit), Manual Check (stage unknown).
+ */
+export const QC_FLOW = ['Unallocated (Uniware)', 'Working', 'Working Hold', 'RTS', 'Dispatched', 'Manual Check'] as const
+export type QcFlowType = (typeof QC_FLOW)[number]
+/** Total In-transit = Working + RTS + Dispatched. */
+export const QC_TOTAL_INTRANSIT: readonly QcFlowType[] = ['Working', 'RTS', 'Dispatched']
 
 export const QC_TEXT = {
   INTRO: 'Zepto, Blinkit, Instamart, Nykaa, Purplle and BigBasket: their stock on hand from the portals, and our shipments to them in transit, worked out with the same rules as the B2C report (a PO delivered more than 10 days ago with no GRN counts as received).',
@@ -207,8 +216,12 @@ export const QC_TEXT = {
   REQUESTED: 'requested',
   DOWNLOADED: 'downloaded',
   STARTED_PAST: (day: string) => `B2B build for ${day} queued: it uses the files and GRN history as they were that day.`,
-  OPEN_PO: 'Open PO',
-  OPEN_PO_TITLE: 'What Uniware still has to allocate or cannot fulfil (Unallocated + Unfulfillable) on POs in Working, Working Hold or Manual Check; counted in Total units, GMV and COGS',
+  UNALLOCATED_TITLE: 'What Uniware still has to allocate or cannot fulfil (Unallocated + Unfulfillable) on POs in Working or Working Hold; counted in Total units, GMV and COGS',
+  TOTAL_INTRANSIT: 'Total in-transit',
+  TOTAL_INTRANSIT_TITLE: 'Working + RTS + Dispatched',
+  DISPATCHED_TITLE: "Shipped, not yet GRN'd by the channel (Intransit in the B2C report)",
+  MANUAL_POS: 'Manual Check POs',
+  MANUAL_POS_TITLE: 'POs whose stage could not be told (no pick list, or no PEPIMS status); Manual Check shows all their units, allocated or not',
   MAIL_PREVIEW: 'Mail preview',
   SEND_MAIL: 'Send mail',
   SEND_CONFIRM: 'Send to the B2B daily report list?',
