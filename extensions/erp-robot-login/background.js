@@ -10,6 +10,8 @@ const portalCookies = async (portal) => {
   const all = (await Promise.all(portal.domains.map((domain) => chrome.cookies.getAll({ domain })))).flat()
   const seen = new Set()
   return all
+    // a portal with exactHost: only cookies of that host itself (never a parent or sibling domain)
+    .filter((c) => !portal.exactHost || c.domain.replace(/^\./, '') === portal.exactHost)
     .filter((c) => {
       const k = `${c.name}|${c.domain}|${c.path}`
       if (seen.has(k)) return false
@@ -21,6 +23,7 @@ const portalCookies = async (portal) => {
 
 /** The localStorage of an open portal tab (none open: nothing; the cookies alone are the login). */
 const portalStorage = async (portal) => {
+  if (!portal.storageTabs) return []
   try {
     const [tab] = await chrome.tabs.query({ url: portal.storageTabs })
     if (!tab?.id) return []

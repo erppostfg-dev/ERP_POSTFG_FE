@@ -3,7 +3,7 @@
  * its bridge script runs on the ERP's pages and hands over a portal's login (cookies) after the person confirms.
  */
 
-export type RobotPortal = 'myntra'
+export type RobotPortal = 'myntra' | 'uniware'
 
 export interface PortalLogin {
   cookies: unknown[]

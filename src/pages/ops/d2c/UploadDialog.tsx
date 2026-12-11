@@ -13,6 +13,9 @@ import { errorOf, num } from './format'
  * "Upload internal transfers" (PRD creation flow A, plan 5.1): download the template, pick a .csv, see every row's
  * errors / warnings and the transfers it makes (with the reference IDs the import would take now), then Import, which
  * is enabled only with no error at all (all or nothing). The same file is sent again on Import and checked again.
+ * 2026-12-10: the new columns (Date, To, From, SKU, Qty, Priority, Remark, Separate;
+ * channel always McaffeineB2C, PO number always made); a Separate SKU's order
+ * has a badge, the remark shows, problems name the upload's column (label).
  */
 
 const saveText = (name: string, text: string) => {
@@ -98,7 +101,10 @@ export function UploadDialog({ onClose }: { onClose: () => void }) {
           {preview && (
             <>
               <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
-                <span className="text-ink-600">{num(preview.rowCount)} rows → {num(preview.transfers.length)} transfers</span>
+                <span className="text-ink-600">
+                  {num(preview.rowCount)} rows → {num(preview.transfers.length)} order{preview.transfers.length === 1 ? '' : 's'}
+                  {preview.transfers.some((t) => t.separate) && ` (${preview.transfers.filter((t) => t.separate).length} separate)`}
+                </span>
                 <Badge tone={preview.errorCount ? 'crit' : 'ok'}>{preview.errorCount} error{preview.errorCount === 1 ? '' : 's'}</Badge>
                 <Badge tone={preview.warningCount ? 'warn' : 'neutral'}>{preview.warningCount} warning{preview.warningCount === 1 ? '' : 's'}</Badge>
                 {preview.errorCount > 0 && <span className="text-crit">Fix the file and choose it again: nothing is imported while a row has an error.</span>}
@@ -111,22 +117,26 @@ export function UploadDialog({ onClose }: { onClose: () => void }) {
                     <thead className="sticky top-0 bg-alt text-left text-[10.5px] font-semibold uppercase tracking-wide text-ink-600">
                       <tr>
                         <th className="px-3 py-2"></th><th className="px-3 py-2">Route</th><th className="px-3 py-2">PO number</th><th className="px-3 py-2">Channel / location</th><th className="px-3 py-2">Uniware channel</th><th className="px-3 py-2">PO date</th>
-                        <th className="px-3 py-2">Priority</th><th className="px-3 py-2">Type</th><th className="px-3 py-2 text-right">Lines</th><th className="px-3 py-2 text-right">Units</th><th className="px-3 py-2">Rows</th>
+                        <th className="px-3 py-2">Priority</th><th className="px-3 py-2">Remark</th><th className="px-3 py-2">Type</th><th className="px-3 py-2 text-right">Lines</th><th className="px-3 py-2 text-right">Units</th><th className="px-3 py-2">Rows</th>
                       </tr>
                     </thead>
                     <tbody>
                       {preview.transfers.map((t) => (
                         <tr key={t.key} className="border-t border-line">
                           <td className="px-3 py-2">{t.valid ? <CheckCircle2 className="size-4 text-ok" /> : <XCircle className="size-4 text-crit" />}</td>
-                          <td className="whitespace-nowrap px-3 py-2 font-mono">{t.senderCode ?? '?'} → {t.receivingCode ?? '?'}</td>
-                          <td className="whitespace-nowrap px-3 py-2 font-mono">{t.referencePreview ?? <span className="text-ink-400">—</span>}{t.poNumber && <span className="font-sans text-[11px] text-ink-400"> · from sheet</span>}</td>
-                          <td className="whitespace-nowrap px-3 py-2">{t.channel ?? '—'} / {t.location ?? '—'}{t.group && <span className="text-ink-400"> · group {t.group}</span>}</td>
+                          <td className="whitespace-nowrap px-3 py-2 font-mono">
+                            {t.senderCode ?? '?'} → {t.receivingCode ?? '?'}
+                            {t.separate && <span className="ml-1.5 align-middle font-sans"><Badge tone="info">Separate</Badge></span>}
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-2 font-mono">{t.referencePreview ?? <span className="text-ink-400">—</span>}</td>
+                          <td className="whitespace-nowrap px-3 py-2">{t.channel ?? '—'} / {t.location ?? '—'}{t.group && !t.separate && <span className="text-ink-400"> · group {t.group}</span>}</td>
                           <td className="whitespace-nowrap px-3 py-2 font-mono" title={t.routeChannels.length > 1 ? D2C_TEXT.CHANNELS_HINT : undefined}>
                             {t.route?.uniwareChannelCode ?? <span className="text-ink-400">—</span>}
                             {t.routeChannels.length > 1 && <span className="ml-1 font-sans text-[11px] text-ink-400">(1 of {t.routeChannels.length})</span>}
                           </td>
                           <td className="whitespace-nowrap px-3 py-2">{fmtDate(t.poDate)}</td>
                           <td className="px-3 py-2"><PriorityBadge p={t.priority} /></td>
+                          <td className="max-w-[160px] truncate px-3 py-2 text-ink-600" title={t.remarks ?? undefined}>{t.remarks ?? '—'}</td>
                           <td className="px-3 py-2">{t.type ?? '—'}</td>
                           <td className="tnum px-3 py-2 text-right">{t.lines.length}</td>
                           <td className="tnum px-3 py-2 text-right">{num(t.totalUnits)}</td>
@@ -154,8 +164,8 @@ export function UploadDialog({ onClose }: { onClose: () => void }) {
                             <tr key={r.row} className="border-t border-line align-top">
                               <td className="tnum px-3 py-2 text-ink-600">{r.row}</td>
                               <td className="space-y-0.5 px-3 py-2">
-                                {r.errors.map((e, i) => <div key={`e${i}`} className="text-crit"><span className="font-semibold">Error</span> · {e.field}: {e.message}</div>)}
-                                {r.warnings.map((w, i) => <div key={`w${i}`} className="text-warn"><span className="font-semibold">Warning</span> · {w.field}: {w.message}</div>)}
+                                {r.errors.map((e, i) => <div key={`e${i}`} className="text-crit"><span className="font-semibold">Error</span> · {e.label ?? e.field}: {e.message}</div>)}
+                                {r.warnings.map((w, i) => <div key={`w${i}`} className="text-warn"><span className="font-semibold">Warning</span> · {w.label ?? w.field}: {w.message}</div>)}
                               </td>
                             </tr>
                           ))}
@@ -180,7 +190,7 @@ function Imported({ r }: { r: D2cUploadImport }) {
       <div className="max-h-[300px] overflow-auto rounded-[var(--radius)] border border-line">
         <table className="w-full text-[12.5px]">
           <thead className="sticky top-0 bg-alt text-left text-[10.5px] font-semibold uppercase tracking-wide text-ink-600">
-            <tr><th className="px-3 py-2">Transfer ID</th><th className="px-3 py-2">Reference ID</th><th className="px-3 py-2">Group</th><th className="px-3 py-2">Rows</th></tr>
+            <tr><th className="px-3 py-2">Transfer ID</th><th className="px-3 py-2">Reference ID</th><th className="px-3 py-2">Group / Separate</th><th className="px-3 py-2">Rows</th></tr>
           </thead>
           <tbody>
             {r.transfers.map((t) => (
@@ -192,7 +202,7 @@ function Imported({ r }: { r: D2cUploadImport }) {
           </tbody>
         </table>
       </div>
-      {r.warnings.length > 0 && <WarnBox items={r.warnings.slice(0, 10).map((w) => `Row ${w.row} · ${w.field}: ${w.message}`)} />}
+      {r.warnings.length > 0 && <WarnBox items={r.warnings.slice(0, 10).map((w) => `Row ${w.row} · ${w.label ?? w.field}: ${w.message}`)} />}
     </div>
   )
 }

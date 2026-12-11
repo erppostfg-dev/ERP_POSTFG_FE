@@ -27,6 +27,7 @@ import { TransferFormDrawer } from './d2c/TransferFormDrawer'
 import { UploadDialog } from './d2c/UploadDialog'
 import { CancelDialog, CloseShortDialog, ExpiryDialog, type DialogTarget } from './d2c/Dialogs'
 import { CreateSoDialog, type SoTarget } from './d2c/CreateSoDialog'
+import { AutomationStrip } from './d2c/AutomationStrip'
 import { SyncStatus } from './d2c/SyncStatus'
 import { InvoiceTable, type InvoiceSelection } from './d2c/InvoiceTable'
 import { InwardPoDialog } from './d2c/InwardPoDialog'
@@ -242,6 +243,8 @@ export default function D2cTransfers() {
           <span><span className="font-semibold">{D2C_TEXT.TEST_MODE_BANNER}</span> · {D2C_TEXT.TEST_MODE_HINT}</span>
         </div>
       )}
+
+      <AutomationStrip editor={editor} onOpen={setDetailOf} />
 
       <div className="overflow-x-auto"><SubTabs value={tab} onChange={setTab} tabs={tabs} /></div>
 
