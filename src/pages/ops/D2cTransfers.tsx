@@ -244,7 +244,7 @@ export default function D2cTransfers() {
         </div>
       )}
 
-      <AutomationStrip editor={editor} onOpen={setDetailOf} />
+      <AutomationStrip editor={editor} gate={gate} onOpen={setDetailOf} />
 
       <div className="overflow-x-auto"><SubTabs value={tab} onChange={setTab} tabs={tabs} /></div>
 
