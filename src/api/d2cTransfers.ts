@@ -446,15 +446,32 @@ export const getInvoiceDocs = (signal?: AbortSignal) =>
 export type D2cPdfRow = {
   invoiceId: string; uid: string; transferCode: string; invoiceNo: string | null; packageCode: string; inwardPoCode: string; receiving: string | null
   inwardPoAt: string | null; autoMade: boolean; status: 'attached' | 'missing'; attachedAt: string | null; attachedNote: string | null; why: string | null
+  /** Made by hand in Uniware (the timer never puts its PDF on); Put PDF now may be pressed (2026-12-11). */
+  byHand?: boolean; canPut?: boolean
 }
 export type D2cAutoRow = {
   invoiceId: string; uid: string; transferCode: string; packageCode: string; packageStatus: string | null; sender: string | null; receiving: string | null
-  units: number; seenAt: string | null; inwardPoCode: string | null; inwardPoState: string | null; status: 'auto' | 'hand' | 'missed' | 'waiting'; why: string | null
+  invoiceNo?: string | null; units: number; seenAt: string | null; inwardPoCode: string | null; inwardPoState: string | null; status: 'auto' | 'hand' | 'missed' | 'waiting'; why: string | null
 }
 export type D2cAutoReport = {
   days: number; capped: boolean; pdfMode: { live: boolean; reason: string | null }; autoMode: { live: boolean; reason: string | null }
   pdfCounts: Partial<Record<D2cPdfRow['status'], number>>; autoCounts: Partial<Record<D2cAutoRow['status'], number>>; pdfs: D2cPdfRow[]; auto: D2cAutoRow[]
 }
+/** Put PDF now (2026-12-11): one result per chosen invoice. */
+export type D2cPdfResult = {
+  invoiceId: string; transferCode: string | null; invoiceNo: string | null; inwardPoCode: string | null; outcome: 'attached' | 'already' | 'failed' | 'skipped'; error: string | null
+}
+export type D2cPdfJob = {
+  id: string; kind: 'invoice_pdf'; status: 'running' | 'done'; total: number; done: number; startedAt: string; finishedAt: string | null; results: D2cPdfResult[]
+}
+export const putInvoicePdfs = (invoiceIds: string[]) =>
+  (offline()
+    ? Promise.resolve<D2cPdfJob>({
+      id: 'offline', kind: 'invoice_pdf', status: 'done', total: invoiceIds.length, done: invoiceIds.length, startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(),
+      results: invoiceIds.map((invoiceId) => ({ invoiceId, transferCode: null, invoiceNo: null, inwardPoCode: null, outcome: 'skipped', error: 'offline preview: nothing sent' })),
+    })
+    : api<D2cPdfJob>(D2C_ENDPOINT.INVOICE_PDFS, { method: 'POST', body: JSON.stringify({ invoiceIds }) }))
+export const getPdfJob = (jobId: string, signal?: AbortSignal) => api<D2cPdfJob>(D2C_ENDPOINT.JOB(jobId), { signal })
 export const getAutoReport = (days: number, signal?: AbortSignal) =>
   (offline()
     ? Promise.resolve<D2cAutoReport>({ days, capped: false, pdfMode: { live: false, reason: 'offline preview' }, autoMode: { live: false, reason: 'offline preview' }, pdfCounts: {}, autoCounts: {}, pdfs: [], auto: [] })

@@ -37,6 +37,8 @@ export const D2C_ENDPOINT = {
   /** The saved Uniware web login for invoice PDFs (2026-12-09): GET info, POST { cookies } = Connect Uniware. */
   UNIWARE_SESSION: '/d2c-transfers/uniware-session',
   INVOICE_DOCS: '/d2c-transfers/invoice-docs',
+  /** Put PDF now (2026-12-11): { invoiceIds } -> 202 job, read at JOB(id). */
+  INVOICE_PDFS: '/d2c-transfers/invoice-pdfs',
   AUTO_REPORT: '/d2c-transfers/auto-report',
   /* Phase 7: inward POs (one per dispatched invoice), GRN, variance reason. */
   INVOICES: '/d2c-transfers/invoices',
