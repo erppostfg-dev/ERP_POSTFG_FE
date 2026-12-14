@@ -11,7 +11,7 @@ const DB = 'intransit-snapshots'
 const FILES = 'files'
 const META = 'meta'
 /** 6 snapshots of 3 files, and the viewer's last few tables. */
-const MAX_FILES = 30
+const MAX_FILES = 40 // 30 -> 40 (2026-12-13): the dashboard adds B2B sheets + the brand list
 const MAX_BYTES = 400 * 1024 * 1024
 
 /** What the table viewer shows about a file. */
