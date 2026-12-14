@@ -15,6 +15,7 @@ import FacilityCheckBanner from './intransit/FacilityCheckBanner'
 import HistoryTab from './intransit/HistoryTab'
 import MastersTab from './intransit/MastersTab'
 import QcReport from './intransit/QcReport'
+import IntransitDashboard from './intransit/dashboard/IntransitDashboard'
 import RunAlerts, { useRunAlerts } from './intransit/RunAlerts'
 import { NoticeBar, type Notice, type OpenCsv } from './intransit/shared'
 import { errorText } from '../../lib/friendlyError'
@@ -27,6 +28,7 @@ import { errorText } from '../../lib/friendlyError'
  * The day ribbon on top picks the day (today by default) and shows the last two weeks: files in, report built.
  * Everything for the day comes from one call (GET /intransit/day), re-read every few seconds while something runs.
  * B2C | B2B (2026-12-02, ?report=b2b): the quick-commerce report has its own day, files and builds (intransit/QcReport).
+ * Dashboard (2026-12-13, ?report=dashboard): both reports' figures, splits and trend (intransit/dashboard).
  */
 
 export default function IntransitStock() {
@@ -42,10 +44,11 @@ export default function IntransitStock() {
 
   // the mail's link to a build's input files (?run=<id>&get=inputs, 2026-11-02): downloaded once, then the link is cleared
   const [params, setParams] = useSearchParams()
-  const report: IntransitReport = params.get(INTRANSIT_REPORT_PARAM) === 'b2b' ? 'b2b' : 'b2c'
+  const asked = params.get(INTRANSIT_REPORT_PARAM)
+  const report: IntransitReport = asked === 'b2b' || asked === 'dashboard' ? asked : 'b2c'
   const setReport = (r: IntransitReport) => {
     setNotice(null)
-    setParams(r === 'b2b' ? { [INTRANSIT_REPORT_PARAM]: r } : {}, { replace: true })
+    setParams(r === 'b2c' ? {} : { [INTRANSIT_REPORT_PARAM]: r }, { replace: true })
   }
   const linkRun = params.get(INPUTS_BOOK.PARAM_GET) === INPUTS_BOOK.GET_VALUE ? params.get(INPUTS_BOOK.PARAM_RUN) : null
   useEffect(() => {
@@ -92,6 +95,12 @@ export default function IntransitStock() {
         <>
           <NoticeBar notice={notice} onClose={() => setNotice(null)} />
           <QcReport canEdit={canEdit} onNotice={onNotice} />
+        </>
+      )}
+      {report === 'dashboard' && (
+        <>
+          <NoticeBar notice={notice} onClose={() => setNotice(null)} />
+          <IntransitDashboard openCsv={openCsv} />
         </>
       )}
       {report === 'b2c' && <>
