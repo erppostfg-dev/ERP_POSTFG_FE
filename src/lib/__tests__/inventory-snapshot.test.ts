@@ -41,6 +41,15 @@ describe('Sheet35(2) -> inventory lines', () => {
     expect(lines[0]).toMatchObject({ sku: 'SKU2', notInMaster: true, soh: 5 })
   })
 
+  it('leaves out Unsynced (quarantined) rows: not stock on hand (2026-12-14)', () => {
+    const { lines } = inventoryFromSheet35(csv(
+      'SKU1,A,Gurgaon,GGN,GGNMWH,SOH,Yes,10,Yes',
+      'SKU1,A,Gurgaon,GGN,GGNMWH,Unsynced,Yes,7,Yes',
+      'SKU2,B,Gurgaon,GGN,GGNMWH,Unsynced,Yes,3,Yes',
+    ))
+    expect(lines.map((l) => [l.sku, l.soh, l.inTransit])).toEqual([['SKU1', 10, 0]])
+  })
+
   it('says which column is missing', () => {
     expect(() => inventoryFromSheet35('SKU Code,Final Units\r\nx,1\r\n')).toThrow(/Split2 SKU/)
   })
