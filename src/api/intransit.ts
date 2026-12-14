@@ -1,7 +1,7 @@
 import { api, ApiError, apiUrl } from './client'
 import { ERROR_CODE } from '../constants/auth'
 import {
-  INPUTS_BOOK, INTRANSIT_ENDPOINT, mailFileName, PEPIMS_CONNECTOR, QC_FLOW, QC_TOTAL_INTRANSIT, type QcFlowType, type QcStatus, type RunStatus, type Source,
+  DASH_ENDPOINTS, INPUTS_BOOK, INTRANSIT_ENDPOINT, mailFileName, PEPIMS_CONNECTOR, QC_FLOW, QC_TOTAL_INTRANSIT, type QcFlowType, type QcStatus, type RunStatus, type Source,
 } from '../constants/intransit'
 import * as P from '../dev/intransitPreview'
 
@@ -613,4 +613,94 @@ export const addToSplit1 = (combos: { combo: string; components: { sku: string; 
 export const downloadCsvFile = (t: CsvTarget) => {
   const qs = new URLSearchParams(dateQs(t)).toString()
   return saveFrom(`${csvBase(t)}/download${qs ? `?${qs}` : ''}`, t.kind === 'sheet' ? `${t.name}_run${t.runId}.csv` : t.name)
+}
+
+// ---- In-transit Dashboard (POST_FG /intransit/dashboard/..., 2026-12-13) ---------------------------------------------
+
+/** The final build shown for a day: the newest final build on or before it (Day = the report's day, as_of). */
+export interface DashShown { day: string; runId: string; finishedAt: string | null }
+
+/** GET /intransit/dashboard/day b2c: the B2C build's stored figures. */
+export interface DashDayB2c {
+  shown: DashShown | null
+  /** The asked day has no final build: an earlier one is shown. */
+  latestMissing: boolean
+  /** Summary_Dashboard rows (Final Status, Shipments, Total Units, Updated Qty, Intransit?). */
+  summary: Record<string, string | number>[]
+  whSummary: WhSummaryRow[]
+  whSummaryUnsynced: WhSummaryRow[] | null
+  sheetRows: Record<string, number>
+  warnings: string[]
+  inputsEarlier: { name: string; date: string }[]
+  fetchedErrors: { source: string; error: string }[]
+}
+
+/** A sheet a B2B build saved beside its workbook (sheets/*.csv.gz; builds from the dashboard release on). */
+export interface DashFile { name: string; key: string; etag: string; size: number }
+
+/** GET /intransit/dashboard/day b2b: the B2B build's stored figures. */
+export interface DashDayB2b {
+  shown: DashShown | null
+  latestMissing: boolean
+  channels: QcChannelRow[]
+  sheetRows: Record<string, number>
+  inputsUsed: QcInputUsed[]
+  /** How each portal report ended in the build (result.portals). */
+  portals: { portal: string; report: string; status: QcPortalStatus | string }[] | null
+  warnings: string[]
+  files: DashFile[]
+}
+
+export interface DashDay { requested: string; b2c: DashDayB2c; b2b: DashDayB2b }
+
+/** A rule change drawn on the trend (POST_FG DASH_RULE_CHANGES): kind report = B2C, qc_report = B2B. */
+export interface DashMarker { kind: string; day: string; text: string }
+
+export interface DashTrendB2c {
+  runId: string
+  units: number
+  gmv: number
+  cogs: number
+  byWh: WhSummaryRow[]
+  unsyncedUnits: number | null
+  issues: Record<string, number>
+}
+export interface DashTrendChannel { channel: string; units: number; gmv: number; cogs: number; soh: number; totalIntransit: number }
+export interface DashTrendB2b {
+  runId: string
+  units: number
+  gmv: number
+  cogs: number
+  soh: number
+  totalIntransit: number
+  /** Units per flow Stock Type; null before the flow layout (2026-12-11). */
+  flow: Record<string, number> | null
+  byChannel: DashTrendChannel[]
+  issues: Record<string, number>
+}
+export interface DashTrendDay { day: string; b2c: DashTrendB2c | null; b2b: DashTrendB2b | null }
+/** GET /intransit/dashboard/trend?days=: each day's final builds' totals (null = none that day: a gap). */
+export interface DashTrend { from: string; to: string; markers: DashMarker[]; days: DashTrendDay[] }
+
+export const getDashDay = (date: string, signal?: AbortSignal) =>
+  pv() ? P.previewDashDay(date) : api<DashDay>(`${E}${DASH_ENDPOINTS.DAY}?date=${date}`, { signal })
+export const getDashTrend = (days: number, signal?: AbortSignal) =>
+  pv() ? P.previewDashTrend(days) : api<DashTrend>(`${E}${DASH_ENDPOINTS.TREND}?days=${days}`, { signal })
+
+/** GET /intransit/dashboard/brands: CSV SKU Code, Brand, Brand from; 'not-modified' when `etag` is still current. */
+export async function getDashBrands(etag: string | null, signal?: AbortSignal): Promise<{ text: string; etag: string } | 'not-modified'> {
+  if (pv()) return P.previewDashBrands()
+  let res: Response
+  try {
+    res = await fetch(apiUrl(`${E}${DASH_ENDPOINTS.BRANDS}`), { credentials: 'include', signal, headers: etag ? { 'If-None-Match': `"${etag}"` } : {} })
+  } catch (err) {
+    if ((err as Error).name === 'AbortError') throw err
+    throw new ApiError(0, ERROR_CODE.NETWORK, 'Cannot reach the server')
+  }
+  if (res.status === 304) return 'not-modified'
+  if (!res.ok) {
+    const e = (await res.json().catch(() => null))?.error
+    throw new ApiError(res.status, e?.code ?? `HTTP_${res.status}`, e?.message ?? res.statusText, e?.details)
+  }
+  return { text: await res.text(), etag: (res.headers.get('ETag') ?? '').replace(/"/g, '').replace(/^W\//, '') }
 }
