@@ -1,12 +1,13 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { D2cGate } from '../../../api/d2cTransfers'
-import { Bot, ChevronDown, ChevronRight, FileText, Mail, PackagePlus } from 'lucide-react'
+import { AlertTriangle, Bot, ChevronDown, ChevronRight, FileText, Mail, PackagePlus } from 'lucide-react'
+import { Button } from '../../../components/ui'
 import { fmtDateTime } from './format'
 import { OpenSaleMail } from './OpenSaleMail'
 import { UniwareLogin } from './UniwareLogin'
 import { AutoReport } from './AutoReport'
 import {
-  REPORT_DAYS, useAutoInwardSummary, useAutoReport, useInvoicePdfSummary, useOpenSaleRecord, useOpenSaleSummary, type JobSummary, type JobTone,
+  REPORT_DAYS, useAutoInwardSummary, useAutoReport, useInvoicePdfSummary, useOpenSaleRecord, useOpenSaleSummary, useSession, type JobSummary, type JobTone,
 } from './jobSummary'
 
 /*
@@ -60,6 +61,7 @@ export function AutomationStrip({ editor, gate, onOpen }: { editor: boolean; gat
   const auto = useAutoInwardSummary()
   const last = useOpenSaleRecord().data?.mails[0]
   const r = useAutoReport().data
+  const s = useSession().data
   const jobs = [mail, auto, pdf]
   const dry = jobs.filter((j) => j.dry)
   const reason = dry.find((j) => j.dryReason)?.dryReason
@@ -72,6 +74,16 @@ export function AutomationStrip({ editor, gate, onOpen }: { editor: boolean; gat
 
   return (
     <section aria-label="Automation" className="space-y-2">
+      {s?.needsConnect && s.waitingPdfs > 0 && (
+        <div role="alert" className="flex flex-wrap items-center gap-2 rounded-[var(--radius)] border border-crit/30 bg-crit-soft px-3 py-2 text-[12.5px] text-crit">
+          <AlertTriangle className="size-4 shrink-0" />
+          <span className="min-w-0 flex-1">
+            <span className="font-semibold">{s.connected && s.stale ? `Uniware login expired ${fmtDateTime(s.staleSince)}` : 'Uniware is not connected'}</span>
+            : {s.waitingPdfs} invoice PDFs are waiting.{!editor && ' Ask a D2C editor to press Connect Uniware.'}
+          </span>
+          {editor && <Button variant="primary" onClick={() => setDialog('login')}>Connect Uniware</Button>}
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <button type="button" onClick={fold} aria-expanded={!folded}
           className="inline-flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-wide text-ink-600 hover:text-ink-900">
@@ -106,7 +118,7 @@ export function AutomationStrip({ editor, gate, onOpen }: { editor: boolean; gat
               <Metric label="made by hand" value={n(r?.autoCounts.hand)} />
               <Metric label="missed" value={missed} tone={missed ? 'crit' : 'ok'} />
             </>}
-            foot={<span className="truncate">{auto.text}{r?.autoCounts.waiting ? ` · ${r.autoCounts.waiting} waiting for picklist` : ''}</span>} />
+            foot={<span className="truncate">{auto.text}{r?.autoCounts.waiting ? ` · ${r.autoCounts.waiting} waiting for picklist` : ''}{r?.autoCounts.blocked ? ` · ${r.autoCounts.blocked} blocked by setup` : ''}</span>} />
 
           <Card icon={<FileText className="size-3.5" />} title="Invoice PDFs on inward POs" s={pdf} onOpen={() => setDialog('report-pdfs')}
             metrics={<>

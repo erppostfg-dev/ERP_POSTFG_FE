@@ -23,8 +23,10 @@ type Show = 'all' | 'problems'
 
 const PDF_TONE: Record<D2cPdfRow['status'], 'ok' | 'warn'> = { attached: 'ok', missing: 'warn' }
 const PDF_TEXT: Record<D2cPdfRow['status'], string> = { attached: 'PDF on', missing: 'missing' }
-const AUTO_TONE: Record<D2cAutoRow['status'], 'ok' | 'info' | 'crit' | 'neutral'> = { auto: 'ok', hand: 'info', missed: 'crit', waiting: 'neutral' }
-const AUTO_TEXT: Record<D2cAutoRow['status'], string> = { auto: 'made by tool', hand: 'made by hand', missed: 'missed', waiting: 'waiting' }
+const AUTO_TONE: Record<D2cAutoRow['status'], 'ok' | 'info' | 'crit' | 'warn' | 'neutral'> = { auto: 'ok', hand: 'info', missed: 'crit', waiting: 'neutral', blocked: 'warn' }
+const AUTO_TEXT: Record<D2cAutoRow['status'], string> = { auto: 'made by tool', hand: 'made by hand', missed: 'missed', waiting: 'waiting', blocked: 'blocked (setup)' }
+/** Shown under "only missed": missed, and blocked by setup (vendor code missing on the route; made by itself once fixed). */
+const autoProblem = (x: D2cAutoRow) => x.status === 'missed' || x.status === 'blocked'
 const DAYS = [7, 30, 90]
 const PDF_OUTCOME: Record<string, string> = { attached: 'PDF put on', already: 'already there', failed: 'failed', skipped: 'not sent' }
 
@@ -60,7 +62,7 @@ export function AutoReport({ editor, gate, onOpen, open, onClose, start }: {
   const setOpen = (v: boolean) => { if (!v) onClose() }
 
   const pdfs = useMemo(() => (r?.pdfs ?? []).filter((x) => show === 'all' || x.status === 'missing'), [r, show])
-  const auto = useMemo(() => (r?.auto ?? []).filter((x) => show === 'all' || x.status === 'missed'), [r, show])
+  const auto = useMemo(() => (r?.auto ?? []).filter((x) => show === 'all' || autoProblem(x)), [r, show])
 
   const th = 'sticky top-0 bg-alt px-2 py-1.5 text-left text-[11px] font-semibold uppercase tracking-wide text-ink-600'
   const td = 'border-t border-line px-2 py-1.5 align-top'
@@ -127,12 +129,12 @@ export function AutoReport({ editor, gate, onOpen, open, onClose, start }: {
           <div className="flex flex-wrap items-center gap-3">
             <SubTabs value={tab} onChange={changeTab} tabs={[
               { key: 'pdfs', label: 'Invoice PDFs', count: r?.pdfCounts.missing ?? 0, danger: !!r?.pdfCounts.missing },
-              { key: 'auto', label: 'Auto inward PO', count: r?.autoCounts.missed ?? 0, danger: !!r?.autoCounts.missed },
+              { key: 'auto', label: 'Auto inward PO', count: (r?.autoCounts.missed ?? 0) + (r?.autoCounts.blocked ?? 0), danger: !!r?.autoCounts.missed },
             ]} />
             <span className="flex-1" />
             <label className="inline-flex items-center gap-1 text-ink-600">
               <input type="checkbox" checked={show === 'problems'} onChange={(e) => setShow(e.target.checked ? 'problems' : 'all')} className="size-3.5 accent-[var(--color-primary)]" />
-              only {tab === 'pdfs' ? 'missing' : 'missed'}
+              only {tab === 'pdfs' ? 'missing' : 'missed / blocked'}
             </label>
             <select value={days} onChange={(e) => setDays(Number(e.target.value))} className="rounded-md border border-line bg-surface px-2 py-1">
               {DAYS.map((d) => <option key={d} value={d}>last {d} days</option>)}
@@ -197,14 +199,14 @@ export function AutoReport({ editor, gate, onOpen, open, onClose, start }: {
           {r && tab === 'auto' && (
             <>
               <div className="text-ink-600">
-                {r.autoCounts.auto ?? 0} made by the tool · {r.autoCounts.hand ?? 0} by hand · {r.autoCounts.missed ?? 0} missed · {r.autoCounts.waiting ?? 0} waiting
+                {r.autoCounts.auto ?? 0} made by the tool · {r.autoCounts.hand ?? 0} by hand · {r.autoCounts.missed ?? 0} missed · {r.autoCounts.blocked ?? 0} blocked by setup · {r.autoCounts.waiting ?? 0} waiting
                 {!r.autoMode.live && <> · <Badge tone="info">DRY RUN</Badge> {r.autoMode.reason}</>}
               </div>
               <div className="max-h-[55vh] overflow-auto rounded-[var(--radius)] border border-line">
                 <table className="w-full text-[12px]">
                   <thead><tr>{boxHead}<th className={th}>Transfer</th><th className={th}>Package</th><th className={th}>Status</th><th className={th}>From → To</th><th className={`${th} text-right`}>Units</th><th className={th}>Inward PO</th><th className={th}>Result</th><th className={th}>Why</th></tr></thead>
                   <tbody>
-                    {!auto.length && <tr><td colSpan={9} className="px-2 py-6 text-center text-ink-400">{show === 'problems' ? 'Nothing missed.' : 'No same-city package in this period.'}</td></tr>}
+                    {!auto.length && <tr><td colSpan={9} className="px-2 py-6 text-center text-ink-400">{show === 'problems' ? 'Nothing missed or blocked.' : 'No same-city package in this period.'}</td></tr>}
                     {auto.map((x) => (
                       <tr key={x.invoiceId}>
                         {box(x.invoiceId, x.status === 'missed')}
