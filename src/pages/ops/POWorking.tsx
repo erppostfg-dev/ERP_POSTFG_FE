@@ -1,135 +1,647 @@
 import { useMemo, useState } from 'react'
-import { SlidersHorizontal, Truck } from 'lucide-react'
-import { Badge, Button, Drawer, PageTitle, SubTabs } from '../../components/ui'
-import { DataGrid, FilterPanel, PrimaryBtn, SectionToolbar, exportRows, inputCls, useSection, type FilterDef } from '../../components/kit'
+import type { ReactNode } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { AlertTriangle, CheckCheck, Clock, Gavel, Inbox, Boxes, IndianRupee, Info, Plane, RefreshCw, Sparkles, TrainFront, Truck } from 'lucide-react'
+import { acceptOpwRecommended, getOpwEnginePo, getOpwEngineStatus, listOpwOpenPos, runOpwEngine, type OpwEngineStatus, type OpwOpenPo, type OpwOpenPos } from '../../api/poWorking'
+import { Button, Card, Drawer, PageTitle } from '../../components/ui'
+import { DataGrid, FilterPanel, SectionToolbar, exportRows, exportRowsExcel, useSection, type FilterDef } from '../../components/kit'
 import { Reveal } from '../../components/shell'
-import {
-  CITIES, FACILITIES, OPS_CHANNELS, SHIPMENTS, ST_WAREHOUSE, TRANSPORTERS, daysUntil, fmtDate, shipmentCriticality, type ColKind, type Shipment,
-} from '../../lib/ops'
-import { useUrlParam } from '../../lib/urlState'
+import { OPW_DEADLINE_LABEL, OPW_FINAL_TEXT as F, OPW_OPTION_LABEL, OPW_PACK_STAGE, OPW_PACK_TEXT as PK, OPW_PO_TEXT as T, OPW_RECO_TEXT as RT, OPW_TAG, opwOptionText } from '../../constants/poWorking'
 import { PATHS, PO_WORKING_TAB_LABEL, PO_WORKING_TAB_PARAM, PO_WORKING_TABS, type PoWorkingTab } from '../../constants/pages'
-import ShortSkus from './ShortSkus'
+import { errorText } from '../../lib/friendlyError'
+import { finalState, OPW_KEYS, useCanEditOpw } from '../../lib/opwFinal'
+import { fmtDate, statusTone, type ColKind } from '../../lib/ops'
+import { useUrlParam } from '../../lib/urlState'
+import { AccuracyCard, ActivityLog, FinalCell, FinalFact, TakeActionModal } from './OpwFinalAction'
+import OpwCapacity from './OpwCapacity'
+import OpwMasters from './OpwMasters'
+import { PackagesPanel, StageBadge } from './OpwPackages'
+import OpwSkuShort from './OpwSkuShort'
+import OpwStock from './OpwStock'
+import { OpwAttention, OpwBadge as Badge, OpwChip, OpwEmpty, OpwHeading, OpwHelp, OpwLabel, OpwLoading, OpwNote, OpwSummary, OpwFade, OpwTabs, type OpwTone } from './OpwUi'
 
-type Row = Shipment & { priority: number; crit: 'Critical' | 'High' | 'Medium' | 'Low'; score: number; dLeft: number | null }
-const CRIT_TONE = { Critical: 'crit', High: 'warn', Medium: 'info', Low: 'neutral' } as const
+/*
+ * Step 4 (2026-12-07): each row carries the engine's latest answer (tag, recommended option, what can go, loss); the
+ * Recommendations card shows the run and runs it again (editors); the drawer shows the PO's day-by-day stock, every option
+ * with its loss, the SKU split and the rules still missing in Masters & settings.
+ *
+ * Open PO Working (2026-12-07): the design's PO Working screen (PM's .make, figma-make-postfg-erp/src/pages/ops/POWorking.tsx)
+ * on real data. PO level = open POs from PO Overview (GET /po-working/open-pos, read only): deadline in the agreed order
+ * (appointment -> first appointment -> PO expiry -> PO date + closing TAT) and critical dispatch = deadline - lane days.
+ * What needs the engine (fulfillable tags, recommendations, loss, final actions, packages) shows "—" / a locked button
+ * with the step it comes in; nothing is invented. Our own tabs Daily stock + Masters & settings stay.
+ */
 
-const COLS: [string, keyof Row, ColKind][] = [
-  ['PO Number', 'poNumber', 'mono'], ['UID', 'uid', 'mono'], ['Channel', 'channel', 'text'], ['Location', 'location', 'text'], ['Facility', 'facility', 'mono'],
-  ['Updated Qty', 'updatedQty', 'num'], ['Updated PoValue', 'updatedPoValue', 'money'], ['Current Appt', 'currentApptDate', 'date'],
-  ['Status (Warehouse)', 'statusWarehouse', 'status'], ['Status (Logistics)', 'statusLogistics', 'status'], ['Transporter', 't1', 'text'],
-  ['Rates/kg', 'ratePerKg', 'money'], ['Remarks (Planning)', 'remarksPlanning', 'text'],
-]
+type Row = OpwOpenPo & { stageText: string; poTypeText: string; deadlineText: string; laneText: string; tagText: string; recText: string; finalText: string; finalState: string; overrideReason: string }
+/** Tags with nothing to decide (backend: no final action). */
+const NO_ACTION_TAGS = ['done', 'not_mother']
+/** Tags a person still has to decide on. */
+const ACTION_TAGS = ['ready', 'hold', 'transfer', 'short', 'at_risk', 'late'] as const
+/** Decisions that still need a person: none yet, or the old one no longer fits. */
+const DECIDE_STATES = [F.STATE.NONE, F.STATE.STALE, F.STATE.HOLD_PASSED] as const
+const needsDecision = (r: Row) => !!r.engine && !NO_ACTION_TAGS.includes(r.engine.tag) && (DECIDE_STATES as readonly string[]).includes(r.finalState)
+/** Nothing to do on this row (done in Uniware, not a mother warehouse, or decided): it steps back in the table. */
+const isQuiet = (r: Row) => (!!r.engine && NO_ACTION_TAGS.includes(r.engine.tag)) || r.finalState === F.STATE.ACCEPTED || r.finalState === F.STATE.OVERRIDDEN
 
-/** Open PO Working (renamed 2026-12-01) with SKUs Short as its second tab (was its own page; layout to be designed later, user). */
-export default function POWorking({ prio, setPrio }: { prio: Record<string, number>; setPrio: (p: Record<string, number>) => void }) {
+const OPEN_KEY = OPW_KEYS.OPEN
+const ENGINE_KEY = OPW_KEYS.ENGINE
+const NOT_RUN = 'Not run'
+/** ?po=<uid> opens that PO's drawer (from Table capacity). */
+const PO_PARAM = 'po'
+const DAY_MS = 86_400_000
+const WORKING_STATUSES = ['Picking', 'Packed', 'RTS', 'Label Pending']
+const fmtShort = (d: string | null) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: 'UTC' }) : '—')
+const num = (v: number) => v.toLocaleString('en-IN')
+const inrShort = (v: number) => (v >= 1e7 ? `₹${(v / 1e7).toFixed(2)} Cr` : v >= 1e5 ? `₹${(v / 1e5).toFixed(2)} L` : `₹${num(Math.round(v))}`)
+const daysTo = (d: string, today: string) => Math.round((Date.parse(`${d}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / DAY_MS)
+
+export default function POWorking() {
   const tabs = Object.values(PO_WORKING_TABS)
   const [tab, setTab] = useUrlParam<PoWorkingTab>(PATHS.PO_WORKING, PO_WORKING_TAB_PARAM, (v) => (tabs as string[]).includes(v), PO_WORKING_TABS.POS)
+  const open = useQuery({ queryKey: OPEN_KEY, queryFn: ({ signal }) => listOpwOpenPos(signal) })
+  // step 8: a PO picked on another tab (Table capacity) opens in the PO level drawer
+  const [openUid, setOpenUid] = useUrlParam<string>(PATHS.PO_WORKING, PO_PARAM, (v) => /^\d{1,10}$/.test(v), '')
+  const count = open.data?.rows.length
+
   return (
-    <div className="space-y-5">
-      <SubTabs value={tab} onChange={setTab} tabs={tabs.map((k) => ({ key: k, label: PO_WORKING_TAB_LABEL[k] }))} />
-      {tab === PO_WORKING_TABS.SKUS_SHORT ? <ShortSkus priority={prio} /> : <OpenPos prio={prio} setPrio={setPrio} />}
+    <div className="opw space-y-6">
+      <PageTitle title={T.TITLE} sub={T.SUB} />
+
+      <div className="grid gap-3 lg:grid-cols-[1fr_auto]">
+        <RecoCard today={open.data?.today ?? null} />
+        <AccuracyCard />
+      </div>
+
+      <OpwTabs value={tab} onChange={setTab} tabs={tabs.map((k) => ({ key: k, label: PO_WORKING_TAB_LABEL[k], count: k === PO_WORKING_TABS.POS ? count : undefined }))} />
+
+      <div key={tab} className="opw-enter">
+        {tab === PO_WORKING_TABS.MASTERS ? <OpwMasters />
+          : tab === PO_WORKING_TABS.STOCK ? <OpwStock />
+            : tab === PO_WORKING_TABS.SKUS_SHORT ? <OpwSkuShort />
+              : tab === PO_WORKING_TABS.CAPACITY ? <OpwCapacity onOpenPo={(uid) => { setOpenUid(String(uid)); setTab(PO_WORKING_TABS.POS) }} />
+                : open.error ? <OpwNote tone="crit" icon={<AlertTriangle />}>{errorText(open.error)}</OpwNote>
+                  : !open.data ? <OpwLoading />
+                    : <POLevel data={open.data} openUid={openUid} onClosePo={() => setOpenUid('')} />}
+      </div>
     </div>
   )
 }
 
-function OpenPos({ prio, setPrio }: { prio: Record<string, number>; setPrio: (p: Record<string, number>) => void }) {
-  const [edits, setEdits] = useState<Record<string, Partial<Shipment>>>({})
-  const [prioOpen, setPrioOpen] = useState(false)
+// ---- PO level ---------------------------------------------------------------------------------------------------------
+function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: string; onClosePo: () => void }) {
+  const today = data.today
+  const qc = useQueryClient()
+  const canEdit = useCanEditOpw()
+  const [whF, setWhF] = useState('All')
   const [sel, setSel] = useState<Row | null>(null)
-
-  const rows: Row[] = useMemo(
-    () => SHIPMENTS.filter((s) => !['Delivered', 'Closed', 'Cancelled'].includes(s.status))
-      .map((s) => ({ ...s, ...edits[s.uid] }))
-      .map((s) => { const p = prio[s.channel] ?? 3; const c = shipmentCriticality(s, p); return { ...s, priority: p, crit: c.level, score: c.score, dLeft: daysUntil(s.currentApptDate) } })
-      .sort((a, b) => b.score - a.score),
-    [prio, edits],
-  )
-  const s = useSection<Row>(rows, ['poNumber', 'uid', 'channel'])
-  const counts = { Critical: rows.filter((r) => r.crit === 'Critical').length, High: rows.filter((r) => r.crit === 'High').length }
-
+  const [acting, setActing] = useState<Row | null>(null)
+  const [ticked, setTicked] = useState<Set<string>>(new Set())
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [bulkNote, setBulkNote] = useState('')
+  const mothers = data.warehouses.filter((w) => w.isMother && w.code).map((w) => w.code)
+  const canAct = (r: Row) => canEdit && !!data.engineRunId && !!r.engine && !NO_ACTION_TAGS.includes(r.engine.tag)
+  const acceptTicked = async () => {
+    if (!data.engineRunId) return
+    setBulkBusy(true); setBulkNote('')
+    try {
+      const res = await acceptOpwRecommended(data.engineRunId, [...ticked].map(Number))
+      setBulkNote(F.ACCEPT_DONE(res.saved, res.skipped.length)); setTicked(new Set())
+      void qc.invalidateQueries({ queryKey: OPEN_KEY }); void qc.invalidateQueries({ queryKey: OPW_KEYS.ACCURACY })
+    } catch (e) { setBulkNote(errorText(e)) } finally { setBulkBusy(false) }
+  }
+  const all: Row[] = useMemo(() => data.rows.map((r) => ({
+    ...r, poTypeText: r.poType ?? 'Not set', deadlineText: OPW_DEADLINE_LABEL[r.deadlineSource] ?? r.deadlineSource, laneText: r.laneMode ?? 'No lane',
+    // a PO with no answer while a run exists came in after that run (step 6: awaiting recommendation)
+    tagText: r.engine ? OPW_TAG[r.engine.tag]?.label ?? r.engine.tag : data.engineRunId ? RT.AWAITING : NOT_RUN,
+    recText: r.engine?.recommended ? OPW_OPTION_LABEL[r.engine.recommended] ?? r.engine.recommended : r.engine ? 'None' : data.engineRunId ? RT.AWAITING : NOT_RUN,
+    // step 7: the final action (a record only)
+    finalText: r.final ? OPW_OPTION_LABEL[r.final.action] ?? r.final.action : F.NOT_DECIDED,
+    finalState: finalState(r.final),
+    overrideReason: r.final?.isOverride ? r.final.reason ?? '' : '',
+    // step 9: stage from Uniware (read only)
+    stageText: OPW_PACK_STAGE[r.pack.stage]?.label ?? r.pack.stage,
+  })), [data])
+  const rows = useMemo(() => (whF === 'All' ? all : all.filter((r) => (r.warehouse ?? '') === whF)), [all, whF])
+  const shown = sel ?? (openUid ? all.find((x) => String(x.uid) === openUid) ?? null : null)
+  const sec = useSection<Row>(rows, ['poNumber', 'channel', 'location', 'city', 'saleOrderCode'])
+  const opts = (k: 'channel' | 'group' | 'poTypeText' | 'status' | 'laneText') => [...new Set(all.map((r) => r[k]).filter(Boolean))].sort()
   const defs: FilterDef[] = [
-    { key: 'crit', label: 'Criticality', type: 'multi', options: ['Critical', 'High', 'Medium', 'Low'] },
-    { key: 'channel', label: 'Channel', type: 'multi', options: OPS_CHANNELS },
-    { key: 'facility', label: 'Facility', type: 'multi', options: FACILITIES },
-    { key: 'location', label: 'Location', type: 'multi', options: CITIES },
-    { key: 'statusWarehouse', label: 'Status Warehouse', type: 'multi', options: ST_WAREHOUSE },
-    { key: 't1', label: 'Transporter', type: 'multi', options: TRANSPORTERS },
-    { key: 'currentApptDateFrom', label: 'Appt From', type: 'date' }, { key: 'currentApptDateTo', label: 'Appt To', type: 'date' },
+    { key: 'tagText', label: 'Tag', type: 'multi', options: [...new Set(all.map((r) => r.tagText))].sort() },
+    { key: 'recText', label: 'Recommended', type: 'multi', options: [...new Set(all.map((r) => r.recText))].sort() },
+    { key: 'finalText', label: F.FILTER_FINAL, type: 'multi', options: [...new Set(all.map((r) => r.finalText))].sort() },
+    { key: 'finalState', label: F.FILTER_STATE, type: 'multi', options: Object.values(F.STATE) },
+    { key: 'stageText', label: PK.FILTER, type: 'multi', options: Object.values(OPW_PACK_STAGE).map((x) => x.label) },
+    { key: 'channel', label: 'Channel', type: 'multi', options: opts('channel') },
+    { key: 'group', label: 'Group', type: 'multi', options: opts('group') },
+    { key: 'poTypeText', label: 'PO type', type: 'multi', options: opts('poTypeText') },
+    { key: 'status', label: 'Status', type: 'multi', options: opts('status') },
+    { key: 'deadlineText', label: 'Date from', type: 'multi', options: Object.values(OPW_DEADLINE_LABEL) },
+    { key: 'laneText', label: 'Lane mode', type: 'multi', options: opts('laneText') },
+    { key: 'criticalDispatchFrom', label: 'Critical dispatch from', type: 'date' }, { key: 'criticalDispatchTo', label: 'Critical dispatch to', type: 'date' },
+    { key: 'poDateFrom', label: 'PO date from', type: 'date' }, { key: 'poDateTo', label: 'PO date to', type: 'date' },
+  ]
+  const f = sec.filtered
+  const due = f.filter((r) => r.criticalDispatch && r.criticalDispatch <= today).length
+  const working = f.filter((r) => WORKING_STATUSES.includes(r.status)).length
+  const ran = f.some((r) => r.engine)
+  const ready = f.filter((r) => r.engine?.tag === 'ready')
+  const partial = f.filter((r) => r.engine && ['hold', 'transfer', 'short'].includes(r.engine.tag))
+  const lossSum = f.reduce((a, r) => a + (r.engine?.lossValue ?? 0), 0)
+  const atRisk = f.filter((r) => r.engine && ['at_risk', 'late'].includes(r.engine.tag)).length
+  const lossPos = f.filter((r) => (r.engine?.lossValue ?? 0) > 0).length
+  const toDecide = f.filter(needsDecision).length
+  // a tile of the attention strip filters the list to its rows; pressed again = those filters off
+  const isOn = (patch: Record<string, unknown>) => Object.entries(patch).every(([k, v]) => JSON.stringify(sec.filters[k]) === JSON.stringify(v))
+  const toggle = (patch: Record<string, unknown>) => {
+    const rest = Object.fromEntries(Object.entries(sec.filters).filter(([k]) => !(k in patch)))
+    sec.setFilters((isOn(patch) ? rest : { ...rest, ...patch }) as typeof sec.filters)
+  }
+  const DUE = { criticalDispatchTo: today }
+  const DECIDE = { finalState: [...DECIDE_STATES], tagText: ACTION_TAGS.map((k) => OPW_TAG[k].label) }
+  const RISK = { tagText: [OPW_TAG.at_risk.label, OPW_TAG.late.label] }
+  const notRun = { value: 'Not run yet', count: 1, hint: T.RECO_BUTTON }
+
+  const cols: [string, keyof Row, ColKind][] = [
+    ['Critical dispatch', 'criticalDispatch', 'date'], ['PO number', 'poNumber', 'mono'], ['PO date', 'poDate', 'date'],
+    ['Channel', 'channel', 'text'], ['Location', 'location', 'text'], ['Warehouse', 'warehouse', 'mono'],
+  ]
+  const exportCols: [string, keyof Row, ColKind][] = [
+    ...cols, ['Status', 'status', 'text'], ['Group', 'group', 'text'], ['PO type', 'poTypeText', 'text'], ['City', 'city', 'text'], ['Rate city', 'rateCity', 'text'],
+    ['Deadline', 'deadline', 'date'], ['Deadline from', 'deadlineText', 'text'], ['Current appointment', 'currentAppointment', 'date'],
+    ['First appointment (COPT)', 'firstAppointment', 'date'], ['PO expiry', 'expiry', 'date'], ['Closing TAT (days)', 'closingTatDays', 'num'],
+    ['Lane mode', 'laneText', 'text'], ['Lane days', 'laneDays', 'num'], ['Ordered qty', 'orderedQty', 'num'], ['Ordered value', 'orderedValue', 'money'],
+    ['Lines', 'lines', 'num'], ['Sale order', 'saleOrderCode', 'mono'], ['Tag', 'tagText', 'text'], ['Recommended', 'recText', 'text'],
+    ['Final action', 'finalText', 'text'], ['Decision', 'finalState', 'text'], ['Override reason', 'overrideReason', 'text'],
+    ['Stage (Uniware)', 'stageText', 'text'], ['Pick list no', 'pickListNo', 'mono'],
   ]
 
   return (
     <div className="space-y-5">
-      <PageTitle title="Open PO Working" sub={<>All active POs until delivered · ranked by appointment urgency × channel priority · <span className="text-crit">{counts.Critical} critical</span>, {counts.High} high</>} />
+      <OpwAttention items={[
+        { key: 'due', tone: 'crit', icon: <Clock />, value: num(due), count: due, label: 'Due today or overdue', hint: 'critical dispatch has come: send or decide now', onClick: () => toggle(DUE), active: isOn(DUE) },
+        { key: 'decide', tone: ran ? 'warn' : 'neutral', icon: <Gavel />, label: 'Need your decision', ...(ran ? { value: num(toDecide), count: toDecide, hint: 'recommendation ready, no final action yet', onClick: () => toggle(DECIDE), active: isOn(DECIDE) } : notRun) },
+        { key: 'risk', tone: ran ? 'crit' : 'neutral', icon: <AlertTriangle />, label: 'At risk or late', ...(ran ? { value: num(atRisk), count: atRisk, hint: 'cannot reach the minimum fill in time', onClick: () => toggle(RISK), active: isOn(RISK) } : notRun) },
+        { key: 'loss', tone: ran ? 'crit' : 'neutral', icon: <IndianRupee />, label: 'Expected loss', ...(ran ? { value: inrShort(lossSum), count: lossSum > 0 ? 1 : 0, hint: `on ${num(lossPos)} POs, after the recommended actions` } : notRun) },
+      ]} />
+      <OpwSummary items={[
+        { label: 'open POs', value: num(f.length) },
+        { label: 'open value', value: inrShort(f.reduce((a, r) => a + r.orderedValue, 0)), title: `${num(f.reduce((a, r) => a + r.orderedQty, 0))} units` },
+        { label: 'ready to send', value: ran ? `${num(ready.length)} · ${inrShort(ready.reduce((a, r) => a + (r.engine?.sendValue ?? 0), 0))}` : '—' },
+        { label: 'hold / transfer / short', value: ran ? num(partial.length) : '—' },
+        { label: 'picking / packed', value: num(working) },
+      ]} />
 
-      <SectionToolbar q={s.q} setQ={s.setQ} placeholder="Search PO number, UID, channel…" filtersOpen={s.open} onToggleFilters={() => s.setOpen(!s.open)} activeFilters={s.active}
-        entity="PO Working updates" onExport={(e) => exportRows('po_working', e, COLS, s.filtered)}
-        extra={<Button icon={<SlidersHorizontal className="size-3.5" />} onClick={() => setPrioOpen(true)}>Channel priority</Button>}
-        primary={<PrimaryBtn icon={<Truck className="size-4" />}>Bulk logistics update</PrimaryBtn>} />
-      <Reveal open={s.open}><FilterPanel defs={defs} value={s.filters} onApply={s.setFilters} onClose={() => s.setOpen(false)} /></Reveal>
+      <SectionToolbar q={sec.q} setQ={sec.setQ} placeholder={T.SEARCH} filtersOpen={sec.open} onToggleFilters={() => sec.setOpen(!sec.open)} activeFilters={sec.active}
+        entity="Open PO Working" hideUpload
+        onExport={(e) => (e === 'xls' ? exportRowsExcel(`open_po_working_${today}`, exportCols, f) : exportRows(`open_po_working_${today}`, e, exportCols, f))}
+        extra={<InfoTip label={T.RULES_LABEL}><Rules maxAge={data.maxAgeDays} /></InfoTip>} />
+      <Reveal open={sec.open}><FilterPanel defs={defs} value={sec.filters} onApply={sec.setFilters} onClose={() => sec.setOpen(false)} /></Reveal>
 
-      <DataGrid pageSizeKey="po-working" cols={COLS} rows={s.filtered} rowKey={(r) => r.uid} onRowClick={setSel}
-        rowClass={(r) => (r.crit === 'Critical' ? '[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-crit)]' : '')}
-        trailing={[
-          { label: 'Criticality', render: (r) => <Badge tone={CRIT_TONE[r.crit]}>{r.crit}</Badge> },
-          { label: 'Appt in', render: (r) => r.dLeft === null ? <span className="text-warn">Not booked</span> : <span className={`tnum ${r.dLeft <= 1 ? 'text-crit' : 'text-ink-600'}`}>{r.dLeft <= 0 ? 'Today/overdue' : `${r.dLeft}d`}</span> },
-          { label: 'Priority', render: (r) => <span className="tnum font-medium">{r.priority}</span> },
-        ]}
-        rowMenu={(r) => [{ label: 'Add remark', onClick: () => setSel(r) }, { label: 'Change appointment', onClick: () => setSel(r) }, { label: 'Logistics update', onClick: () => setSel(r) }]} />
-
-      {prioOpen && (
-        <Drawer open onClose={() => setPrioOpen(false)} title="Channel priority" sub="Order channels by priority — 1 is served first. Same number = equal priority. Changes recompute criticality instantly and are logged to Approvals."
-          footer={<Button variant="primary" onClick={() => setPrioOpen(false)}>Done</Button>}>
-          <div className="divide-y divide-line">
-            {[...OPS_CHANNELS].sort((a, b) => (prio[a] ?? 99) - (prio[b] ?? 99)).map((c) => (
-              <div key={c} className="flex items-center gap-3 py-2.5">
-                <span className="tnum flex size-7 items-center justify-center rounded-full bg-primary-soft text-[12px] font-semibold text-primary">{prio[c]}</span>
-                <span className="flex-1 text-[13px] font-medium">{c}</span>
-                <span className="text-[12px] text-ink-400">Order</span>
-                <input type="number" min={1} max={OPS_CHANNELS.length} value={prio[c] ?? ''} onChange={(e) => setPrio({ ...prio, [c]: Math.max(1, Number(e.target.value) || 1) })} className={`${inputCls} tnum w-20 text-center`} />
-              </div>
-            ))}
-          </div>
-        </Drawer>
+      <div className="flex flex-wrap items-center gap-2">
+        <OpwLabel className="mr-1">Warehouse</OpwLabel>
+        {[{ code: 'All', count: all.length, isMother: true }, ...data.warehouses].map((w) => (
+          <OpwChip key={w.code || '-'} on={whF === w.code} onClick={() => setWhF(w.code)} count={w.count} dashed={!w.isMother} title={w.isMother ? undefined : 'Not a mother warehouse'}>
+            {w.code || 'No warehouse'}
+          </OpwChip>
+        ))}
+        <span className="ml-auto text-[12px] text-ink-600">{data.stock?.dataDay ? T.STOCK_AS_OF(data.stock.dataDay) : T.NO_STOCK}</span>
+      </div>
+      {ran && <ActionPills rows={rows} value={sec.filters.recText} onPick={(v) => { const { recText: _old, ...rest } = sec.filters; sec.setFilters(v ? { ...rest, recText: v } : rest) }} />}
+      {data.truncated && <OpwNote tone="warn" icon={<AlertTriangle />}>{T.TRUNCATED(data.rows.length)}</OpwNote>}
+      {!!data.doneInUniware && <OpwNote icon={<Info />}>{T.DONE_IN_UNIWARE(data.doneInUniware)}</OpwNote>}
+      {canEdit && (ticked.size > 0 || bulkNote) && (
+        <div className="opw-hl-box flex flex-wrap items-center gap-2 rounded-[var(--radius-card)] px-3 py-2.5 text-[12.5px]">
+          {ticked.size > 0 && (
+            <Button variant="primary" icon={<CheckCheck className="size-3.5" />} disabled={bulkBusy || !data.engineRunId} onClick={() => void acceptTicked()}>
+              {bulkBusy ? F.ACCEPTING : F.ACCEPT(ticked.size)}
+            </Button>
+          )}
+          {ticked.size > 0 && <Button onClick={() => setTicked(new Set())}>Clear</Button>}
+          {!data.engineRunId && <span className="text-warn">{F.NO_RUN}</span>}
+          {bulkNote && <span className="text-ink-600">{bulkNote}</span>}
+        </div>
       )}
-      {sel && <WorkDrawer row={sel} onClose={() => setSel(null)} onSave={(p) => { setEdits({ ...edits, [sel.uid]: { ...edits[sel.uid], ...p } }); setSel(null) }} />}
+
+      {all.length === 0 ? <OpwEmpty icon={<Inbox className="size-5" />} title={T.EMPTY_TITLE} sub={T.EMPTY_SUB} /> : (
+        <OpwFade dep={`${whF}|${JSON.stringify(sec.filters)}`}><DataGrid<Row>
+          pageSizeKey="opw-open-pos" cols={cols} rows={f} rowKey={(r) => String(r.uid)} sticky={2} onRowClick={setSel}
+          selected={canEdit && data.engineRunId ? ticked : undefined} onSelectedChange={canEdit && data.engineRunId ? setTicked : undefined}
+          renderCell={{
+            criticalDispatch: (r) => <CriticalDate d={r.criticalDispatch} today={today} />,
+            poDate: (r) => <span className="tnum text-[12.5px]">{fmtShort(r.poDate)}</span>,
+          }}
+          rowClass={(r) => [r.criticalDispatch && r.criticalDispatch <= today && !isQuiet(r) ? '[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-crit)]' : '', isQuiet(r) ? 'opw-row-quiet' : ''].join(' ')}
+          trailing={[
+            { label: 'Status', render: (r) => <Badge tone={statusTone(r.status)}>{r.status}</Badge>, sortValue: (r) => r.status },
+            { label: 'Appt / expiry', render: (r) => <Deadline r={r} />, sortValue: (r) => r.deadline ?? '9999' },
+            { label: 'Rec. mode', render: (r) => (r.laneMode ? <ModeChip m={r.laneMode} tat={r.laneDays} /> : <span className="text-[12px] text-ink-400" title="No lane for this warehouse x rate city (Masters & settings > Lanes)">No lane</span>) },
+            { label: 'Ordered', render: (r) => <QV q={r.orderedQty} v={r.orderedValue} />, sortValue: (r) => r.orderedValue },
+            { label: 'In Uniware', render: (r) => <UniwareCell r={r} /> },
+            { label: 'Tag', render: (r) => <TagBadge r={r} />, sortValue: (r) => r.tagText },
+            { label: 'Recommended action', render: (r) => <RecCell r={r} />, sortValue: (r) => r.recText },
+            { label: 'Can send', render: (r) => (r.engine ? <QV q={r.engine.sendUnits} v={r.engine.sendValue} /> : <span className="text-ink-400">—</span>), sortValue: (r) => r.engine?.sendValue ?? -1 },
+            { label: 'Loss', render: (r) => <LossCell r={r} />, sortValue: (r) => r.engine?.lossValue ?? -1 },
+            { label: 'Final action', render: (r) => <FinalCell f={r.final} />, sortValue: (r) => `${r.finalState} ${r.finalText}` },
+            { label: PK.FILTER, render: (r) => <StageBadge pack={r.pack} />, sortValue: (r) => r.stageText },
+            {
+              label: 'Actions', render: (r) => (
+                <div className="flex items-center gap-1.5">
+                  <PackBtn n={r.pack.packages} onClick={() => setSel(r)} />
+                  {canAct(r) && <ActBtn onClick={() => setActing(r)} />}
+                </div>
+              ),
+            },
+          ]}
+        /></OpwFade>
+      )}
+      {shown && <PODrawer r={all.find((x) => x.uid === shown.uid) ?? shown} today={today} onClose={() => { setSel(null); onClosePo() }} onAct={canAct(shown) ? () => setActing(all.find((x) => x.uid === shown.uid) ?? shown) : undefined} />}
+      {acting && data.engineRunId && <TakeActionModal r={acting} runId={data.engineRunId} mothers={mothers} onClose={() => setActing(null)} />}
     </div>
   )
 }
 
-function WorkDrawer({ row, onClose, onSave }: { row: Row; onClose: () => void; onSave: (p: Partial<Shipment>) => void }) {
-  const [f, setF] = useState({ currentApptDate: row.currentApptDate, reason: '', remarksPlanning: row.remarksPlanning, b2bRemarks: row.b2bRemarks, t1: row.t1, d1: row.d1, ratePerKg: String(row.ratePerKg), deliveryType: row.deliveryType, dedicatedVehicle: row.dedicatedVehicle })
-  const apptChanged = f.currentApptDate !== row.currentApptDate
-  const ok = !apptChanged || f.reason.trim().length > 0
-  const L = ({ children }: { children: string }) => <div className="mb-1 text-[12px] font-medium text-ink-600">{children}</div>
+// ---- PO drawer --------------------------------------------------------------------------------------------------------
+function PODrawer({ r, today, onClose, onAct }: { r: Row; today: string; onClose: () => void; onAct?: () => void }) {
+  const dates: [string, string, string | null][] = [
+    ['appointment', 'Current appointment date', r.currentAppointment],
+    ['first_appointment', 'First appointment date (COPT)', r.firstAppointment],
+    ['expiry', 'PO expiry date', r.expiry],
+    ['closing_tat', `PO date + closing TAT${r.closingTatDays !== null ? ` (${r.closingTatDays} d)` : ' (not set)'}`, r.deadlineSource === 'closing_tat' ? r.deadline : null],
+  ]
   return (
-    <Drawer open onClose={onClose} title={<span className="font-mono">{row.poNumber}</span>} sub={<>{row.channel} · {row.location} · <Badge tone={CRIT_TONE[row.crit]}>{row.crit}</Badge></>}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={() => ok && onSave({ currentApptDate: f.currentApptDate, remarksPlanning: f.remarksPlanning, b2bRemarks: f.b2bRemarks, t1: f.t1, d1: f.d1, ratePerKg: Number(f.ratePerKg), deliveryType: f.deliveryType, dedicatedVehicle: f.dedicatedVehicle })}>Save</Button></>}>
-      <section className="space-y-3">
-        <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink-600">Appointment</h3>
-        <div className="grid grid-cols-2 gap-3">
-          <div><L>Current appointment</L><input type="date" value={f.currentApptDate} onChange={(e) => setF({ ...f, currentApptDate: e.target.value })} className={inputCls} /></div>
-          <div><L>First appointment</L><div className="tnum flex h-9 items-center text-[13px] text-ink-600">{fmtDate(row.firstApptDate)}</div></div>
+    <Drawer open onClose={onClose} wide
+      title={<span className="flex items-center gap-2"><span className="font-mono">{r.poNumber}</span><Badge tone={statusTone(r.status)}>{r.status}</Badge></span>}
+      sub={<>{r.channel} · {r.group}{r.poType ? ` · ${r.poType}` : ''}{r.saleOrderCode && <> · Sale order <span className="font-mono">{r.saleOrderCode}</span></>}</>}
+      footer={(close) => <>
+        <Button onClick={close}>Close</Button>
+        {onAct && <Button variant="primary" onClick={onAct}>{F.TAKE}</Button>}
+      </>}>
+      <div className="opw-stagger">
+      <DecisionHero r={r} today={today} />
+      <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 rounded-[var(--radius-card)] border border-line p-4 sm:grid-cols-4">
+        <Fact label="Location">{r.location ?? '—'} <span className="text-ink-400">← {r.warehouse ?? '—'}</span></Fact>
+        <Fact label="City / rate city">{r.city ?? '—'} <span className="text-ink-400">· {r.rateCity ?? 'no rate city'}</span></Fact>
+        <Fact label="Critical dispatch"><span className={r.criticalDispatch && r.criticalDispatch <= today ? 'font-semibold text-crit' : ''}>{fmtShort(r.criticalDispatch)}</span></Fact>
+        <Fact label="Lane">{r.laneMode ? <ModeChip m={r.laneMode} tat={r.laneDays} /> : 'No lane'}</Fact>
+        <Fact label="PO date">{fmtDate(r.poDate)}{r.ageDays !== null && <span className="ml-1 text-[11px] text-ink-400">({r.ageDays} d old)</span>}</Fact>
+        <Fact label="Ordered">{num(r.orderedQty)} units · {inrShort(r.orderedValue)} <span className="text-ink-400">· {r.lines} lines</span></Fact>
+        <Fact label={F.CURRENT}><FinalFact f={r.final} /></Fact>
+        {r.final?.isOverride && <Fact label={F.OVERRIDDEN}>{r.final.reason}{r.final.remark && <span className="text-ink-400"> · {r.final.remark}</span>}</Fact>}
+      </div>
+      {(r.final?.stale || r.final?.holdPassed) && <div className="mt-3"><OpwNote tone="warn" icon={<AlertTriangle />}>{r.final.stale ? F.STALE : F.HOLD_PASSED}</OpwNote></div>}
+
+      <EnginePanel r={r} />
+
+      <section className="mt-7">
+        <SectionTitle>Dates (the first one filled wins)</SectionTitle>
+        <div className="opw-box opw-list text-[12.5px]">
+          {dates.map(([key, label, v]) => (
+            <div key={key} className={`flex items-center gap-3 px-3 py-2.5 ${r.deadlineSource === key ? 'opw-hl font-medium' : ''}`}>
+              <span className="flex-1">{label}</span>
+              <span className="tnum">{v ? fmtDate(v) : <span className="text-ink-400">—</span>}</span>
+              {r.deadlineSource === key && <Badge tone="primary">Used</Badge>}
+            </div>
+          ))}
         </div>
-        {apptChanged && (
-          <div><L>Reason for change (required)</L><input value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder="e.g. Channel slot unavailable" className={`${inputCls} ${f.reason ? '' : 'border-crit/50'}`} /></div>
-        )}
+        <OpwHelp className="mt-2">Critical dispatch = deadline − lane days ({r.laneMode ?? 'no lane'}{r.laneDays !== null ? `, ${r.laneDays} d` : ''}). The engine picks the cheapest mode that meets the date.</OpwHelp>
       </section>
-      <section className="mt-6 space-y-3">
-        <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink-600">Remarks</h3>
-        <div><L>Remarks (Planning)</L><textarea rows={2} value={f.remarksPlanning} onChange={(e) => setF({ ...f, remarksPlanning: e.target.value })} className={`${inputCls} h-auto py-2`} /></div>
-        <div><L>B2B Working Team Remarks</L><textarea rows={2} value={f.b2bRemarks} onChange={(e) => setF({ ...f, b2bRemarks: e.target.value })} className={`${inputCls} h-auto py-2`} /></div>
+
+      <section className="mt-7">
+        <SectionTitle>Open sale order in Uniware</SectionTitle>
+        {r.uniware ? (
+          <div className="grid grid-cols-3 gap-4 rounded-[var(--radius-card)] border border-line bg-canvas p-4 text-[12.5px] sm:grid-cols-6">
+            {([['Total', r.uniware.total], ['Allocated', r.uniware.allocated], ['Unallocated', r.uniware.unallocated], ['In process', r.uniware.inProcess], ['Complete', r.uniware.complete], ['Cancelled', r.uniware.cancelled]] as const).map(([l, v]) => (
+              <Fact key={l} label={l}><span className="tnum">{num(v)}</span></Fact>
+            ))}
+          </div>
+        ) : <div className="text-[12.5px] text-ink-400">Not in the open B2B sale orders of the daily file (not created yet, already done, or the daily stock is not loaded).</div>}
       </section>
-      <section className="mt-6 space-y-3">
-        <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink-600">Logistics</h3>
-        <div className="grid grid-cols-2 gap-3">
-          <div><L>Pickup partner (first mile)</L><select value={f.t1} onChange={(e) => setF({ ...f, t1: e.target.value })} className={inputCls}><option value="">Not assigned</option>{TRANSPORTERS.map((t) => <option key={t}>{t}</option>)}</select></div>
-          <div><L>Docket / vehicle no.</L><input value={f.d1} onChange={(e) => setF({ ...f, d1: e.target.value })} className={`${inputCls} font-mono`} /></div>
-          <div><L>Rate / kg (₹)</L><input type="number" value={f.ratePerKg} onChange={(e) => setF({ ...f, ratePerKg: e.target.value })} className={`${inputCls} tnum`} /></div>
-          <div><L>Delivery type</L><select value={f.deliveryType} onChange={(e) => setF({ ...f, deliveryType: e.target.value })} className={inputCls}>{['Surface', 'Air', 'FTL'].map((t) => <option key={t}>{t}</option>)}</select></div>
-          <div><L>Dedicated vehicle</L><select value={f.dedicatedVehicle} onChange={(e) => setF({ ...f, dedicatedVehicle: e.target.value })} className={inputCls}><option>No</option><option>Yes</option></select></div>
-          <div><L>Est. freight</L><div className="tnum flex h-9 items-center text-[13px]">₹{(row.chargeableWeight * Number(f.ratePerKg || 0)).toLocaleString('en-IN')}<span className="ml-1 text-ink-400">· {row.chargeableWeight} kg</span></div></div>
-        </div>
+
+      <section className="mt-7">
+        <SectionTitle>{PK.TITLE}</SectionTitle>
+        <PackagesPanel uid={r.uid} pack={r.pack} pickListNo={r.pickListNo} />
       </section>
+
+      <section className="mt-7">
+        <SectionTitle>{F.LOG_TITLE}</SectionTitle>
+        <ActivityLog uid={r.uid} />
+      </section>
+      </div>
     </Drawer>
+  )
+}
+
+// ---- engine parts (step 4) --------------------------------------------------------------------------------------------
+function RecoCard({ today }: { today: string | null }) {
+  const canEdit = useCanEditOpw()
+  const qc = useQueryClient()
+  const st = useQuery({ queryKey: ENGINE_KEY, queryFn: ({ signal }) => getOpwEngineStatus(signal) })
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState('')
+  const run = async () => {
+    setBusy(true); setNote('')
+    try { await runOpwEngine() } catch (e) { setNote(errorText(e)) } finally {
+      setBusy(false)
+      void qc.invalidateQueries({ queryKey: ENGINE_KEY }); void qc.invalidateQueries({ queryKey: OPEN_KEY })
+    }
+  }
+  const cur = st.data?.current ?? null
+  const old = cur?.dataDay && today ? daysTo(cur.dataDay, today) : 0
+  const missing = cur?.summary ? Object.entries(cur.summary.missing).sort((a, b) => b[1] - a[1]) : []
+  return (
+    <Card className="flex flex-wrap items-center gap-3 px-4 py-3">
+      <div className="flex size-9 items-center justify-center rounded-full bg-primary-soft text-primary"><Sparkles className="size-4" /></div>
+      <div className="min-w-0 flex-1">
+        <div className="text-[13px] font-semibold text-ink-900">{T.RECO_TITLE}</div>
+        <div className="text-[12px] text-ink-600">{cur?.runDay ? T.RECO_RUN(fmtShort(cur.runDay), cur.dataDay ? fmtShort(cur.dataDay) : null, cur.summary?.pos ?? 0) : T.RECO_NONE}</div>
+        <EngineWarnings st={st.data} old={old} missing={missing} note={note} />
+      </div>
+      {canEdit && <Button icon={<RefreshCw className={`size-4 ${busy ? 'animate-spin' : ''}`} />} disabled={busy} onClick={() => void run()}>{busy ? T.RECO_RUNNING : T.RECO_BUTTON}</Button>}
+    </Card>
+  )
+}
+
+function EngineWarnings({ st, old, missing, note }: { st?: OpwEngineStatus; old: number; missing: [string, number][]; note: string }) {
+  const lines: ReactNode[] = []
+  if (note) lines.push(<span className="text-crit">{note}</span>)
+  if (st?.lastAttempt?.status === 'failed') lines.push(<span className="text-crit">{T.RECO_FAILED(st.lastAttempt.error ?? '')}</span>)
+  if (st?.stale) lines.push(<span className="text-warn">{T.RECO_STALE}</span>)
+  if (old > 2) lines.push(<span className="text-warn">{T.RECO_OLD_DATA(old)}</span>)
+  if (missing.length) lines.push(<span className="text-ink-600" title={missing.map(([k, n]) => `${k}: ${n} POs`).join('\n')}>{T.RECO_MISSING}: {missing.map(([k, n]) => `${k} (${num(n)} PO${n === 1 ? '' : 's'})`).join(', ')}</span>)
+  if (!lines.length) return null
+  return <div className="mt-1 flex flex-col gap-0.5 text-[11.5px]">{lines.map((l, i) => <div key={i} className="flex items-start gap-1"><AlertTriangle className="mt-0.5 size-3 shrink-0" />{l}</div>)}</div>
+}
+
+function TagBadge({ r }: { r: Row }) {
+  if (!r.engine) return <span className="text-[12px] text-ink-400" title={T.RECO_NONE}>—</span>
+  const t = OPW_TAG[r.engine.tag]
+  return <span title={`${t?.help ?? ''}${r.engine.missing ? `\n${r.engine.missing} rule(s) not set` : ''}`}><Badge tone={t?.tone ?? 'neutral'}>{t?.label ?? r.engine.tag}</Badge></span>
+}
+
+/** Step 6: one pill per recommended action with its count (in this warehouse); click = filter, click again = all. */
+function ActionPills({ rows, value, onPick }: { rows: Row[]; value: string | string[] | undefined; onPick: (v: string[] | undefined) => void }) {
+  const counts = new Map<string, number>()
+  for (const r of rows) counts.set(r.recText, (counts.get(r.recText) ?? 0) + 1)
+  const order = [...Object.values(OPW_OPTION_LABEL), 'None', RT.AWAITING, NOT_RUN]
+  const list = [...counts].sort(([a], [b]) => (order.indexOf(a) < 0 ? 99 : order.indexOf(a)) - (order.indexOf(b) < 0 ? 99 : order.indexOf(b)))
+  const on = Array.isArray(value) && value.length === 1 ? value[0] : null
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <OpwLabel className="mr-1">{RT.BY_ACTION}</OpwLabel>
+      {list.map(([label, n]) => (
+        <OpwChip key={label} on={on === label} onClick={() => onPick(on === label ? undefined : [label])} count={n} title={label === RT.AWAITING ? RT.AWAITING_HELP : undefined}>
+          {label}
+        </OpwChip>
+      ))}
+    </div>
+  )
+}
+
+function RecCell({ r }: { r: Row }) {
+  const e = r.engine
+  if (!e && r.recText === RT.AWAITING) return <span className="text-[12px] text-warn" title={RT.AWAITING_HELP}>{RT.AWAITING}</span>
+  if (!e) return <span className="text-ink-400">—</span>
+  if (!e.recommended) return <span className="text-[12px] text-ink-400">None</span>
+  return (
+    <div className="leading-tight">
+      <div className="text-[12.5px] font-medium text-ink-900">{OPW_OPTION_LABEL[e.recommended] ?? e.recommended}</div>
+      <div className="flex items-center gap-1 text-[11px] text-ink-400">{e.dispatchDay ? `dispatch ${fmtShort(e.dispatchDay)}` : ''}{e.mode && <ModeChip m={e.mode} tat={null} />}</div>
+    </div>
+  )
+}
+
+function LossCell({ r }: { r: Row }) {
+  const e = r.engine
+  if (!e) return <span className="text-ink-400">—</span>
+  return (
+    <div className="leading-tight">
+      <div className={`tnum text-[12.5px] font-semibold ${e.lossValue > 0 ? 'text-crit' : 'text-ink-400'}`}>{e.lossValue > 0 ? inrShort(e.lossValue) : '₹0'}</div>
+      {e.fillPct !== null && <div className="tnum text-[11px] text-ink-400">{e.fillPct}% filled</div>}
+    </div>
+  )
+}
+
+function EnginePanel({ r }: { r: Row }) {
+  const q = useQuery({ queryKey: ['po-working', 'engine-po', r.uid, r.engine ? 1 : 0], queryFn: ({ signal }) => getOpwEnginePo(r.uid, signal), enabled: !!r.engine })
+  if (!r.engine) return <section className="mt-7"><SectionTitle>Plan</SectionTitle><div className="text-[12.5px] text-ink-400">{r.recText === RT.AWAITING ? RT.AWAITING_HELP : T.RECO_NONE}</div></section>
+  if (q.error) return <div className="mt-7"><OpwNote tone="crit" icon={<AlertTriangle />}>{errorText(q.error)}</OpwNote></div>
+  const d = q.data
+  if (!d) return <div className="mt-7"><OpwLoading rows={3} /></div>
+  return (
+    <>
+      {(d.reasons?.length || d.missing?.length) ? (
+        <section className="mt-7">
+          <SectionTitle>Why</SectionTitle>
+          <ul className="list-disc space-y-1.5 pl-5 text-[12.5px] leading-relaxed text-ink-900 marker:text-ink-400">{(d.reasons ?? []).map((x) => <li key={x}>{x}</li>)}</ul>
+          {!!d.missing?.length && (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11.5px]"><span className="text-ink-600">Missing on this PO:</span>
+              {d.missing.map((m) => <Badge key={m} tone="warn">{m}</Badge>)}</div>
+          )}
+        </section>
+      ) : null}
+
+      <section className="mt-7">
+        <SectionTitle>{RT.HOW_TITLE}</SectionTitle>
+        {d.decision && <div className="opw-hl-box mb-2.5 rounded-[var(--radius-card)] px-3.5 py-2.5 text-[12.5px] font-medium leading-relaxed text-ink-900">{d.decision}</div>}
+        <div className="opw-box">
+          <table className="opw-table">
+            <thead><tr><th>Option</th><th>Dispatch</th><th className="text-right">Units</th><th className="text-right">Loss</th><th>How the loss is worked out</th><th>Why not</th></tr></thead>
+            <tbody className="divide-y divide-line">
+              {(d.options ?? []).map((o) => (
+                <tr key={o.option} className={o.option === d.recommended ? 'opw-hl' : o.feasible ? '' : 'text-ink-400'}>
+                  <td className="font-medium">
+                    {opwOptionText(o)}{o.option === d.recommended && <span className="ml-1.5"><Badge tone="primary">Recommended</Badge></span>}
+                    <div className="text-[11px] font-normal text-ink-400">{o.note}</div>
+                  </td>
+                  <td className="tnum">{fmtShort(o.dispatchDay)}{o.mode && <span className="ml-1"><ModeChip m={o.mode} tat={null} /></span>}</td>
+                  <td className="text-right tnum">{num(o.units)}</td>
+                  <td className={`text-right tnum ${o.loss ? 'text-crit' : ''}`}>{o.loss === null ? 'depends on channel' : inrShort(o.loss)}</td>
+                  <td className="text-[11.5px] text-ink-600">{o.basis ?? '—'}</td>
+                  <td className="text-[11.5px] text-ink-600">{o.option === d.recommended ? '—' : o.whyNot ?? (o.feasible ? '—' : 'Not in time')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px]">
+          <span className="text-ink-600">Last dispatch day <b className="tnum text-ink-900">{fmtShort(d.lastDispatch ?? null)}</b></span>
+          {d.packDay && <span className="text-ink-600">Pack on <b className="tnum text-ink-900">{fmtShort(d.packDay)}</b></span>}
+          {d.capacityShort && <Badge tone="warn">Packing capacity full</Badge>}
+        </div>
+        <OpwHelp className="mt-1.5">{RT.HOW_SUB} Loss = value not sent; below the channel&apos;s minimum fill the whole PO counts.</OpwHelp>
+      </section>
+
+      {!!d.timeline?.length && (
+        <section className="mt-7">
+          <SectionTitle>Day by day: what can go</SectionTitle>
+          <div className="opw-box opw-list text-[12.5px]">
+            {d.timeline.map((t) => (
+              <div key={`${t.day}-${t.note}`} className="flex items-center gap-3 px-3 py-2.5">
+                <span className="w-16 tnum font-medium">{fmtShort(t.day)}</span>
+                <span className="flex-1 text-ink-600">{t.note}</span>
+                <span className="tnum">{num(t.units)} units · {inrShort(t.value)}</span>
+                <span className={`w-24 text-right tnum ${t.loss ? 'text-crit' : 'text-ink-400'}`}>loss {inrShort(t.loss)}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {!!d.lines?.length && (
+        <section className="mt-7">
+          <SectionTitle>SKUs: still to send vs stock</SectionTitle>
+          <div className="opw-box">
+            <table className="opw-table">
+              <thead><tr><th>SKU</th><th className="text-right">To send</th><th className="text-right">On shelf</th><th>Coming</th><th>Transfer</th><th className="text-right">Short</th></tr></thead>
+              <tbody className="divide-y divide-line">
+                {d.lines.map((l) => (
+                  <tr key={l.sku}>
+                    <td className="font-mono">{l.sku}<div className="text-[11px] font-sans text-ink-400">{num(l.ordered)} ordered{l.done ? ` · ${num(l.done)} done` : ''} · ₹{l.unitPrice.toFixed(2)}</div></td>
+                    <td className="text-right tnum">{num(l.remaining)}</td>
+                    <td className="text-right tnum">{num(l.now)}</td>
+                    <td className="text-[11.5px]">{l.coming.length ? l.coming.map((c) => `${num(c.qty)} on ${fmtShort(c.day)}${c.what === 'virtual' ? ' (virtual)' : ''}`).join(', ') : '—'}</td>
+                    <td className="text-[11.5px]">{l.transfers.length ? l.transfers.map((t) => `${num(t.qty)} from ${t.from}`).join(', ') : '—'}</td>
+                    <td className={`text-right tnum ${l.short > 0 ? 'font-semibold text-crit' : 'text-ink-400'}`}>{num(Math.max(0, l.short))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+      <div className="mt-4 text-[11.5px] text-ink-400">Plan from the run of {fmtShort(d.runDay)} on Uniware data of {fmtShort(d.dataDay)}.</div>
+    </>
+  )
+}
+
+// ---- small parts (as the design's working-ui) ------------------------------------------------------------------------
+function CriticalDate({ d, today }: { d: string | null; today: string }) {
+  if (!d) return <span className="text-[12px] text-ink-400" title="No appointment, expiry or closing TAT">No date</span>
+  const n = daysTo(d, today)
+  const late = n <= 0
+  return (
+    <div className="leading-tight">
+      <div className={`tnum text-[12.5px] font-semibold ${late ? 'text-crit' : 'text-ink-900'}`}>{fmtShort(d)}</div>
+      <div className={`text-[11px] ${late ? 'text-crit' : 'text-ink-400'}`}>{n < 0 ? `Overdue ${-n}d` : n === 0 ? 'Today' : `in ${n}d`}</div>
+    </div>
+  )
+}
+
+function Deadline({ r }: { r: Row }) {
+  return (
+    <div className="leading-tight">
+      <div className="tnum text-[12.5px]">{fmtShort(r.deadline)}</div>
+      <div className="text-[11px] text-ink-400">{r.deadlineText}</div>
+    </div>
+  )
+}
+
+const MODE_TONE: Record<string, OpwTone> = { PTL: 'neutral', FTL: 'info', Train: 'primary', Air: 'warn' }
+function ModeChip({ m, tat }: { m: string; tat: number | null }) {
+  const Icon = m === 'Air' ? Plane : m === 'Train' ? TrainFront : Truck
+  return (
+    <span className="opw-pill opw-mode no-dot" data-tone={MODE_TONE[m] ?? 'neutral'}>
+      <Icon className="size-3" /> {m}{tat !== null && <span className="tnum font-medium opacity-75">· {tat}d</span>}
+    </span>
+  )
+}
+
+const QV = ({ q, v }: { q: number; v: number }) => (
+  <div className="leading-tight">
+    <div className={`tnum text-[12.5px] font-medium ${q ? 'text-ink-900' : 'text-ink-400'}`}>{num(q)}</div>
+    <div className="tnum text-[11px] text-ink-400">{inrShort(v)}</div>
+  </div>
+)
+
+function UniwareCell({ r }: { r: Row }) {
+  if (!r.uniware) return <span className="text-[12px] text-ink-400">—</span>
+  const u = r.uniware
+  return (
+    <div className="leading-tight" title={`Total ${u.total} · allocated ${u.allocated} · unallocated ${u.unallocated} · in process ${u.inProcess} · complete ${u.complete} · cancelled ${u.cancelled}`}>
+      <div className="tnum text-[12.5px] font-medium text-ink-900">{num(u.allocated)} <span className="text-[11px] font-normal text-ink-400">allocated</span></div>
+      <div className="tnum text-[11px] text-ink-400">{num(u.unallocated)} unallocated</div>
+    </div>
+  )
+}
+
+/** Take action (step 7): opens the dialog; a click never opens the row too. */
+const ActBtn = ({ onClick }: { onClick: () => void }) => (
+  <button type="button" onClick={(e) => { e.stopPropagation(); onClick() }}
+    className="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius)] border border-transparent bg-primary px-2.5 text-[12px] font-semibold text-white hover:opacity-90">
+    {F.TAKE}
+  </button>
+)
+
+/** Step 9: opens the PO drawer at its Packages section (packages are made in Uniware; read only here). */
+const PackBtn = ({ n, onClick }: { n: number; onClick: () => void }) => (
+  <button type="button" onClick={(e) => { e.stopPropagation(); onClick() }}
+    className="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius)] border border-line bg-surface px-2.5 text-[12px] font-semibold text-ink-900 hover:border-primary hover:text-primary">
+    <Boxes className="size-3.5" />{PK.BUTTON(n)}
+  </button>
+)
+
+function InfoTip({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <span className="group relative inline-flex">
+      <button type="button" className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] px-2 text-[13px] font-medium text-primary hover:bg-primary-soft/60">
+        <Info className="size-4" /> {label}
+      </button>
+      <span className="invisible absolute left-0 top-full z-40 mt-1.5 w-[420px] max-w-[90vw] rounded-[var(--radius-card)] border border-line bg-surface p-4 text-[12.5px] leading-relaxed text-ink-600 translate-y-1 opacity-0 shadow-xl transition-[opacity,transform,visibility] duration-300 ease-out group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100">
+        {children}
+      </span>
+    </span>
+  )
+}
+
+function Rules({ maxAge }: { maxAge: number }) {
+  return (
+    <>
+      <span className="mb-2 block text-[13px] font-semibold text-ink-900">{T.RULES_LABEL}</span>
+      <ol className="list-decimal space-y-1.5 pl-4">
+        <li>Open PO = active in PO Overview, no dispatch date, not cancelled / dispatched / delivered, PO date in the last {maxAge} days.</li>
+        <li>Deadline = Current appointment date, else First appointment date (COPT), else PO expiry date, else PO date + the channel&apos;s closing TAT (Masters & settings).</li>
+        <li>Critical dispatch = deadline − lane days (warehouse → rate city of the location&apos;s pincode / city). Red = due today or overdue.</li>
+        <li>Engine: POs in order of last dispatch day, partial picklist first, channel priority, bigger value. Stock on the shelf first (B2B only fresh stock), then stock coming in time (purchase orders, putaway), then a transfer from another mother warehouse.</li>
+        <li>A PO that cannot reach its channel&apos;s minimum fill in time gives its stock to POs it can save; it is saved again only when the total loss goes down. Loss = value not sent (the whole PO below the minimum fill).</li>
+      </ol>
+    </>
+  )
+}
+
+const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div className="min-w-0"><div className="text-[11.5px] text-ink-600">{label}</div><div className="mt-1 text-[13px] font-medium text-ink-900">{children}</div></div>
+)
+const SectionTitle = ({ children }: { children: ReactNode }) => <OpwHeading title={children} />
+
+/** Top of the PO drawer: what to do, by when, what can go and what is lost; read first, the rest is detail. */
+function DecisionHero({ r, today }: { r: Row; today: string }) {
+  const e = r.engine
+  const tag = e ? OPW_TAG[e.tag] : undefined
+  const n = r.criticalDispatch ? daysTo(r.criticalDispatch, today) : null
+  const when = n === null ? 'No date' : n < 0 ? `Overdue ${-n} d` : n === 0 ? 'Today' : `In ${n} d`
+  const main = !e ? (r.recText === RT.AWAITING ? RT.AWAITING : 'Recommendations not run') : e.recommended ? OPW_OPTION_LABEL[e.recommended] ?? e.recommended : tag?.label ?? e.tag
+  return (
+    <div className="opw-hero" data-tone={tag?.tone ?? 'neutral'}>
+      <div className="opw-hero-main">
+        <div className="opw-hero-k">{e?.recommended ? 'Recommended action' : 'Status'}</div>
+        <div className="opw-hero-v">{main}</div>
+        <div className="opw-hero-s flex flex-wrap items-center gap-1.5">{tag && <Badge tone={tag.tone}>{tag.label}</Badge>}{e?.dispatchDay && <span>dispatch {fmtShort(e.dispatchDay)}</span>}{e?.mode && <ModeChip m={e.mode} tat={null} />}</div>
+      </div>
+      <div>
+        <div className="opw-hero-k">Critical dispatch</div>
+        <div className={`opw-hero-v tnum ${n !== null && n <= 0 ? 'text-crit' : ''}`}>{when}</div>
+        <div className="opw-hero-s tnum">{fmtShort(r.criticalDispatch)}</div>
+      </div>
+      <div>
+        <div className="opw-hero-k">Can send</div>
+        <div className="opw-hero-v tnum">{e ? num(e.sendUnits) : '—'}</div>
+        <div className="opw-hero-s tnum">{e ? `${inrShort(e.sendValue)} of ${inrShort(r.orderedValue)}` : `${num(r.orderedQty)} ordered`}</div>
+      </div>
+      <div>
+        <div className="opw-hero-k">Loss</div>
+        <div className={`opw-hero-v tnum ${e && e.lossValue > 0 ? 'text-crit' : 'text-ok'}`}>{e ? (e.lossValue > 0 ? inrShort(e.lossValue) : '₹0') : '—'}</div>
+        <div className="opw-hero-s tnum">{e?.fillPct != null ? `${e.fillPct}% filled` : ''}</div>
+      </div>
+    </div>
   )
 }

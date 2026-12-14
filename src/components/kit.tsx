@@ -421,7 +421,7 @@ const cellText = (kind: ColKind, v: unknown): string => {
 
 export function DataGrid<T>({
   cols, rows, rowKey, sticky = 1, onRowClick, rowMenu, pageSize = 15, trailing, rowClass, groups, editable, rowEditable, onRowHistory, stickyWidths, stickyFit, maxHeight, onScrolledChange,
-  selected, onSelectedChange, headFilter, pageSizeKey, maxPageSize = GRID_PAGE_SIZE.MAX, onPageSizeChange, totalRows, onNeedRows,
+  selected, onSelectedChange, headFilter, pageSizeKey, maxPageSize = GRID_PAGE_SIZE.MAX, onPageSizeChange, totalRows, onNeedRows, renderCell,
 }: {
   /**
    * A server list (2026-12-01, user: PO Overview showed 2 pages, Next dead): `rows` are only the pages loaded so far,
@@ -465,6 +465,8 @@ export function DataGrid<T>({
    */
   selected?: ReadonlySet<string>
   onSelectedChange?: (keys: Set<string>) => void
+  /** Own drawing for some columns (2026-12-07, Open PO Working: dates with 'in 3d'); the rest use Cell. */
+  renderCell?: Partial<Record<keyof T, (r: T) => ReactNode>>
 }) {
   const selectable = !!selected && !!onSelectedChange
   const SELECT_W = 40
@@ -652,7 +654,7 @@ export function DataGrid<T>({
                       onClick={copyable(label) ? (e) => copyCell(e, `${k}|${i}`) : undefined}
                       className={`${copyable(label) ? 'cursor-copy' : ''} whitespace-nowrap border-b border-line px-3 py-2.5 transition-colors duration-200 group-hover:bg-canvas ${i < sticky ? 'sticky z-[5] overflow-hidden text-ellipsis bg-surface' : 'relative'} ${i === sticky - 1 ? 'border-r' : ''} ${copied === `${k}|${i}` ? '!bg-primary-soft' : ''}`}
                     >
-                      <Cell kind={kind} v={r[key]} />
+                      {renderCell?.[key] ? renderCell[key](r) : <Cell kind={kind} v={r[key]} />}
                       {chip(`${k}|${i}`)}
                     </td>
                   ))}
