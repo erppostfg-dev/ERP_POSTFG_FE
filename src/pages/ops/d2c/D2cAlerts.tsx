@@ -37,7 +37,7 @@ function DupRow({ c, onOpen }: { c: D2cDupCase; onOpen: (uid: string) => void })
       <span>made by hand <span className="font-mono">{c.handCode}</span>{c.handStatus && ` (${c.handStatus})`}</span>
       <span>at <span className="font-mono">{c.receiving}</span></span>
       <span className="text-ink-500">seen {fmtDateTime(c.firstSeenAt)}</span>
-      {c.ambiguous && <span className="font-semibold">check which package this PO covers</span>}
+      {c.ambiguous && <span className="font-semibold">matched by Reference ID only: check which package this PO covers</span>}
     </li>
   )
 }
