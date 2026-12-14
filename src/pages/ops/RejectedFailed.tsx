@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
+import { useReviewList } from '../../lib/useReviewList'
 import { AlertTriangle, ArrowRight, Ban, Check, RotateCcw, X } from 'lucide-react'
 import { Badge, Button, Drawer, PillToggle } from '../../components/ui'
 import { DataGrid, FilterChips, FilterPanel, SectionToolbar, exportRows, useSection, type FilterDef } from '../../components/kit'
 import { Reveal } from '../../components/shell'
-import { bulkDismissFailed, bulkReopenRejected, bulkRereadUploads, bulkRetryFailed, getRejection, listAllPoReview, reopenPo, type BulkEndedResult, type PoReviewItem } from '../../api/poReview'
+import { bulkDismissFailed, bulkReopenRejected, bulkRereadUploads, bulkRetryFailed, getRejection, reopenPo, type BulkEndedResult, type PoReviewItem } from '../../api/poReview'
 import { BULK_ENDED_TEXT as B, ENDED_TEXT, FAIL_STEP_HINT, FAIL_STEP_LABEL, FIX_FIELD_LABEL, ISSUE_LABELS, PO_REVIEW_REMARK_MAX, PO_STATUS, REJECTED_FROM_LABEL, SOURCE_LABELS } from '../../constants/poReview'
 import { inputCls } from '../../components/kit'
 import type { ColKind } from '../../lib/ops'
@@ -54,8 +55,14 @@ const COLS: Record<View, [string, keyof Row, ColKind][]> = {
   failed: [['PO Number', 'poNumber', 'mono'], ['Channel', 'channel', 'text'], ['Why it failed', 'tag', 'text'], ['Reason', 'reason', 'text'], ['Code', 'code', 'mono'], ['OCR tries', 'attempts', 'num'], ['Source', 'source', 'text'], ['Received', 'received', 'mono'], ['Failed at', 'at', 'mono']],
 }
 
+const REJECTED_PARAMS = { status: PO_STATUS.REJECTED }
+const FAILED_PARAMS = { status: PO_STATUS.FAILED }
+/** The list hook's answer in the shape this screen used (data / isPending / isError / error / refetch). */
+const asQuery = (l: ReturnType<typeof useReviewList>, refetch: () => void) => ({
+  data: l.items ?? undefined, isPending: l.items === null && !l.error, isError: !!l.error && l.items === null, error: l.error, refetch,
+})
+
 export function RejectedFailed({ liveTick, canEdit }: { liveTick: number; canEdit: boolean }) {
-  const qc = useQueryClient()
   const [view, setView] = useState<View>('rejected')
   const [open, setOpen] = useState<Row | null>(null)
   const [notice, setNotice] = useState('')
@@ -65,8 +72,11 @@ export function RejectedFailed({ liveTick, canEdit }: { liveTick: number; canEdi
   const [remark, setRemark] = useState('')
   const [bulkBusy, setBulkBusy] = useState(false)
   const [bulkError, setBulkError] = useState('')
-  const rejected = useQuery({ queryKey: ['po-ended', PO_STATUS.REJECTED, liveTick], queryFn: ({ signal }) => listAllPoReview({ status: PO_STATUS.REJECTED }, signal) })
-  const failed = useQuery({ queryKey: ['po-ended', PO_STATUS.FAILED, liveTick], queryFn: ({ signal }) => listAllPoReview({ status: PO_STATUS.FAILED }, signal) })
+  // 2026-12-09: whole list once, then a live change fetches only the POs that changed (useReviewList); own actions reload
+  const [reload, setReload] = useState(0)
+  const refresh = () => setReload((n) => n + 1)
+  const rejected = asQuery(useReviewList(REJECTED_PARAMS, reload, liveTick, true), refresh)
+  const failed = asQuery(useReviewList(FAILED_PARAMS, reload, liveTick, true), refresh)
   const q = view === 'rejected' ? rejected : failed
   const rows = useMemo(() => (q.data ?? []).map(toRow), [q.data])
   const s = useSection(rows, ['poNumber', 'channel', 'reason', 'file', 'by', 'code'])
@@ -90,7 +100,7 @@ export function RejectedFailed({ liveTick, canEdit }: { liveTick: number; canEdi
       setSelected(new Set())
       setAsk(null)
       setRemark('')
-      void qc.invalidateQueries({ queryKey: ['po-ended'] })
+      refresh()
     } catch (e) {
       setBulkError(errorText(e))
     } finally {
@@ -144,7 +154,7 @@ export function RejectedFailed({ liveTick, canEdit }: { liveTick: number; canEdi
       {view === 'rejected' && <OutsideStrip kind="rejected" filters={s.filters} setFilters={s.setFilters} canEdit={canEdit} liveTick={liveTick} />}
       {view === 'rejected' && (
         <OutsideBulkBar findings={rows.filter((r) => selected.has(r.id)).flatMap((r) => (r.item.uniwareOutside ? [r.item.uniwareOutside] : []))} canEdit={canEdit}
-          onDone={(m) => { setNotice(m); setSelected(new Set()); void qc.invalidateQueries({ queryKey: ['po-ended'] }) }} />
+          onDone={(m) => { setNotice(m); setSelected(new Set()); refresh() }} />
       )}
       <FilterChips defs={filters} value={s.filters} onChange={s.setFilters} />
       {canEdit && picked.length > 0 && (
@@ -176,7 +186,7 @@ export function RejectedFailed({ liveTick, canEdit }: { liveTick: number; canEdi
       )}
       {q.isError ? (
         <div className="rounded-[var(--radius)] bg-crit-soft px-3 py-2 text-[12.5px] text-crit">
-          {errorText(q.error)} <button onClick={() => void q.refetch()} className="font-semibold underline">Try again</button>
+          {q.error} <button onClick={() => q.refetch()} className="font-semibold underline">Try again</button>
         </div>
       ) : (
         <div key={view} className="pf-tab-in">
@@ -185,7 +195,7 @@ export function RejectedFailed({ liveTick, canEdit }: { liveTick: number; canEdi
             onRowClick={view === 'rejected' ? setOpen : undefined}
             trailing={[
               ...(view === 'rejected' ? [{ label: 'Uniware', render: (r: Row) => (r.item.uniwareOutside
-                ? <OutsideBadge f={r.item.uniwareOutside} poNumber={r.poNumber} canEdit={canEdit} onDone={(m) => { setNotice(m); void qc.invalidateQueries({ queryKey: ['po-ended'] }) }} />
+                ? <OutsideBadge f={r.item.uniwareOutside} poNumber={r.poNumber} canEdit={canEdit} onDone={(m) => { setNotice(m); refresh() }} />
                 : null) }] : []),
               { label: 'Original file', render: (r: Row) => <FileCell uploadId={r.id} name={r.file} /> },
             ]} />
@@ -197,7 +207,7 @@ export function RejectedFailed({ liveTick, canEdit }: { liveTick: number; canEdi
       )}
       {open && (
         <RejectionDrawer row={open} canEdit={canEdit} onClose={() => setOpen(null)}
-          onReopened={(text) => { setNotice(text); setOpen(null); void qc.invalidateQueries({ queryKey: ['po-ended'] }) }} />
+          onReopened={(text) => { setNotice(text); setOpen(null); refresh() }} />
       )}
     </div>
   )
