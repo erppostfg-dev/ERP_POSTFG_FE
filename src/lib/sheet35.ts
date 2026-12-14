@@ -4,8 +4,12 @@
  * Split2 SKU x location x channel x stock type, with Final Units.
  *   - rows marked Consider? = No are left out (user);
  *   - rows of SKUs not in the Sheet35 master stay, flagged "not in master" (user);
- *   - SOH and in-transit side by side per SKU x channel x channel type x location; a line with neither is left out.
+ *   - SOH and in-transit side by side per SKU x channel x channel type x location; a line with neither is left out;
+ *   - Stock Type Unsynced rows (quarantined stock, in Sheet35(2) since 2026-12-14) are not stock here: left out.
  */
+
+/** The B2C report's Stock Type of quarantined stock (BE stages/inventory.ts UNSYNCED_STOCK_TYPE). */
+export const UNSYNCED_STOCK_TYPE = 'Unsynced'
 
 export interface InventoryLine {
   sku: string
@@ -63,6 +67,7 @@ export function inventoryFromSheet35(text: string): { lines: InventoryLine[]; hi
   for (const r of body) {
     if (r.length === 1 && r[0] === '') continue
     if (cell(r, 'consider').toLowerCase() === 'no') { hidden++; continue }
+    if (cell(r, 'stock') === UNSYNCED_STOCK_TYPE) continue
     const sku = cell(r, 'sku')
     const channel = cell(r, 'channel')
     const type = cell(r, 'type')
