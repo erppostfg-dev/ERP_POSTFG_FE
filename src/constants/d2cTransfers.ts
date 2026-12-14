@@ -40,6 +40,8 @@ export const D2C_ENDPOINT = {
   /** Put PDF now (2026-12-11): { invoiceIds } -> 202 job, read at JOB(id). */
   INVOICE_PDFS: '/d2c-transfers/invoice-pdfs',
   AUTO_REPORT: '/d2c-transfers/auto-report',
+  /** Two live inward POs for one package + the setup check (2026-12-14): GET, viewer. */
+  ALERTS: '/d2c-transfers/alerts',
   /* Phase 7: inward POs (one per dispatched invoice), GRN, variance reason. */
   INVOICES: '/d2c-transfers/invoices',
   CREATE_INWARD_PO: '/d2c-transfers/create-inward-po',

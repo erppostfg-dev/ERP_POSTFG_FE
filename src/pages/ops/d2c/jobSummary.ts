@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { D2cOpenSaleEntry, getAutoReport, getInvoiceDocs, getOpenSaleMail, getSyncStatus, getUniwareSession } from '../../../api/d2cTransfers'
+import { D2cOpenSaleEntry, getAutoReport, getD2cAlerts, getInvoiceDocs, getOpenSaleMail, getSyncStatus, getUniwareSession } from '../../../api/d2cTransfers'
 import { D2C_SYNC_POLL_MS } from '../../../constants/d2cTransfers'
 import { D2C_KEY } from '../../../lib/liveTransfers'
 
@@ -43,7 +43,9 @@ export function useOpenSaleSummary(): JobSummary {
 }
 
 export const useSession = () => useQuery({ queryKey: SESSION_KEY, queryFn: ({ signal }) => getUniwareSession(signal), refetchInterval: D2C_SYNC_POLL_MS })
-export const useDocs = () => useQuery({ queryKey: DOCS_KEY, queryFn: ({ signal }) => getInvoiceDocs(signal), refetchInterval: D2C_SYNC_POLL_MS })
+/** Two live inward POs for one package + the setup check (D2cAlerts.tsx). */
+export const useAlerts = () => useQuery({ queryKey: [D2C_KEY, 'alerts'], queryFn: ({ signal }) => getD2cAlerts(signal), refetchInterval: D2C_SYNC_POLL_MS })
+export const useDocs = () =>useQuery({ queryKey: DOCS_KEY, queryFn: ({ signal }) => getInvoiceDocs(signal), refetchInterval: D2C_SYNC_POLL_MS })
 
 /** One line for the Automation menu. */
 export function useInvoicePdfSummary(): JobSummary {
@@ -51,10 +53,14 @@ export function useInvoicePdfSummary(): JobSummary {
   const d = useDocs().data
   const gaveUp = d?.failing.filter((f) => f.gaveUp).length ?? 0
   const expired = !!s?.connected && s.stale
-  const tone: JobTone = !s ? 'idle' : expired || gaveUp ? 'crit' : !s.connected || d?.failing.length ? 'warn' : 'ok'
+  const waiting = s?.needsConnect ? s.waitingPdfs : 0
+  const tone: JobTone = !s ? 'idle' : expired || gaveUp || waiting ? 'crit' : !s.connected || d?.failing.length ? 'warn' : 'ok'
   const login = !s ? 'Loading…' : !s.connected ? 'Uniware not connected' : expired ? 'Uniware login expired: connect again' : 'Uniware connected'
   const last = d?.lastRun ? ` · last run ${d.lastRun.attached} put on${d.lastRun.errors ? `, ${d.lastRun.errors} failed` : ''}` : ''
-  return { tone, text: `${login}${last}${gaveUp ? ` · ${gaveUp} gave up` : ''}`, dry: d?.mode === 'dry_run', dryReason: d?.reason ?? null, at: d?.lastRun?.at ?? null }
+  return {
+    tone, text: `${login}${waiting ? ` · ${waiting} PDFs waiting` : ''}${last}${gaveUp ? ` · ${gaveUp} gave up` : ''}`,
+    dry: d?.mode === 'dry_run', dryReason: d?.reason ?? null, at: d?.lastRun?.at ?? null,
+  }
 }
 
 /** One line for the Automation menu: the last sync's automatic inward PO (same query key as the header = no extra call). */
