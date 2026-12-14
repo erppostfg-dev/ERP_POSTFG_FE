@@ -1,0 +1,489 @@
+/*
+ * Open PO Working step 1 (2026-12-02): the masters + settings the engine reads (backend /po-working, API #161-171).
+ * Own tables (opw_*), linked to our masters by id; nothing of the existing masters changes.
+ */
+
+const BASE = '/po-working'
+export const PO_WORKING_ENDPOINT = {
+  SETTINGS: `${BASE}/settings`,
+  SETTINGS_HISTORY: `${BASE}/settings/history`,
+  OPTIONS: `${BASE}/options`,
+  LIST: (type: string) => `${BASE}/masters/${type}`,
+  ROW: (type: string, id: number) => `${BASE}/masters/${type}/${id}`,
+  ACTIVE: (type: string, id: number) => `${BASE}/masters/${type}/${id}/active`,
+  HISTORY: (type: string, id: number) => `${BASE}/masters/${type}/${id}/history`,
+  BULK: (type: string, step: 'check' | 'apply') => `${BASE}/masters/${type}/bulk/${step}`,
+  STOCK_STATUS: `${BASE}/stock/status`,
+  STOCK: `${BASE}/stock`,
+  STOCK_REFRESH: `${BASE}/stock/refresh`,
+  OPEN_POS: `${BASE}/open-pos`,
+  ENGINE_STATUS: `${BASE}/engine/status`,
+  ENGINE_RUN: `${BASE}/engine/run`,
+  ENGINE_PO: (uid: number) => `${BASE}/engine/pos/${uid}`,
+  SKU_SHORT: `${BASE}/sku-short`,
+  SKU_SHORT_POS: `${BASE}/sku-short/pos`,
+  FINAL_ACTIONS: `${BASE}/final-actions`,
+  FINAL_ACCEPT: `${BASE}/final-actions/accept`,
+  FINAL_PO: (uid: number) => `${BASE}/final-actions/pos/${uid}`,
+  FINAL_ACCURACY: `${BASE}/final-actions/accuracy`,
+  CAPACITY: `${BASE}/capacity`,
+  CAPACITY_POS: `${BASE}/capacity/pos`,
+  PACKAGES_PO: (uid: number) => `${BASE}/packages/pos/${uid}`,
+} as const
+
+/** Admin / developer may always edit (the backend checks the same); anyone else needs Editor on the page. */
+export const OPW_EDIT_ROLES: readonly string[] = ['admin', 'developer']
+
+export const OPW_MASTER = {
+  CHANNEL_RULES: 'channel-rules', WAREHOUSES: 'warehouses', RATE_CITIES: 'rate-cities', LANES: 'lanes', PINCODES: 'pincodes', CITIES: 'cities', SKU_PACKS: 'sku-packs',
+  // 2026-12-08: transfer days per warehouse pair (PM: depends on location)
+  TRANSFER_DAYS: 'transfer-days',
+} as const
+/** Step 5 (2026-12-07): kept by the planners on the SKU short tab (not on Masters & settings). */
+export const OPW_SKU_MASTER = { VIRTUAL_STOCK: 'virtual-stock', SKU_REMARK: 'sku-remarks' } as const
+export type OpwMasterType = (typeof OPW_MASTER)[keyof typeof OPW_MASTER] | (typeof OPW_SKU_MASTER)[keyof typeof OPW_SKU_MASTER]
+export const OPW_SETTINGS_VIEW = 'settings'
+export type OpwView = OpwMasterType | typeof OPW_SETTINGS_VIEW
+export const OPW_VIEW_PARAM = 'master'
+
+/** A field of a master: what the form / Excel shows and checks (the server checks again). */
+export interface OpwField {
+  key: string
+  label: string
+  /** yesNo = Yes / No (saved as 1 / 0; empty = not set); date = a day (yyyy-mm-dd; the file may also hold dd-mm-yyyy or an Excel date). */
+  kind: 'int' | 'oneOf' | 'text' | 'yesNo' | 'date'
+  /** oneOf: a list from GET /options. */
+  list?: 'poTypes' | 'rateCities'
+  min?: number
+  max?: number
+  required?: boolean
+  help: string
+}
+/** A key of a master row (Add form: `key` with an id / text; bulk file: `fileKey` with a name / code people know). */
+export interface OpwKey { key: string; fileKey: string; label: string; pick: 'channel' | 'facility' | 'facilityCode' | 'rateCity' | 'text'; help: string }
+
+export interface OpwMasterDef {
+  type: OpwMasterType
+  label: string
+  /** Which team fills it (the masters' owners, plan 2026-12-01). */
+  owner: string
+  sub: string
+  keys: OpwKey[]
+  fields: OpwField[]
+  /** List columns besides the key / field columns. */
+  extra?: { key: string; label: string }[]
+  /** The list key shown for the row's key (channel name, warehouse code ...). */
+  rowLabel: (r: Record<string, unknown>) => string
+}
+
+const TAT = { min: 0, max: 60 }
+const dayField = (key: string, label: string): OpwField => ({ key, label, kind: 'int', ...TAT, help: `Days in transit by ${label.replace(' days', '')} (0 to 60)` })
+const text = (v: unknown) => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '')
+
+export const OPW_MASTERS: OpwMasterDef[] = [
+  {
+    type: OPW_MASTER.CHANNEL_RULES, label: 'Channel rules', owner: 'Planning',
+    sub: 'Per channel: PO type (B2B / B2C / D2C), priority (1 = served first) the closing TAT, the minimum fill % and whether a partial dispatch is taken. Every active channel is listed; "Not set" = no rule yet.',
+    keys: [{ key: 'channelId', fileKey: 'channel', label: 'Channel', pick: 'channel', help: 'Our channel name as in Masters > Channels' }],
+    fields: [
+      { key: 'poType', label: 'PO type', kind: 'oneOf', list: 'poTypes', help: 'B2B, B2C or D2C' },
+      { key: 'priority', label: 'Priority', kind: 'int', min: 1, max: 9, help: '1 = served first (1 to 9; same number = equal)' },
+      { key: 'closingTatDays', label: 'Closing TAT (days)', kind: 'int', ...TAT, help: 'Days the channel gives us to deliver (0 to 60)' },
+      { key: 'channelGroup', label: 'Channel group', kind: 'text', max: 50, help: 'e.g. Quick Commerce, Offline (as in the planners\' sheet)' },
+      // minimum fill % hidden (user 2026-12-08: no minimum fill; DB column kept)
+      { key: 'partialAllowed', label: 'Partial dispatch allowed', kind: 'yesNo', help: 'Yes / No: No = only the full PO can go' },
+    ],
+    extra: [{ key: 'masterChannelType', label: 'Type in Masters' }],
+    rowLabel: (r) => text(r.channel),
+  },
+  {
+    type: OPW_MASTER.WAREHOUSES, label: 'Warehouses', owner: 'Warehouse',
+    sub: 'Per warehouse: packing capacity (tables x units per table per day), and putaway days (arrived -> pickable).',
+    keys: [{ key: 'facilityId', fileKey: 'warehouse', label: 'Warehouse', pick: 'facility', help: 'Warehouse code exactly as in Masters > Warehouses (upper / lower case matter)' }],
+    fields: [
+      { key: 'packingTables', label: 'Packing tables', kind: 'int', min: 0, max: 500, help: 'Tables packing B2B orders (0 to 500)' },
+      { key: 'unitsPerTableDay', label: 'Units per table per day', kind: 'int', min: 1, max: 100000, help: 'Units one table packs in a day' },
+      // buffer days hidden (user 2026-12-08: same-day dispatch; DB column kept)
+      { key: 'putawayDays', label: 'Putaway days', kind: 'int', min: 0, max: 30, help: 'Days from stock arriving to it being pickable (0 to 30)' },
+    ],
+    rowLabel: (r) => text(r.warehouse),
+  },
+  {
+    type: OPW_MASTER.RATE_CITIES, label: 'Rate cities', owner: 'Logistics',
+    sub: 'Logistics\' TAT destinations (Chennai, Pune, Rest of South …). Lanes, pincodes and cities point at these names.',
+    keys: [{ key: 'rateCity', fileKey: 'rateCity', label: 'Rate city', pick: 'text', help: 'Name as logistics use it, e.g. Rest of South (max 50)' }],
+    fields: [],
+    extra: [{ key: 'lanes', label: 'Lanes' }, { key: 'pincodes', label: 'Pincodes' }, { key: 'cities', label: 'Cities' }],
+    rowLabel: (r) => text(r.rateCity),
+  },
+  {
+    type: OPW_MASTER.LANES, label: 'Lanes', owner: 'Logistics',
+    sub: 'Days in transit from a warehouse to a rate city, per mode (PTL, FTL, Train, Air). Empty = mode not used on that lane.',
+    keys: [
+      { key: 'facilityId', fileKey: 'warehouse', label: 'Warehouse', pick: 'facility', help: 'Warehouse code exactly as in Masters > Warehouses' },
+      { key: 'rateCity', fileKey: 'rateCity', label: 'Rate city', pick: 'rateCity', help: 'A rate city from the Rate cities list' },
+    ],
+    fields: [dayField('ptlDays', 'PTL days'), dayField('ftlDays', 'FTL days'), dayField('trainDays', 'Train days'), dayField('airDays', 'Air days')],
+    rowLabel: (r) => `${text(r.warehouse)} → ${text(r.rateCity)}`,
+  },
+  {
+    type: OPW_MASTER.PINCODES, label: 'Pincodes', owner: 'Logistics',
+    sub: 'The rate city of a delivery pincode. A PO\'s location is looked up by its pincode first, then by its city.',
+    keys: [{ key: 'pincode', fileKey: 'pincode', label: 'Pincode', pick: 'text', help: '6-digit pincode' }],
+    fields: [{ key: 'rateCity', label: 'Rate city', kind: 'oneOf', list: 'rateCities', required: true, help: 'A rate city from the Rate cities list' }],
+    extra: [{ key: 'locations', label: 'Locations' }],
+    rowLabel: (r) => text(r.pincode),
+  },
+  {
+    type: OPW_MASTER.CITIES, label: 'Cities', owner: 'Logistics',
+    sub: 'The rate city of a delivery city (spelt as on the channel locations; one row per spelling). Used when the location\'s pincode is not in Pincodes.',
+    keys: [{ key: 'city', fileKey: 'city', label: 'City', pick: 'text', help: 'City as written on the channel locations' }],
+    fields: [{ key: 'rateCity', label: 'Rate city', kind: 'oneOf', list: 'rateCities', required: true, help: 'A rate city from the Rate cities list' }],
+    extra: [{ key: 'locations', label: 'Locations' }],
+    rowLabel: (r) => text(r.city),
+  },
+  {
+    type: OPW_MASTER.SKU_PACKS, label: 'SKU packs', owner: 'Masters team',
+    sub: 'Units in one shipping box per SKU (case pack). Sizes, weight and shelf life stay in Masters > PEP SKUs.',
+    keys: [{ key: 'pepCode', fileKey: 'pepCode', label: 'PEP code', pick: 'text', help: 'Our PEP code' }],
+    fields: [{ key: 'casePack', label: 'Units per box (case pack)', kind: 'int', min: 1, max: 100000, help: 'Whole number of units in one box' }],
+    extra: [{ key: 'productName', label: 'Product' }],
+    rowLabel: (r) => text(r.pepCode),
+  },
+  {
+    type: OPW_MASTER.TRANSFER_DAYS, label: 'Transfer days', owner: 'Warehouse / Logistics',
+    sub: 'Days to move stock from a mother warehouse to another warehouse. A pair not listed uses Settings > Transfer days between warehouses.',
+    keys: [
+      { key: 'fromWarehouse', fileKey: 'fromWarehouse', label: 'From (mother warehouse)', pick: 'facilityCode', help: 'Mother warehouse code, e.g. MUM_WAREHOUSE2' },
+      { key: 'toWarehouse', fileKey: 'toWarehouse', label: 'To warehouse', pick: 'facilityCode', help: 'Warehouse code exactly as in Masters > Warehouses, e.g. GGN_WAREHOUSE or mCaff_Mumbai3' },
+    ],
+    fields: [{ key: 'days', label: 'Transfer days', kind: 'int', min: 0, max: 30, help: 'Days from dispatch at the mother warehouse to arrival (0 to 30)', required: true }],
+    rowLabel: (r) => `${text(r.fromWarehouse)} → ${text(r.toWarehouse)}`,
+  },
+]
+/** 'What's still missing' Excel (2026-12-09): every empty rule / value, for the teams; first sheet = our assumptions. */
+export const OPW_MISSING_TEXT = {
+  BUTTON: "Download what's still missing",
+  BUSY: 'Preparing…',
+  HELP: 'One Excel for the teams: empty channel rules, warehouse values, transfer days, places without a rate city and POs missing data.',
+  NO_PO_TYPE: 'PO type', NO_DEADLINE: 'Deadline', NO_LANE: 'Lane (no rate city / lane)',
+  SHEET_ASSUMPTIONS: '0 Our assumptions', SHEET_RULES: '1 Channel rules', SHEET_WAREHOUSES: '2 Warehouses', SHEET_TRANSFER: '3 Transfer days',
+  SHEET_PLACES: '4 Places no rate city', SHEET_POS: '5 POs missing data',
+  ASSUMPTIONS: [
+    'Until Priority is set: earliest critical dispatch date first (as the planners sheet)',
+    'Until Partial dispatch allowed is set: part of a PO can go (Yes)',
+    'Until packing capacity is set: no packing limit per day',
+    'Until putaway days are set: stock is pickable the day it arrives',
+    'No minimum fill %: any part that can go is sent',
+    'No buffer days: packed and dispatched the same day',
+    'Transfer days: a pair not listed takes 2 days',
+    'Replenishment days: mother -> child warehouse 35, Amazon / Myntra / Flipkart 45',
+    'MUM_Warehouse2 / GGN_warehouse (small letters) do not pack: left out',
+  ],
+} as const
+
+export const opwMasterDef = (type: string) => OPW_MASTERS.find((m) => m.type === type)
+
+const WH_SKU_KEYS: OpwKey[] = [
+  { key: 'warehouse', fileKey: 'warehouse', label: 'Mother warehouse', pick: 'facilityCode', help: 'Mother warehouse code, e.g. MUM_WAREHOUSE2' },
+  { key: 'pepCode', fileKey: 'pepCode', label: 'PEP code', pick: 'text', help: 'Our PEP code' },
+]
+/** Step 5: virtual stock + SKU remarks (one entry per mother warehouse x SKU; switched off, never deleted). */
+export const OPW_SKU_MASTERS: OpwMasterDef[] = [
+  {
+    type: OPW_SKU_MASTER.VIRTUAL_STOCK, label: 'Virtual stock', owner: 'Planning',
+    sub: "Stock promised but not in Uniware yet. The engine counts it from its received-by date (+ the warehouse's putaway days) until that date passes. Saving runs the engine again.",
+    keys: WH_SKU_KEYS,
+    fields: [
+      { key: 'qty', label: 'Units', kind: 'int', min: 1, max: 10000000, required: true, help: 'Whole number of units expected' },
+      { key: 'receivedBy', label: 'Received by', kind: 'date', required: true, help: 'Day the stock reaches the warehouse (yyyy-mm-dd or dd-mm-yyyy)' },
+      { key: 'note', label: 'Note', kind: 'text', max: 500, help: 'Where it comes from (production batch, vendor, transfer ...)' },
+    ],
+    extra: [{ key: 'productName', label: 'Product' }],
+    rowLabel: (r) => `${text(r.warehouse)} / ${text(r.pepCode)}`,
+  },
+  {
+    type: OPW_SKU_MASTER.SKU_REMARK, label: 'SKU remarks', owner: 'Planning',
+    sub: "The planners' note per mother warehouse x SKU, shown on the SKU short list.",
+    keys: WH_SKU_KEYS,
+    fields: [{ key: 'remark', label: 'Remark', kind: 'text', max: 500, help: 'What is being done about it' }],
+    extra: [{ key: 'productName', label: 'Product' }],
+    rowLabel: (r) => `${text(r.warehouse)} / ${text(r.pepCode)}`,
+  },
+]
+export const opwSkuMasterDef = (type: string) => OPW_SKU_MASTERS.find((m) => m.type === type)
+
+export const OPW_TEXT = {
+  TAB_SUB: 'What Open PO Working reads: filled once from the planners\' Excel, then kept here by each team. Every change is in History.',
+  NOT_SET: 'Not set',
+  SET: 'Set rule',
+  ADD: (label: string) => `Add ${label.toLowerCase().replace(/ies$/, 'y').replace(/s$/, '')}`,
+  EDIT: 'Edit',
+  HISTORY: 'History',
+  BULK: 'Bulk upload',
+  SWITCH_OFF: 'Switch off',
+  SWITCH_ON: 'Switch on',
+  REMARK: 'Remark (optional, kept in History)',
+  SAVE: 'Save',
+  SAVED: 'Saved',
+  NOTHING_CHANGED: 'Nothing changed',
+  CONFLICT: 'Someone changed this row while you were editing. The list is reloaded: check the values and save again.',
+  VIEW_ONLY: 'View only: changing the rules, masters and settings needs the special permission "Open PO Working: rules & masters" (Users & Roles > Roles), or admin / developer.',
+  COVERAGE: (c: { byPincode: number; byCity: number; none: number }) =>
+    `Active channel locations: ${c.byPincode} found by pincode, ${c.byCity} by city, ${c.none} with no rate city yet`,
+  CITIES_NO_RATE_CITY: (n: number) => `${n} delivery cit${n === 1 ? 'y has' : 'ies have'} no rate city yet (add the city here, or its pincodes under Pincodes)`,
+  NO_CITY: (n: number) => `${n} active channel location${n === 1 ? ' has' : 's have'} neither a known pincode nor a city (Masters > Channel locations)`,
+  ADD_RATE_CITY: 'Set its rate city',
+  EMPTY_HISTORY: 'No changes yet.',
+  SETTINGS_TITLE: 'Settings',
+  SETTINGS_SUB: 'Numbers the engine uses for every PO. A value never saved = its default.',
+  BULK_SUB: 'Download the file, fill it, upload it: every row is checked first, then Save writes all of it or nothing. An empty cell keeps the value.',
+  BULK_DOWNLOAD_BLANK: 'Download blank file',
+  BULK_DOWNLOAD_CURRENT: 'Download current data',
+  BULK_DROP: 'Drop the filled Excel / CSV here, or click to pick it',
+  BULK_CHECKING: 'Checking every row…',
+  BULK_NO_ROWS: 'The file has no rows under its header.',
+  BULK_NO_HEADER: (cols: string[]) => `No known column in row 1: expected ${cols.join(', ')}`,
+  BULK_HAS_ERRORS: 'Fix the rows with problems and upload again: nothing is saved while any row has a problem.',
+  BULK_NOTHING: 'Every row is the same as today: nothing to save.',
+  BULK_SAVE: (n: number) => `Save ${n} row${n === 1 ? '' : 's'}`,
+  BULK_DONE: (n: number) => `${n} row${n === 1 ? '' : 's'} saved`,
+} as const
+
+export const OPW_ACTION_LABEL: Record<string, string> = { created: 'Added', updated: 'Changed', activated: 'Switched on', deactivated: 'Switched off' }
+export const OPW_SOURCE_LABEL: Record<string, string> = { screen: 'Screen', bulk_upload: 'Bulk upload', excel_load: 'Excel load' }
+
+/** Daily stock tab (step 2, 2026-12-07; backend GET /po-working/stock, /stock/status, POST /stock/refresh). */
+export const OPW_STOCK_TEXT = {
+  SUB: "Stock in the mother warehouses, from Uniware's daily files (the in-transit robot's copies, looked for every hour; nothing is written to Uniware). Usable = good stock on shelves open for allocation and sync.",
+  AS_OF: (day: string) => `Data as of ${day}`,
+  NONE: 'No daily stock loaded yet. An editor can press Refresh now; the server also looks for new files every hour.',
+  REFRESH: 'Refresh now',
+  REFRESHING: 'Reading the files…',
+  REFRESHED: (day: string) => `Loaded the files of ${day}`,
+  FAILED: (err: string) => `The last try did not load (the stock below is from the last good load): ${err}`,
+  FRESH: (m: number) => `Fresh (${m}+ m)`,
+  AGED: (s: number, m: number) => `Aged (${s}-${m} m)`,
+  SHORT: (s: number) => `Short (< ${s} m)`,
+  ALL_WAREHOUSES: 'All warehouses',
+  ONLY_ALL: 'All SKUs',
+  ONLY_LEFT_OUT: 'Stock left out',
+  ONLY_SHORT: 'Short / expired',
+  LEFT_OUT_HELP: 'Left out = bad, QC rejected, or on a shelf switched off for allocation / sync in Uniware',
+  NO_STOCK_WAREHOUSES: (w: string) => `No stock in the files for: ${w}`,
+  SEARCH: 'SKU code or name…',
+} as const
+
+/* PO level tab (step 3, 2026-12-07): the design's PO Working screen on the open POs from PO Overview (read only). */
+export const OPW_PO_TEXT = {
+  TITLE: 'Open PO Working',
+  SUB: 'Plan every open PO against stock: recommendations, final actions, packages and picklists until the PO is dispatched.',
+  RECO_TITLE: 'Recommendations',
+  RECO_NONE: 'Not run yet. The engine plans every open PO against the daily stock, the stock coming in and the other mother warehouses, to keep the cancelled value lowest.',
+  RECO_RUN: (day: string, data: string | null, pos: number) => `Run ${day} on Uniware data of ${data ?? '—'} · ${pos.toLocaleString('en-IN')} POs`,
+  RECO_STALE: 'Newer daily stock is loaded: run again',
+  RECO_OLD_DATA: (days: number) => `The Uniware data is ${days} days old: dates and stock may have moved`,
+  RECO_FAILED: (err: string) => `The last run failed (the list shows the last good run): ${err}`,
+  RECO_BUTTON: 'Refresh recommendations',
+  RECO_RUNNING: 'Working out…',
+  RECO_MISSING: 'Some POs miss data',
+  // rules not set in Masters & settings: the sheet's way is used (user 2026-12-08)
+  DEFAULTED_TITLE: 'Rules not set yet: the app plans the way the sheet does',
+  DEFAULTED_HELP: 'Fill them when the teams give the values; the next run uses them.',
+  DEFAULTED_AS: {
+    Priority: 'earliest date first', 'Partial dispatch allowed': 'part of a PO can go', 'Packing capacity': 'no packing limit',
+    'Putaway days': 'stock pickable the day it arrives',
+  } as Record<string, string>,
+  SEARCH: 'Search by PO, channel or location…',
+  RULES_LABEL: 'How is this worked out?',
+  EMPTY_TITLE: 'No open POs',
+  EMPTY_SUB: 'Every PO is dispatched, cancelled or older than the window. New POs appear here after PO Processing & Review.',
+  TRUNCATED: (n: number) => `Showing the first ${n.toLocaleString('en-IN')} open POs.`,
+  DONE_IN_UNIWARE: (n: number) => `${n.toLocaleString('en-IN')} POs already dispatched or cancelled in Uniware are not shown (nothing left to send), even where PO Overview still shows them open.`,
+  STOCK_AS_OF: (d: string) => `Uniware open orders as of ${d}`,
+  NO_STOCK: 'Uniware open orders: not loaded yet (Daily stock tab)',
+  STEP: (n: number) => `Comes with step ${n}`,
+} as const
+/** Where each PO's deadline came from (backend OPW_OPEN.DEADLINE). */
+export const OPW_DEADLINE_LABEL: Record<string, string> = {
+  appointment: 'Appointment', first_appointment: 'First appt (COPT)', expiry: 'PO expiry', closing_tat: 'PO date + closing TAT', none: 'No date',
+}
+
+/** Engine tags (backend OPW_ENGINE.TAG): label, badge tone, what it means. */
+export const OPW_TAG: Record<string, { label: string; tone: 'ok' | 'warn' | 'crit' | 'info' | 'neutral' | 'primary'; help: string }> = {
+  ready: { label: 'Ready', tone: 'ok', help: 'Everything still to send is on the shelf' },
+  hold: { label: 'Hold', tone: 'info', help: 'Wait for stock coming in before the last dispatch day' },
+  transfer: { label: 'Transfer', tone: 'primary', help: 'Move stock from another mother warehouse in time' },
+  short: { label: 'Short', tone: 'warn', help: 'Only part can go (or nothing), even with stock coming in' },
+  at_risk: { label: 'At risk', tone: 'crit', help: 'Cannot reach the channel\'s minimum fill in time: its stock goes to POs it can save' },
+  late: { label: 'Late', tone: 'crit', help: 'The last dispatch day has passed' },
+  done: { label: 'Done in Uniware', tone: 'neutral', help: 'Uniware has everything allocated / in process / complete' },
+  not_mother: { label: 'Not mother WH', tone: 'neutral', help: 'B2B POs go from the mother warehouses only' },
+  no_deadline: { label: 'No date', tone: 'warn', help: 'No appointment, expiry or closing TAT' },
+}
+/** Engine options (backend OPW_ENGINE.OPTION). */
+export const OPW_OPTION_LABEL: Record<string, string> = {
+  allocate: 'Allocate', cancel_short: 'Cancel short qty', hold: 'Hold', transfer: 'Recall', appointment_change: 'Appointment change',
+  /** runs before step 6 */
+  send_now: 'Send now',
+}
+
+/* SKU short tab (step 5, 2026-12-07): per mother warehouse x SKU from the engine's newest run (backend API #179-180). */
+export const OPW_SKU_WINDOW = { ALL: 'all', WEEK: 'week', NEXT: 'next' } as const
+export type OpwSkuWindow = (typeof OPW_SKU_WINDOW)[keyof typeof OPW_SKU_WINDOW]
+export const OPW_SKU_VIEW = { SHORT: 'short', VIRTUAL: 'virtual-stock', REMARKS: 'sku-remarks' } as const
+export type OpwSkuView = (typeof OPW_SKU_VIEW)[keyof typeof OPW_SKU_VIEW]
+export const OPW_SKU_VIEW_PARAM = 'sku'
+export const OPW_SKU_WINDOW_PARAM = 'window'
+export const OPW_SKU_TEXT = {
+  SUB: 'SKUs whose stock on the shelf does not cover what the open POs still need, per mother warehouse: what is coming, what can be moved, what is still short and the value at risk. Same plan as the PO level.',
+  VIEW: { short: 'Short SKUs', 'virtual-stock': 'Virtual stock', 'sku-remarks': 'Remarks' } as Record<string, string>,
+  WINDOW: { all: 'All open POs', week: 'This week', next: 'Next week' } as Record<string, string>,
+  WINDOW_HELP: (week: string, next: string) => `By the PO's last dispatch day: this week = up to ${week}, next week = up to ${next}`,
+  NOT_RUN_TITLE: 'No plan yet',
+  NOT_RUN_SUB: "SKU short reads the engine's plan: press Refresh recommendations on the PO level tab first.",
+  EMPTY_TITLE: 'Nothing short',
+  EMPTY_SUB: 'The shelf covers every open PO in this window.',
+  RUN: (day: string | null, data: string | null) => `Plan of ${day ?? '—'} on Uniware data of ${data ?? '—'}`,
+  SEARCH: 'SKU code or name…',
+  DRR: 'Channel DRR / days of cover comes later (backlog C15)',
+  POS_SUB: 'Open POs that need this SKU here, in the order the engine gives out stock.',
+  POS_TRUNCATED: (n: number) => `Showing the first ${n} POs.`,
+  ADD_VIRTUAL: 'Add virtual stock',
+  EDIT_VIRTUAL: 'Change virtual stock',
+  ADD_REMARK: 'Add remark',
+  EDIT_REMARK: 'Change remark',
+  VIRTUAL_PASSED: 'Date passed: not counted',
+  VIRTUAL_OFF: 'Switched off',
+  RERUN_NOTE: 'Saved. The engine runs again with it; the numbers update in a minute (Refresh).',
+} as const
+
+/* Step 6 (2026-12-07): recommendations explained + tie order on the same loss (settings tieOrderB2b / tieOrderB2c). */
+/** The options a tie order lists (backend OPW_TIE_OPTIONS); Allocate is always first. */
+export const OPW_TIE_OPTIONS = ['hold', 'transfer', 'appointment_change', 'cancel_short'] as const
+export const OPW_TIE_SETTINGS = ['tieOrderB2b', 'tieOrderB2c'] as const
+export const OPW_RECO_TEXT = {
+  AWAITING: 'Awaiting recommendation',
+  AWAITING_HELP: 'New since the last run: Refresh recommendations (or the next run) plans it.',
+  HOW_TITLE: 'How is this recommended?',
+  HOW_SUB: 'Every option with its loss. The feasible one with the lowest loss wins; on the same loss Allocate first, then the order in Masters & settings.',
+  BY_ACTION: 'Recommended',
+  TIE_HELP: 'When two options lose the same, the higher one here wins (Allocate always first).',
+} as const
+/** "Hold 3 days" / "Recall from MUM" (as the backend names it in its explanations). */
+export const opwOptionText = (o: { option: string; days?: number | null; from?: string[] }) => {
+  const name = OPW_OPTION_LABEL[o.option] ?? o.option
+  if (o.option === 'hold' && o.days === 0) return `${name} for today's putaway`
+  if (o.option === 'hold' && o.days != null) return `${name} ${o.days} day${o.days === 1 ? '' : 's'}`
+  if (o.option === 'transfer' && o.from?.length) return `${name} from ${o.from.join(', ')}`
+  return name
+}
+
+/* Step 7 (2026-12-07): final actions = the planner's decision per PO, a record only (never Uniware / PO tables). */
+/** What a planner can pick (backend OPW_FINAL.ACTIONS), in the dialog's order. */
+export const OPW_FINAL_ACTIONS = ['allocate', 'cancel_short', 'hold', 'transfer', 'appointment_change'] as const
+export const OPW_FINAL_TEXT = {
+  TAKE: 'Take action',
+  TITLE: (po: string) => `Take action · ${po}`,
+  SUB: 'Choose the final action. The recommendation is picked; anything else is an override and needs a reason and a remark. Saved in the activity log only: nothing is changed in Uniware or the PO.',
+  RECOMMENDED: 'Recommended',
+  OVERRIDE_TITLE: 'Override: not the recommendation',
+  REASON: 'Reason',
+  REASON_PICK: 'Pick a reason…',
+  REMARK: 'Remark',
+  REMARK_HINT: 'Why not the recommendation (required for an override)',
+  REMARK_OPTIONAL: 'Remark (optional)',
+  HOLD_DAYS: 'Hold for (days)',
+  RECALL_FROM: 'Recall from',
+  APPOINTMENT: 'New appointment date',
+  SAVE: 'Save final action',
+  SAVING: 'Saving…',
+  LOGGED: 'Logged to the activity log',
+  NOT_DECIDED: 'Not decided',
+  OVERRIDDEN: 'Overridden',
+  STALE: 'A newer run recommends something else: look again',
+  HOLD_PASSED: 'The hold date has passed: decide again',
+  ACCEPT: (n: number) => `Accept recommended (${n})`,
+  ACCEPTING: 'Accepting…',
+  ACCEPT_DONE: (n: number, skipped: number) => `${n} final action${n === 1 ? '' : 's'} saved${skipped ? ` · ${skipped} skipped` : ''}`,
+  NO_RUN: 'Run the engine first (Refresh recommendations)',
+  LOG_TITLE: 'Activity log',
+  LOG_EMPTY: 'No final action yet.',
+  LOG_RECO: 'Engine recommended',
+  LOG_FINAL: 'Final action',
+  CURRENT: 'Final action',
+  TRACK_TITLE: (d: number) => `Recommendation accuracy · ${d} days`,
+  TRACK_EMPTY: 'Accepted vs overridden shows once final actions are taken.',
+  TRACK_LINE: (pct: number | null, total: number) => `${pct === null ? '—' : `${pct}%`} accepted · ${total.toLocaleString('en-IN')} decision${total === 1 ? '' : 's'}`,
+  BREAKDOWN: 'Breakdown',
+  BY_REASON: 'Overrides by reason',
+  BY_ACTION: 'Accepted by recommended action',
+  REASONS_HELP: 'One reason per line (1 to 15, up to 60 characters each). Planners pick one when the final action is not the recommendation.',
+  FILTER_FINAL: 'Final action',
+  FILTER_STATE: 'Decision',
+  STATE: { NONE: 'Not decided', ACCEPTED: 'As recommended', OVERRIDDEN: 'Overridden', STALE: 'Recommendation changed', HOLD_PASSED: 'Hold date passed' },
+} as const
+
+/** Step 8 (2026-12-07): Table capacity tab (backend GET /po-working/capacity, API #187-188; read only). */
+export const OPW_CAP_COL = { LATER: 'later', NO_CLARITY: 'no_clarity', ALLOCATED: 'allocated', PACKED: 'packed', PUTAWAY: 'putaway' } as const
+export const OPW_CAP_UNIT = { UNITS: 'units', TABLES: 'tables' } as const
+export type OpwCapUnit = (typeof OPW_CAP_UNIT)[keyof typeof OPW_CAP_UNIT]
+export const OPW_CAP_TEXT = {
+  SUB: "Units to pack per channel group for the next 7 days, from the engine's newest plan, against each warehouse's packing tables. Click a number to see its POs.",
+  ALL: 'All',
+  COL: { later: 'Later', no_clarity: 'No clarity', allocated: 'Picking in Uniware', packed: 'Packed, not RTS', putaway: 'Putaway pending' } as Record<string, string>,
+  COL_HELP: {
+    later: 'Pack day after the 7 days shown',
+    no_clarity: 'No plan yet: no recommendation, no deadline or nothing in stock; all it still needs',
+    allocated: 'Allocated / in process in Uniware, not packed yet (Uniware daily file)',
+    packed: 'Allocated qty of POs whose packages are packed but not ready to ship (Uniware sync)',
+    putaway: 'Stock waiting for putaway (daily stock)',
+  } as Record<string, string>,
+  UNIT: { units: 'Units', tables: 'Table-days' } as Record<string, string>,
+  TABLES_OFF: 'Table-days needs the packing tables in Masters & settings > Warehouses',
+  ROW: { TOTAL: 'Total', PLANNED: 'Planned', PARTIAL: 'Partial', UNSOLVED: 'Unsolved', OPEN: 'Open POs', GROUP: 'Channel group', GRAND: 'Grand total', CAPACITY: 'Capacity / day', UTIL: 'Utilisation' },
+  ROW_HELP: {
+    planned: 'POs the plan sends in full',
+    partial: 'POs the plan sends in part (the rest is in Unsolved)',
+    unsolved: 'Units the plan cannot send',
+  } as Record<string, string>,
+  CAPACITY: (tables: number, per: number, units: number) => `${tables.toLocaleString('en-IN')} tables x ${per.toLocaleString('en-IN')} units / table / day = ${units.toLocaleString('en-IN')} units / day`,
+  NOT_SET: (codes: string) => `Packing capacity not set for ${codes}: fill packing tables and units per table in Masters & settings > Warehouses (no utilisation until then).`,
+  HOW: "Load = units the engine plans to pack on its pack day (same day as dispatch; it moves a PO later when the tables are full). Overdue goes into today. Same plan as the PO level.",
+  NOT_RUN_TITLE: 'No plan yet',
+  NOT_RUN_SUB: 'Run the recommendations (Refresh on the Recommendations card) after the daily stock is loaded.',
+  RUN: (runDay: string, dataDay: string) => `Plan of ${runDay} · stock of ${dataDay}`,
+  CAP_SHORT: (n: number) => `${n} PO${n === 1 ? '' : 's'} could not fit in the tables before the last pack day`,
+  POS_TITLE: (col: string, group: string | null) => `${col}${group ? ` · ${group}` : ''}`,
+  POS_SUB: "POs in this cell, in the engine's order. Click a PO to open it.",
+  POS_TRUNCATED: (n: number) => `Showing the first ${n.toLocaleString('en-IN')} POs.`,
+  STATUS: { planned: 'Planned', partial: 'Partial' } as Record<string, string>,
+  CAPACITY_FULL: 'tables full',
+} as const
+
+/** Step 9 (2026-12-07): packages from Uniware, READ ONLY (backend opw-packages.ts, API #189); made in Uniware by the warehouse. */
+export const OPW_PACK_STAGE: Record<string, { label: string; tone: 'ok' | 'warn' | 'crit' | 'info' | 'neutral' | 'primary'; help: string }> = {
+  not_read: { label: 'Uniware not read yet', tone: 'neutral', help: 'No Uniware data yet: the sync reads a PO once it is marked uploaded; the daily file has no open sale order for it' },
+  not_picklisted: { label: 'Not picklisted', tone: 'neutral', help: 'Nothing allocated in Uniware yet' },
+  picklist_part: { label: 'Picklist part', tone: 'warn', help: 'Part of what is left is allocated / in process in Uniware' },
+  picklisted: { label: 'Picklisted', tone: 'info', help: 'All that is left is allocated / in process in Uniware' },
+  packed: { label: 'Packed', tone: 'info', help: 'Every live package is packed' },
+  rts: { label: 'RTS', tone: 'primary', help: 'Every live package is ready to ship' },
+  dispatched: { label: 'Dispatched', tone: 'ok', help: 'Uniware shows it fully dispatched / complete' },
+  cancelled_in_uniware: { label: 'Cancelled in Uniware', tone: 'crit', help: 'The sale order is cancelled in Uniware' },
+}
+export const OPW_PACK_TEXT = {
+  TITLE: 'Packages (from Uniware)',
+  BUTTON: (n: number) => `Packages (${n})`,
+  NOTE: "Picklists and packages are made in Uniware by the warehouse; this shows Uniware's state (read only).",
+  SYNC_AT: (t: string) => `Uniware sync last ran ${t}`,
+  CHANGED_AT: (t: string) => `this PO last changed in Uniware ${t}`,
+  NO_SYNC: 'The Uniware sync has not read this PO yet (it reads POs marked uploaded, every 30 min).',
+  NO_PACKAGES: 'No shipping packages in Uniware yet.',
+  CUT: 'Uniware lists more packages than fit here; open the sale order in Uniware for all of them.',
+  CHECK_SENT: 'All qty picklisted or the short qty cancelled (final action)',
+  CHECK_RTS: 'All packages RTS',
+  READY: 'Ready for Logistics',
+  NOT_READY: 'Not ready for Logistics yet',
+  FILTER: 'Stage',
+} as const

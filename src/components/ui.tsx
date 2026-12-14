@@ -271,7 +271,7 @@ const MODAL_MS = 240
 
 export function Modal({
   open, onClose, title, sub, children, footer, wide = false,
-}: { open: boolean; onClose: () => void; title: ReactNode; sub?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+}: { open: boolean; onClose: () => void; title: ReactNode; sub?: ReactNode; children: ReactNode; footer?: ReactNode | ((close: () => void) => ReactNode); wide?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   // 2026-11-25: opens with a rise + fade (pf-modal-in); ✕ / Esc / a click outside fade it out first (MODAL_MS)
   const [leaving, setLeaving] = useState(false)
@@ -301,7 +301,7 @@ export function Modal({
           <button onClick={close} className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-ink-900">✕</button>
         </div>
         <div className="max-h-[70vh] overflow-y-auto px-5 py-4">{children}</div>
-        {footer && <div className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
+        {footer && <div className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">{typeof footer === 'function' ? footer(close) : footer}</div>}
       </div>
     </div>
   )

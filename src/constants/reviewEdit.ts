@@ -13,6 +13,8 @@ export const CAPABILITY = {
   BULK_PAYMENT_VERIFY: 'bulk-orders:verify-payment',
   /** Bulk Orders: add / change payment details (link, QR, bank details) (2026-11-24). */
   BULK_PAYMENT_DETAILS: 'bulk-orders:payment-details',
+  /** Open PO Working step 10 (2026-12-07): change the rules, masters and settings (page editors keep final actions + virtual stock). */
+  OPW_RULES: 'po-working:rules',
 } as const
 
 export type LineField = 'pep' | 'qty' | 'mrp' | 'rate'
