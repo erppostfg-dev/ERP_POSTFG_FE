@@ -237,6 +237,19 @@ input, textarea, select {
 .pf-reveal-out { animation: pf-reveal-out 180ms ease-in forwards; }
 @media (prefers-reduced-motion: reduce) { .pf-bell-in, .pf-bell-out, .pf-reveal, .pf-reveal-out { animation: none; } }
 
+/* Chart series (2026-12-15, Analytics rings): plain variables (not @theme: no class uses them, so @theme would drop
+ * them); named hues (dataviz reference slots), each ring's order checked for colour-blind separation; grey = neutral. Dark values below. */
+:root {
+  --color-viz-blue: #257de0;
+  --color-viz-orange: #f47230;
+  --color-viz-aqua: #00b894;
+  --color-viz-yellow: #f2a600;
+  --color-viz-violet: #6a4ce2;
+  --color-viz-pink: #ee7fac;
+  --color-viz-green: #008a17;
+  --color-viz-grey: #9ca3af;
+}
+
 /*
  * DARK MODE (2026-11-26, user: "a good comfortable dark, letters comfortable to the eye and visible; light stays as it
  * is"). The same tokens get dark values when <html data-theme="dark"> (lib/theme.ts; the choice is kept per browser).
@@ -246,6 +259,14 @@ input, textarea, select {
  */
 :root[data-theme='dark'] {
   color-scheme: dark;
+  --color-viz-blue: #338ced;
+  --color-viz-orange: #e76624;
+  --color-viz-aqua: #00a888;
+  --color-viz-yellow: #d28e05;
+  --color-viz-violet: #9887ef;
+  --color-viz-pink: #e24d8b;
+  --color-viz-green: #0aac23;
+  --color-viz-grey: #6b7280;
   --color-primary: #7b80f5;
   --color-primary-soft: #272b4d;
 

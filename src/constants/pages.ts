@@ -60,6 +60,7 @@ const LIVE_PAGES: ReadonlySet<string> = new Set<string>([
   PATHS.INVENTORY, // GET /intransit/snapshot (the Daily Snapshot's Sheet35(2), worked out in the browser); DRR / aging / WoW not available yet
   PATHS.INTRANSIT_STOCK, // /intransit: input files, API fetches, report builds
   PATHS.FEEDBACK, // GET /feedback (2026-10-29)
+  PATHS.OPS_ANALYTICS, // GET /analytics/po-received (2026-12-15)
   PATHS.D2C_TRANSFERS, // GET /d2c-transfers (+ /counts, /options, /:id); Uniware columns empty until phase 4-6
 ])
 
