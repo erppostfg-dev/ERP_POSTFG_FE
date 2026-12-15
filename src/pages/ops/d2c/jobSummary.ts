@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { D2cOpenSaleEntry, getAutoReport, getD2cAlerts, getInvoiceDocs, getOpenSaleMail, getSyncStatus, getUniwareSession } from '../../../api/d2cTransfers'
-import { D2C_SYNC_POLL_MS } from '../../../constants/d2cTransfers'
+import { D2C_ALERTS_FIX_POLL_MS, D2C_SYNC_POLL_MS } from '../../../constants/d2cTransfers'
 import { D2C_KEY } from '../../../lib/liveTransfers'
 
 /** One automatic job's state for the Automation menu (AutomationMenu.tsx): a coloured dot, one line, dry run or not. */
@@ -43,8 +43,25 @@ export function useOpenSaleSummary(): JobSummary {
 }
 
 export const useSession = () => useQuery({ queryKey: SESSION_KEY, queryFn: ({ signal }) => getUniwareSession(signal), refetchInterval: D2C_SYNC_POLL_MS })
-/** Two live inward POs for one package + the setup check (D2cAlerts.tsx). */
-export const useAlerts = () => useQuery({ queryKey: [D2C_KEY, 'alerts'], queryFn: ({ signal }) => getD2cAlerts(signal), refetchInterval: D2C_SYNC_POLL_MS })
+export const ALERTS_KEY = [D2C_KEY, 'alerts'] as const
+/** Two live inward POs for one package + the setup check (D2cAlerts.tsx); `fast` while a Fix now is waiting for its result. */
+export const useAlerts = (fast = false) =>
+  useQuery({ queryKey: ALERTS_KEY, queryFn: ({ signal }) => getD2cAlerts(signal), refetchInterval: fast ? D2C_ALERTS_FIX_POLL_MS : D2C_SYNC_POLL_MS })
+
+/** One line for the Automation strip: products added to suppliers' lists in Uniware today (2026-12-15, GET /alerts vendorItems). */
+export function useVendorItemsSummary(): JobSummary {
+  const v = useAlerts().data?.vendorItems
+  const run = v?.lastRun
+  const trouble = v?.pairs.filter((p) => p.state === 'stuck' || p.state === 'catalog_unreadable' || p.state === 'error' || p.state === 'disabled_rows').length ?? 0
+  const tone: JobTone = !v ? 'idle' : run?.error ? 'crit' : trouble || v.daily.calls >= v.daily.cap ? 'warn' : run ? 'ok' : 'idle'
+  const last = !run ? ' · no run yet'
+    : run.mode === 'live' ? ` · last run ${run.mapped} added, ${run.created} inward POs made${run.error ? `, stopped: ${run.error}` : ''}`
+      : ` · last run would add ${run.wouldMap}${run.error ? `, stopped: ${run.error}` : ''}`
+  return {
+    tone, text: !v ? 'Supplier lists: nothing yet' : `Supplier lists: today ${v.daily.calls}/${v.daily.cap} added${last}`,
+    dry: !!v && !v.live, dryReason: v?.reason ?? null, at: run?.at ?? null,
+  }
+}
 export const useDocs = () =>useQuery({ queryKey: DOCS_KEY, queryFn: ({ signal }) => getInvoiceDocs(signal), refetchInterval: D2C_SYNC_POLL_MS })
 
 /** One line for the Automation menu. */
