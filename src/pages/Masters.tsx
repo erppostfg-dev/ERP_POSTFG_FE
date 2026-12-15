@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { AlertTriangle, CheckCircle2, Eye, History, Layers, Pencil, Plus, Power, RefreshCw, X } from 'lucide-react'
 import { setMasterActive, listChannelCustomers, listChannelSkus, listChannelWarehouses, listPepSkus, listPepWarehouses, type ChannelCustomerItem, type ChannelSkuItem, type ChannelWarehouseItem, type PepSkuItem, type PepWarehouseItem } from '../api/masters'
-import { ADD_TEXT, BULK_TEXT, BULK_TYPES, EDIT_TEXT, HISTORY_TEXT, MASTER_ADD_ROLES, SWITCH_OFF_EFFECT, SWITCH_ON_EFFECT, MASTER_LOG_TYPE, NOT_AVAILABLE_YET, NOT_IN_DB, SKU_STATUS, STOCK_FEED_LABEL, STOCK_FORMULA_LABEL, STOCK_NOT_COUNTED } from '../constants/masters'
+import { ADD_TEXT, BULK_TEXT, BULK_TYPES, EDIT_TEXT, HISTORY_TEXT, MASTER_ADD_ROLES, SWITCH_OFF_EFFECT, SWITCH_ON_EFFECT, MASTER_LOG_TYPE, NOT_AVAILABLE_YET, NOT_IN_DB, OWNED_TEXT, SKU_STATUS, STOCK_FEED_LABEL, STOCK_FORMULA_LABEL, STOCK_NOT_COUNTED } from '../constants/masters'
 import { IconBtn, RecentChangesDrawer, RowHistoryDrawer } from './masters/MasterHistory'
 import TransferRoutes from './masters/TransferRoutes'
 import { BulkUploadDialog } from './masters/BulkUploadDialog'
@@ -110,8 +110,10 @@ const LOADERS: Record<string, (signal: AbortSignal) => Promise<Row[]>> = {
   pepWh: (signal) => listPepWarehouses(signal).then((items) => items.map(pepWhRow)),
   chWh: (signal) => listChannelWarehouses(signal).then((items) => items.map(chWhRow)),
 }
-/** Masters with an Add form (2026-10-27); Warehouses has no table yet. */
-const ADDABLE: readonly string[] = ['pep', 'channelSku', 'customer', 'chWh'] satisfies AddMaster[]
+/** Masters with an Add form (2026-10-27); Warehouses has no table yet. PEP SKUs: none since Release B (from Uniware). */
+const ADDABLE: readonly string[] = ['channelSku', 'customer', 'chWh'] satisfies AddMaster[]
+/** Masters whose rows another system adds (the Add button stays, switched off, saying where). */
+const ADD_ELSEWHERE: Record<string, string> = { pep: OWNED_TEXT.PEP_ADD }
 /** The page whose access decides who changes each master (2026-11-25: Editor there = Add / Edit / Switch; the backend checks the same). */
 const MASTER_PAGE: Record<string, string> = {
   pep: PATHS.PEP_SKUS, channelSku: PATHS.CHANNEL_SKUS, customer: PATHS.CHANNEL_CUSTOMERS, chWh: PATHS.CHANNEL_LOCATIONS, pepWh: PATHS.WAREHOUSES, routes: PATHS.TRANSFER_ROUTES,
@@ -321,7 +323,9 @@ function MasterTable({ id, rows, onSave }: { id: string; rows: Row[]; onSave: (r
       )}
       <SectionToolbar q={s.q} setQ={s.setQ} placeholder={c.placeholder} filtersOpen={s.open} onToggleFilters={() => s.setOpen(!s.open)} activeFilters={s.active}
         entity={c.entity} hideUpload={!canBulk} uploadLabel={BULK_TEXT.BUTTON} onUpload={canBulk ? () => setBulkOpen(true) : undefined} onExport={(e) => exportRows(id, e, c.fields.map((f) => [f.label, f.key, 'text'] as [string, string, ColKind]), view)}
-        primary={canAdd
+        primary={ADD_ELSEWHERE[id]
+          ? <span title={ADD_ELSEWHERE[id]}><Button disabled icon={<Plus className="size-4" />}>{c.addLabel}</Button></span>
+          : canAdd
           ? <PrimaryBtn icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>{c.addLabel}</PrimaryBtn>
           : c.readOnly
             ? <span title={ADDABLE.includes(id) ? ADD_TEXT.ADMIN_ONLY : NOT_AVAILABLE_YET}><Button disabled icon={<Plus className="size-4" />}>{c.addLabel}</Button></span>
