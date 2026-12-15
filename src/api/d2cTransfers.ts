@@ -94,6 +94,10 @@ export type D2cInvoiceRow = {
   packageStatus?: string | null; sameCity?: boolean; auto?: boolean
   /** Who made the inward PO (2026-12-11): tool / auto / hand (made in Uniware, found or typed, then linked). */
   madeBy?: 'tool' | 'auto' | 'hand' | null
+  /** Where the package was seen dispatched (2026-12-15): Uniware, PEPIMS (the transfer's warehouse status), both; null = neither. */
+  dispatchedIn?: 'uniware' | 'pepims' | 'both' | null
+  /** The transfer's PEPIMS warehouse status. */
+  pepimsStatus?: string | null
   /** Inward PO made, but the packed qty changed afterwards (short pick): fix the PO in Uniware. */
   inwardQtyDiffers?: { sku: string; inward: number; packed: number }[]
   /** Inward PO made, but the package / transfer was cancelled: cancel the PO in Uniware. */
