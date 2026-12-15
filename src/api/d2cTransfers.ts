@@ -211,6 +211,8 @@ export type D2cSyncCounts = {
   }
   /** Two live inward POs for one package (2026-12-14): open cases, new, resolved, mailed this sync; error = the step stopped. */
   poDuplicates?: { open: number; new: number; resolved: number; mailed: number; error: string | null }
+  /** Products added to vendors' lists in Uniware + failed inward POs tried again (2026-12-15); error = the step stopped. */
+  vendorItems?: { pairs: number; calls: number; mapped: number; wouldMap: number; retried: number; created: number; error: string | null }
 }
 export type D2cSyncStatus = {
   lastStartedAt: string | null; lastEndedAt: string | null; lastOkAt: string | null; lastError: string | null; counts: D2cSyncCounts | null
@@ -506,17 +508,43 @@ export type D2cSetupCheck = {
   missingCity: D2cSetupList<{ code: string; role: 'sender' | 'receiving'; packages: number }>
   /** No vendor code on the route (Masters > Transfer routes): the auto inward PO is blocked. */
   missingVendor: D2cSetupList<{ sender: string | null; receiving: string; routeId: number | null; packages: number; transfers: number; oldest: string | null; why: string }>
-  /** Uniware refused the vendor code. */
-  vendorRefused: D2cSetupList<{ sender: string | null; receiving: string; packages: number; error: string | null }>
+  /** Uniware refused the vendor code at the warehouse (2026-12-15: vendor-code refusals only; hint = "did you mean"). */
+  vendorRefused: D2cSetupList<{
+    sender: string | null; receiving: string; vendor: string | null; facility: string | null; packages: number; error: string | null; hint: string | null
+  }>
+  /** Products not in the vendor's list at the receiving warehouse in Uniware (2026-12-15); the tool adds them. Older servers leave it out. */
+  skuNotInCatalog?: D2cSetupList<D2cSkuNotInCatalog>
 }
-export type D2cAlerts = { duplicates: D2cDupCase[]; setup: D2cSetupCheck; checkedAt: string; capped?: boolean }
+export type D2cSkuNotInCatalog = { vendor: string; facility: string; packages: number; transfers: number; skus: string[]; oldest: string | null }
+/** One (vendor, warehouse) pair of the supplier-list step (BE app_state d2c:vendor-items). */
+export type D2cVendorItemsPair = {
+  key: string; vendor: string; facility: string
+  state: 'mapped' | 'would_map' | 'nothing_missing' | 'disabled_rows' | 'capped' | 'catalog_unreadable' | 'not_allowed' | 'stuck' | 'error'
+  reason: string | null; checkedAt: string | null; missing: string[]; mapped: string[]; mappedTotal: number; disabled: string[]
+  errors: { sku: string; error: string }[]; retried: number; created: number; stillFailed: number; at: string | null
+}
+export type D2cVendorItemsRun = {
+  at: string; mode: 'live' | 'dry_run'; reason: string | null; pairs: number; calls: number; mapped: number; wouldMap: number; retried: number; created: number; error: string | null
+}
+/** The supplier-list step: products added to a vendor's list in Uniware (max cap a day) and the failed inward POs tried again. */
+export type D2cVendorItems = {
+  live: boolean; reason: string | null; daily: { day: string; calls: number; cap: number }; lastRun: D2cVendorItemsRun | null; pairs: D2cVendorItemsPair[]
+}
+export type D2cAlerts = { duplicates: D2cDupCase[]; setup: D2cSetupCheck; checkedAt: string; capped?: boolean; vendorItems?: D2cVendorItems }
 const NO_SETUP_LIST = { items: [], total: 0 }
 export const getD2cAlerts = (signal?: AbortSignal) =>
   (offline()
     ? Promise.resolve<D2cAlerts>({
-      duplicates: [], setup: { noReceiving: NO_SETUP_LIST, missingCity: NO_SETUP_LIST, missingVendor: NO_SETUP_LIST, vendorRefused: NO_SETUP_LIST }, checkedAt: new Date().toISOString(),
+      duplicates: [],
+      setup: { noReceiving: NO_SETUP_LIST, missingCity: NO_SETUP_LIST, missingVendor: NO_SETUP_LIST, vendorRefused: NO_SETUP_LIST, skuNotInCatalog: NO_SETUP_LIST },
+      checkedAt: new Date().toISOString(),
     })
     : api<D2cAlerts>(D2C_ENDPOINT.ALERTS, { signal }))
+/** Fix now (editor): add the missing products of one pair and try its failed inward POs again; 202, runs in the background. */
+export const postVendorItemsRun = (vendor: string, facility: string, dryRun?: boolean) =>
+  (offline()
+    ? Promise.resolve({ state: 'started' as const })
+    : api<{ state: 'started' }>(D2C_ENDPOINT.VENDOR_ITEMS_RUN, { method: 'POST', body: JSON.stringify({ vendor, facility, dryRun: dryRun || undefined }) }))
 
 export const previewUpload = (file: File) => offline()?.preview(file) ?? sendFile<D2cUploadPreview>(D2C_ENDPOINT.UPLOAD_PREVIEW, file)
 export const importUpload = (file: File) => offline()?.importFile(file) ?? sendFile<D2cUploadImport>(D2C_ENDPOINT.UPLOAD_IMPORT, file)

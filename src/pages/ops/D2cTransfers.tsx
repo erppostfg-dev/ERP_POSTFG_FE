@@ -245,7 +245,7 @@ export default function D2cTransfers() {
         </div>
       )}
 
-      <D2cAlerts onOpen={setDetailOf} />
+      <D2cAlerts editor={editor} onOpen={setDetailOf} />
 
       <AutomationStrip editor={editor} gate={gate} onOpen={setDetailOf} />
 
