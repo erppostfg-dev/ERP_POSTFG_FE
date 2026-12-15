@@ -282,8 +282,18 @@ export const answerRunIssues = (id: string, answers: IssueAnswer[]) =>
 /** POST /intransit/runs/:id/continue: a build waiting for a failed fetch's files goes on with the earlier copies. */
 export const continueRun = (id: string) => pv() ? P.previewGetRun(id) : api<IntransitRun>(`${E}/runs/${id}/continue`, { method: 'POST' })
 /** POST /intransit/robots/:source/login: a portal login from this browser (ERP Robot Login extension), then a check fetch. */
-export interface SavedRobotLogin { portal: string; cookies: number; check: IntransitRun | null; checkError: string | null }
-export const saveRobotLogin = (source: 'myntra', login: { cookies: unknown[]; localStorage: { name: string; value: string }[] }) =>
+export interface SavedRobotLogin {
+  portal: string
+  cookies: number
+  check: IntransitRun | null
+  checkError: string | null
+  /** Nykaa (2026-12-14): today's CAPTCHA stop lifted once by this login, or it came again after one lift. */
+  blockNote?: 'lifted' | 'still-blocked' | null
+}
+export const saveRobotLogin = (
+  source: 'myntra' | 'nykaa',
+  login: { cookies: unknown[]; localStorage: { name: string; value: string }[]; sessionStorage?: { name: string; value: string }[] },
+) =>
   api<SavedRobotLogin>(`${E}/robots/${source}/login`, { method: 'POST', body: JSON.stringify(login) })
 /** POST /intransit/connectors/:source: fetch its files for a day (a past day: only those fetchable for any day). */
 export const startConnector = (source: Source, opts: { date: string; only?: string[] }) =>
@@ -458,6 +468,19 @@ export interface QcPortalsDay {
     status: QcPortalStatus | null
     message: string | null
   }[]
+  /** A person's login for a robot (Connect Nykaa, 2026-12-14); absent on an older server. Never the token. */
+  logins?: { nykaa: QcPersonLogin }
+}
+
+/** The Nykaa robot's login, connected by a person (GET /intransit/qc/day portals.logins.nykaa). */
+export interface QcPersonLogin {
+  state: 'connected' | 'stopped' | 'missing' | 'blocked'
+  connectedAt: string | null
+  connectedBy: string | null
+  workedAt: string | null
+  deadAt: string | null
+  blockedAt: string | null
+  reopenedAt: string | null
 }
 
 /** A channel of a QC build (result.channels). */

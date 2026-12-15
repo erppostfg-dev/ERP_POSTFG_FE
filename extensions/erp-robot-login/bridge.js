@@ -2,13 +2,18 @@
  * Runs on the ERP's pages only (manifest content_scripts). The In-transit page asks with window.postMessage:
  *   { type: 'erp-robot-login:ping', id }                    -> { type: 'erp-robot-login:reply', id, version }
  *   { type: 'erp-robot-login:request', id, portal: 'myntra' } -> { ..., cookies, localStorage } or { ..., error }
+ *   (portal 'nykaa', 1.2.0: { ..., cookies: [], localStorage, sessionStorage })
  * A login is handed over only after the person confirms it, and only to this page's own window.
  */
 const VERSION = chrome.runtime.getManifest().version
-const LABELS = { myntra: 'Myntra Partner Portal', uniware: 'Uniware' }
+const LABELS = { myntra: 'Myntra Partner Portal', uniware: 'Uniware', nykaa: 'Nykaa seller portal' }
 const USES = {
   myntra: 'The in-transit robot will use it to download the files from the portal.',
   uniware: 'D2C Transfers will use it to put invoice PDFs on inward POs in Uniware.',
+  nykaa: "The B2B in-transit robot will use it to download Nykaa's inventory and GRN reports at the day's build.",
+}
+const AFTER = {
+  nykaa: '\n\nKeep using Nykaa as usual. If someone logs out or logs in again, the robot\'s copy may stop working - then press Connect Nykaa again.',
 }
 
 window.addEventListener('message', async (event) => {
@@ -22,7 +27,7 @@ window.addEventListener('message', async (event) => {
 
   const ok = window.confirm(
     `Hand your ${LABELS[msg.portal]} login to the ERP at ${location.host}?\n\n`
-    + `${USES[msg.portal]} Your password is not sent.`,
+    + `${USES[msg.portal]} Your password is not sent.${AFTER[msg.portal] ?? ''}`,
   )
   if (!ok) return reply({ error: 'cancelled' })
   try {

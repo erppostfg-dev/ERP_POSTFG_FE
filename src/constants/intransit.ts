@@ -213,7 +213,7 @@ export const QC_TEXT = {
   STARTED_TODAY_PORTALS: 'B2B build queued: it fetches the Zepto, Purplle, Instamart, Nykaa and Blinkit files, reads the GRN mails and PEPIMS, then builds (up to about 30 minutes).',
   FETCH_PORTALS: 'Fetch from the portals first (Zepto, Purplle, Instamart, Nykaa, Blinkit)',
   PORTALS: 'Portal robots',
-  PORTALS_SUB: 'Zepto stock on hand + GRN, Purplle GRN, Instamart stock on hand, Nykaa stock on hand + GRN and Blinkit stock on hand, fetched at each build for today. Each report is requested once a day; a later build only collects it. Nykaa logs in once a day; a CAPTCHA or bot check stops that portal until tomorrow (upload by hand).',
+  PORTALS_SUB: 'Zepto stock on hand + GRN, Purplle GRN, Instamart stock on hand, Nykaa stock on hand + GRN and Blinkit stock on hand, fetched at each build for today. Each report is requested once a day; a later build only collects it. Nykaa uses a login a person connects (below); a CAPTCHA or bot check stops that portal until tomorrow (upload by hand).',
   PORTALS_OFF: (reason: string) => `Portal robots run only on the live server (${reason}): upload these files by hand.`,
   PORTALS_LOOK_ONLY: 'Look only: the robots log in and look at the report lists, nothing is requested (QC_ROBOTS_LOOK_ONLY).',
   PORTAL_NOT_YET: 'Not fetched yet today',
@@ -258,6 +258,26 @@ export const ROBOT_LOGIN_TEXT = {
   SAVED: (cookies: number, run: string) => `Myntra login saved (${cookies} cookies). Checking it now with a GRN fetch (#${run}): when that is done, the robot can fetch Myntra again.`,
   SAVED_NO_CHECK: (why: string) => `Myntra login saved, but the check fetch did not start: ${why}`,
   FAILED: (why: string) => `Myntra not connected: ${why}`,
+}
+
+/** The Nykaa robot's login, connected from a person's Chrome (B2B page, 2026-12-14). */
+export const QC_NYKAA_LOGIN_TEXT = {
+  TITLE: 'Nykaa login',
+  BUTTON: 'Connect Nykaa',
+  BUSY: 'Connecting…',
+  HINT: "Connect shortly before the day's build: log in to seller.nykaa.com in this Chrome with the shared team login first (solve any picture check yourself).",
+  SAVED: 'Nykaa login saved. The next B2B build for today uses it.',
+  LIFTED: "Today's CAPTCHA stop is lifted once: the next build tries Nykaa again.",
+  STILL_BLOCKED: "Nykaa showed a CAPTCHA again today - the robot stays off Nykaa until tomorrow. Upload today's Nykaa files by hand.",
+  NO_EXT: 'Connect Nykaa needs the ERP Robot Login extension (1.2.0 or later) in this Chrome (ask the tech team to install it). Then log in at seller.nykaa.com and press Connect Nykaa again.',
+  FAILED: (why: string) => `Nykaa not connected: ${why}`,
+  ROBOTS_OFF: 'Robots do not run on this server - this login is not used here.',
+  MISSING: 'Nykaa is not connected - press Connect Nykaa (log in to seller.nykaa.com in your Chrome first), or upload the Nykaa files by hand.',
+  STATE: { connected: 'Connected', stopped: 'Stopped working', missing: 'Not connected', blocked: 'CAPTCHA today' },
+  CONNECTED: (at: string, who: string, worked: string | null) => `Connected at ${at} by ${who}${worked ? ` - last worked at ${worked}` : ' - not used yet; the next build uses it'}.`,
+  STOPPED: (dead: string, at: string, who: string, worked: string | null) =>
+    `Stopped working at ${dead} (connected at ${at} by ${who}${worked ? `, last worked at ${worked}` : ', never worked for the robot'}) - press Connect Nykaa again.${worked ? '' : ' If this keeps happening, Nykaa may not accept the login from the server - then Nykaa stays upload-by-hand.'}`,
+  BLOCKED: (at: string, reopened: boolean) => `Nykaa showed a CAPTCHA at ${at} - ${reopened ? 'not opened again today' : 'press Connect Nykaa to let the robot try once more today'}; or upload by hand.`,
 }
 
 /** A failed Myntra fetch whose cause is the login (the robot's own messages), so Connect Myntra is what helps. */

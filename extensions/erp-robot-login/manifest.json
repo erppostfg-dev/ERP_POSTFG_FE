@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
   "name": "ERP Robot Login",
-  "version": "1.1.0",
-  "description": "Hands your Myntra Partner Portal or Uniware login to the ERP when you press Connect Myntra / Connect Uniware in the ERP.",
+  "version": "1.2.0",
+  "description": "Hands your Myntra Partner Portal, Uniware or Nykaa seller portal login to the ERP when you press Connect Myntra / Connect Uniware / Connect Nykaa in the ERP.",
   "permissions": ["cookies", "scripting"],
-  "host_permissions": ["*://*.myntra.com/*", "*://*.myntrainfo.com/*", "https://pep.unicommerce.com/*"],
+  "host_permissions": ["*://*.myntra.com/*", "*://*.myntrainfo.com/*", "https://pep.unicommerce.com/*", "https://seller.nykaa.com/*"],
   "background": { "service_worker": "background.js" },
   "content_scripts": [
     {

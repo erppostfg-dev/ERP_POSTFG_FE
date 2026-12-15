@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Download, FileText, Mail, Play, Send, Square, Upload } from 'lucide-react'
+import { Download, FileText, KeyRound, Mail, Play, Send, Square, Upload } from 'lucide-react'
 import { Badge, Button, Card, Modal, SectionHeader, Td, Th } from '../../../components/ui'
 import {
-  downloadQcReport, getQcDay, listQcRuns, qcFlowUnits, qcTotalIntransit, runMailUrl, sendRunMail, startQcReport, stopRun, uploadQcInput,
-  type IntransitRun, type QcChannelRow, type QcFile, type QcInputUsed, type QcPortalsDay,
+  downloadQcReport, getQcDay, listQcRuns, qcFlowUnits, qcTotalIntransit, runMailUrl, saveRobotLogin, sendRunMail, startQcReport, stopRun, uploadQcInput,
+  type IntransitRun, type QcChannelRow, type QcFile, type QcInputUsed, type QcPersonLogin, type QcPortalsDay,
 } from '../../../api/intransit'
-import { INTRANSIT_POLL_MS, QC_FLOW, QC_PORTAL_NAME, QC_PORTAL_STATUS_TEXT, QC_TEXT, type QcFlowType } from '../../../constants/intransit'
+import { INTRANSIT_POLL_MS, QC_FLOW, QC_NYKAA_LOGIN_TEXT as NL, QC_PORTAL_NAME, QC_PORTAL_STATUS_TEXT, QC_TEXT, type QcFlowType } from '../../../constants/intransit'
+import { portalLogin, RobotLoginError } from '../../../lib/robotLogin'
 import DayRibbon from './DayRibbon'
 import RunLog from './RunLog'
 import { dayLabel, errText, FileGlyph, isActive, StatusBadge, took, whenOn, type FileState, type OnNotice } from './shared'
@@ -104,13 +105,62 @@ function FilesCard({ files, date, canEdit, onNotice }: { files: QcFile[]; date: 
 
 const hhmm = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : '')
 
-function PortalsCard({ portals }: { portals: QcPortalsDay }) {
+const LOGIN_TONE: Record<QcPersonLogin['state'], 'ok' | 'warn' | 'crit'> = { connected: 'ok', stopped: 'warn', missing: 'warn', blocked: 'crit' }
+
+function nykaaLine(l: QcPersonLogin): string {
+  const at = hhmm(l.connectedAt)
+  const who = l.connectedBy ?? '?'
+  const worked = l.workedAt ? hhmm(l.workedAt) : null
+  if (l.state === 'blocked') return NL.BLOCKED(hhmm(l.blockedAt), !!l.reopenedAt)
+  if (l.state === 'stopped') return NL.STOPPED(hhmm(l.deadAt) || '?', at, who, worked)
+  if (l.state === 'connected') return NL.CONNECTED(at, who, worked)
+  return NL.MISSING
+}
+
+/**
+ * The Nykaa robot's login (2026-12-14): Nykaa's picture check stops server logins, so a person connects the shared seller
+ * login from their Chrome (ERP Robot Login extension 1.2.0). Who / when, last worked, stopped; Connect any time.
+ */
+function NykaaLogin({ login, robotsOn, canEdit, onNotice }: { login: QcPersonLogin; robotsOn: boolean; canEdit: boolean; onNotice: OnNotice }) {
+  const qc = useQueryClient()
+  const [busy, setBusy] = useState(false)
+  const connect = async () => {
+    setBusy(true)
+    try {
+      const saved = await saveRobotLogin('nykaa', await portalLogin('nykaa'))
+      const extra = saved.blockNote === 'lifted' ? ` ${NL.LIFTED}` : saved.blockNote === 'still-blocked' ? ` ${NL.STILL_BLOCKED}` : ''
+      onNotice(saved.blockNote === 'still-blocked' ? 'warn' : 'ok', `${NL.SAVED}${extra}`)
+      void qc.invalidateQueries({ queryKey: ['intransit', 'qc', 'day'] })
+    } catch (err) {
+      if (err instanceof RobotLoginError) {
+        if (err.reason !== 'cancelled') onNotice('warn', err.reason === 'missing' ? NL.NO_EXT : err.reason === 'outdated' ? err.message : NL.FAILED(err.message))
+      } else onNotice('warn', NL.FAILED(errText(err)))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="mt-3 rounded-[var(--radius)] border border-line px-3 py-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[12.5px] font-medium">{NL.TITLE}</span>
+        <Badge tone={LOGIN_TONE[login.state]}>{NL.STATE[login.state]}</Badge>
+        <span className="flex-1" />
+        {canEdit && <Button icon={<KeyRound className="size-3.5" />} disabled={busy} onClick={() => void connect()}>{busy ? NL.BUSY : NL.BUTTON}</Button>}
+      </div>
+      <div className="mt-1 text-[12px] text-ink-600">{nykaaLine(login)}</div>
+      <div className="mt-0.5 text-[11.5px] text-ink-400">{robotsOn ? NL.HINT : NL.ROBOTS_OFF}</div>
+    </div>
+  )
+}
+
+function PortalsCard({ portals, canEdit, onNotice }: { portals: QcPortalsDay; canEdit: boolean; onNotice: OnNotice }) {
   const { robots, reports } = portals
   return (
     <Card>
       <SectionHeader title={QC_TEXT.PORTALS} sub={QC_TEXT.PORTALS_SUB} />
       {!robots.enabled && <div className="mt-3 rounded-[var(--radius)] bg-warn-soft px-3 py-2 text-[12.5px] text-warn">{QC_TEXT.PORTALS_OFF(robots.reason ?? 'off')}</div>}
       {robots.enabled && robots.lookOnly && <div className="mt-3 rounded-[var(--radius)] bg-info-soft px-3 py-2 text-[12.5px] text-info">{QC_TEXT.PORTALS_LOOK_ONLY}</div>}
+      {portals.logins?.nykaa && <NykaaLogin login={portals.logins.nykaa} robotsOn={robots.enabled} canEdit={canEdit} onNotice={onNotice} />}
       <div className="mt-3 overflow-x-auto">
         <table className="w-full">
           <thead><tr><Th>Portal</Th><Th>File</Th><Th>State</Th><Th>Today</Th></tr></thead>
@@ -413,7 +463,7 @@ export default function QcReport({ canEdit, onNotice }: { canEdit: boolean; onNo
         )}
       </div>
       {current && <RunCard key={current.id} run={current} canEdit={canEdit} onNotice={onNotice} />}
-      {plan.portals && plan.date === plan.today && <PortalsCard portals={plan.portals} />}
+      {plan.portals && plan.date === plan.today && <PortalsCard portals={plan.portals} canEdit={canEdit} onNotice={onNotice} />}
       <FilesCard files={plan.files} date={plan.date} canEdit={canEdit} onNotice={onNotice} />
       {earlier.length > 0 && (
         <Card>
