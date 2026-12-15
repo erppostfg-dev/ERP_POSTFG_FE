@@ -111,7 +111,7 @@ export default function App() {
     [PATHS.PO_WORKING, <POWorking />],
     [PATHS.D2C_TRANSFERS, <D2cTransfers />],
     [PATHS.AMAZON_INBOUND, <AmazonInbound />],
-    [PATHS.OPS_ANALYTICS, <Analytics go={() => navigate(PATHS.INVENTORY)} />],
+    [PATHS.OPS_ANALYTICS, <Analytics />],
     [PATHS.INVENTORY, <InventoryCalc />],
     [PATHS.INTRANSIT_STOCK, <IntransitStock />],
     [PATHS.DRR_AGING, <DrrAging />],
