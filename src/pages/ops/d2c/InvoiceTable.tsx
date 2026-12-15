@@ -73,10 +73,24 @@ const variance = (r: D2cInvoiceRow) => {
   )
 }
 
-/** Dispatched time, else (same city, before dispatch) the Uniware package status. */
-const dispatched = (r: D2cInvoiceRow) => (r.dispatchedAt
-  ? <span className="tnum text-[12.5px]">{fmtDateTime(r.dispatchedAt)}</span>
-  : <span title={r.sameCity ? D2C_TEXT.PICKLIST_HINT : undefined}><Badge tone="info">{r.packageStatus ?? 'not dispatched'}</Badge></span>)
+/** Where it was marked dispatched (Uniware / PEPIMS / both, 2026-12-15) under the time or status. */
+const dispatchedIn = (r: D2cInvoiceRow) => (r.dispatchedIn
+  ? (
+    <div className="text-[11px] text-ink-400" title={r.dispatchedIn === 'pepims' ? D2C_TEXT.PEPIMS_ONLY_HINT(r.pepimsStatus ?? 'Dispatched', r.packageStatus ?? '-') : undefined}>
+      Dispatched in {D2C_TEXT.DISPATCHED_IN[r.dispatchedIn]}
+    </div>
+  )
+  : null)
+
+/** Dispatched time, else (same city before dispatch, or dispatched in PEPIMS only) the Uniware package status. */
+const dispatched = (r: D2cInvoiceRow) => (
+  <div>
+    {r.dispatchedAt
+      ? <span className="tnum text-[12.5px]">{fmtDateTime(r.dispatchedAt)}</span>
+      : <span title={r.sameCity ? D2C_TEXT.PICKLIST_HINT : undefined}><Badge tone={r.dispatchedIn === 'pepims' ? 'warn' : 'info'}>{r.packageStatus ?? 'not dispatched'}</Badge></span>}
+    {dispatchedIn(r)}
+  </div>
+)
 
 /** Things to fix in Uniware on a made inward PO (short pick / cancelled package or transfer), and the Auto tag. */
 const inwardFlags = (r: D2cInvoiceRow) => (
