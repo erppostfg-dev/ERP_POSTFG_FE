@@ -29,6 +29,7 @@ export const PO_WORKING_ENDPOINT = {
   CAPACITY: `${BASE}/capacity`,
   CAPACITY_POS: `${BASE}/capacity/pos`,
   PACKAGES_PO: (uid: number) => `${BASE}/packages/pos/${uid}`,
+  ESCALATIONS: `${BASE}/escalations`,
 } as const
 
 /** Admin / developer may always edit (the backend checks the same); anyone else needs Editor on the page. */
@@ -53,7 +54,7 @@ export interface OpwField {
   /** yesNo = Yes / No (saved as 1 / 0; empty = not set); date = a day (yyyy-mm-dd; the file may also hold dd-mm-yyyy or an Excel date). */
   kind: 'int' | 'oneOf' | 'text' | 'yesNo' | 'date'
   /** oneOf: a list from GET /options. */
-  list?: 'poTypes' | 'rateCities'
+  list?: 'poTypes' | 'rateCities' | 'deliveryTypes'
   min?: number
   max?: number
   required?: boolean
@@ -92,6 +93,9 @@ export const OPW_MASTERS: OpwMasterDef[] = [
       { key: 'channelGroup', label: 'Channel group', kind: 'text', max: 50, help: 'e.g. Quick Commerce, Offline (as in the planners\' sheet)' },
       // minimum fill % hidden (user 2026-12-08: no minimum fill; DB column kept)
       { key: 'partialAllowed', label: 'Partial dispatch allowed', kind: 'yesNo', help: 'Yes / No: No = only the full PO can go' },
+      // board 2026-12-15 (user): inputs, never in code
+      { key: 'deliveryType', label: 'Delivery', kind: 'oneOf', list: 'deliveryTypes', help: 'Drop-in = we deliver to the channel; Pickup = the channel collects from us (no transit days). Empty = Drop-in' },
+      { key: 'assumeAppointmentDays', label: 'Days to assume (no appointment)', kind: 'int', ...TAT, help: 'A PO with no appointment gets PO date + these days as a projected appointment (e.g. Blinkit 9, others 10, pickup 5). Empty = closing TAT' },
     ],
     extra: [{ key: 'masterChannelType', label: 'Type in Masters' }],
     rowLabel: (r) => text(r.channel),
@@ -306,8 +310,35 @@ export const OPW_PO_TEXT = {
 } as const
 /** Where each PO's deadline came from (backend OPW_OPEN.DEADLINE). */
 export const OPW_DEADLINE_LABEL: Record<string, string> = {
-  appointment: 'Appointment', first_appointment: 'First appt (COPT)', expiry: 'PO expiry', closing_tat: 'PO date + closing TAT', none: 'No date',
+  appointment: 'Appointment', first_appointment: 'First appt (COPT)', projected: 'Projected (no appointment)', expiry: 'PO expiry', closing_tat: 'PO date + closing TAT', none: 'No date',
 }
+
+/** Board 2026-12-15: Critical / Priority / Normal (backend OPW_CLASS / classOf). */
+export const OPW_CLASS: Record<string, { label: string; tone: 'crit' | 'warn' | 'neutral'; rank: number; help: string }> = {
+  critical: { label: 'Critical', tone: 'crit', rank: 0, help: 'Last dispatch day is today (or has passed): if it does not go today, the appointment is missed' },
+  priority: { label: 'Priority', tone: 'warn', rank: 1, help: 'Last dispatch day is tomorrow or the day after, or a planner escalated it' },
+  normal: { label: 'Normal', tone: 'neutral', rank: 2, help: 'Everything else' },
+}
+export const OPW_CLASS_TEXT = {
+  COLUMN: 'Class',
+  NONE: '—',
+  FACT: 'Class',
+  ESCALATED: 'Escalated',
+  ESCALATE: 'Escalate',
+  TAKE_BACK: 'Take back escalation',
+  NOTE_LABEL: 'Why (required)',
+  NOTE_HINT_ON: 'e.g. Channel escalated by mail / KAM asked',
+  NOTE_HINT_OFF: 'e.g. Sorted with the channel',
+  NOTE_MAX: 500,
+  SAVE_ON: 'Escalate PO',
+  SAVE_OFF: 'Take back',
+  SAVING: 'Saving...',
+  HELP: 'An escalated PO becomes Priority: stock goes to it before Normal POs. The plan runs again in a minute.',
+  BY: (by: string | null, at: string) => `${by ?? 'Someone'} · ${new Date(at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}`,
+  SUMMARY: 'critical / priority',
+  PROJECTED_CELL: (days: number | null) => `Projected · PO date + ${days ?? '?'}d`,
+  PICKUP_HELP: 'Pickup: the channel collects from our warehouse, so the PO must be ready on the deadline itself (no transit days).',
+} as const
 
 /** Engine tags (backend OPW_ENGINE.TAG): label, badge tone, what it means. */
 export const OPW_TAG: Record<string, { label: string; tone: 'ok' | 'warn' | 'crit' | 'info' | 'neutral' | 'primary'; help: string }> = {

@@ -8,6 +8,8 @@ export type OpwRow = Record<string, unknown> & { id: number | null; isActive: bo
 
 export interface OpwOptions {
   poTypes: string[]
+  /** Board 2026-12-15: channel rule Delivery (Drop-in / Pickup). Older servers: absent. */
+  deliveryTypes?: string[]
   /** Switched-on rate cities (logistics' TAT cities). */
   rateCities: string[]
   channels: { id: number; name: string }[]
@@ -85,6 +87,10 @@ export interface OpwOpenPo {
   warehouse: string | null; isMother: boolean; status: string; statusPlanning: string | null; statusWarehouse: string | null
   currentAppointment: string | null; firstAppointment: string | null; expiry: string | null
   deadline: string | null; deadlineSource: string; closingTatDays: number | null
+  /** Board 2026-12-15: Drop-in / Pickup, the channel's days to assume, why the deadline is projected (null = not projected). */
+  delivery?: string; assumeDays?: number | null; projectedNote?: string | null
+  /** Board 2026-12-15: the PO's current escalation (null = not escalated). */
+  escalation?: { note: string; by: string | null; at: string } | null
   laneMode: string | null; laneDays: number | null; criticalDispatch: string | null
   orderedQty: number; orderedValue: number; lines: number; saleOrderCode: string | null
   /** PO Overview Pick List No (typed by the warehouse; "/ PP" = partial picklist). */
@@ -112,6 +118,8 @@ export const refreshOpwStock = () => send<{ loadId: number | null; dataDay: stri
 export interface OpwEngineBrief {
   tag: string; recommended: string | null; dispatchDay: string | null; mode: string | null; sendUnits: number; sendValue: number
   lossValue: number; remainingUnits: number; remainingValue: number; fillPct: number | null; missing: number
+  /** Board 2026-12-15: critical / priority / normal (null = not worked, or a run before the class existed). */
+  poClass?: string | null; classReason?: string | null
 }
 export interface OpwEngineSummary {
   pos: number; byTag: Record<string, { pos: number; lossValue: number; remainingValue: number }>; recommended: Record<string, number>
@@ -193,6 +201,9 @@ export interface OpwAccuracy {
   byReason: { reason: string; count: number }[]
   byAction: { recommended: string; label: string; total: number; accepted: number; acceptedPct: number | null }[]
 }
+/** Board 2026-12-15: escalate a PO (= Priority on the next run) or take it back; a note both ways. */
+export const escalateOpwPo = (body: { uid: number; escalated: boolean; note: string }) =>
+  send<{ uid: number; poNumber: string; escalated: boolean; changed: boolean }>(E.ESCALATIONS, 'POST', body)
 export const takeOpwFinalAction = (body: OpwFinalBody) => send<{ final: OpwFinalBrief | null }>(E.FINAL_ACTIONS, 'POST', body)
 export const acceptOpwRecommended = (runId: number, uids: number[]) =>
   send<{ saved: number; skipped: { uid: number; poNumber: string | null; why: string }[] }>(E.FINAL_ACCEPT, 'POST', { runId, uids })
