@@ -15,7 +15,7 @@ import { SkuSearch } from './SkuSearch'
 /*
  * "New internal transfer" / edit a draft (PRD creation flow B, plan 5.2 / 5.3): dispatch warehouse, channel, location
  * (its receiving warehouse shown), type, PO date (today), expiry (date + the default days), priority (P2), remarks, SKU
- * lines (picker + qty, running lines / units, GMV = MRP x qty, PO value = 15% of MRP x qty) and the reference ID the save
+ * lines (picker + qty, running lines / units, GMV = MRP x qty, PO value = 15% of MRP x qty; MRP below 1 in full) and the reference ID the save
  * would take ("may change on save"). Route warnings come from the options (vendor / customer / channel code missing).
  * A sender + location with 2+ active Uniware channels (2026-11-03) shows a "Uniware channel" select; the chosen route
  * id is saved with the transfer.
@@ -314,7 +314,7 @@ export function TransferFormDrawer({ options, detail, onClose, onSaved }: {
               )}
             </div>
           )}
-          <p className="mt-1 text-[11.5px] text-ink-400">Prices: GMV = MRP x qty; PO value = 15% of MRP x qty (what the sale order sends).</p>
+          <p className="mt-1 text-[11.5px] text-ink-400">Prices: GMV = MRP x qty; PO value = 15% of MRP x qty, or MRP x qty when the MRP is below 1 (what the sale order sends).</p>
         </div>
 
         {error && (error.code === D2C_ERROR.STALE
