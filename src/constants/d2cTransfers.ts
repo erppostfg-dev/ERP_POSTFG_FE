@@ -205,6 +205,9 @@ export const D2C_FIELD_LABEL: Record<string, string> = {
 export const D2C_TEXT = {
   /** Same-city transfer before dispatch (2026-12-09). */
   PICKLIST_HINT: 'Same city: the inward PO can be made once the picklist exists in Uniware (PICKING or later), before dispatch',
+  /** Where a package was marked dispatched (2026-12-15: dispatched in Uniware or in PEPIMS goes to Create inward PO). */
+  DISPATCHED_IN: { uniware: 'Uniware', pepims: 'PEPIMS', both: 'Uniware + PEPIMS' } as Record<'uniware' | 'pepims' | 'both', string>,
+  PEPIMS_ONLY_HINT: (pepims: string, uniware: string) => `Marked ${pepims} in PEPIMS; Uniware still says ${uniware}. Dispatch the package in Uniware too (manifest), so its GRN and stock follow.`,
   AUTO_INWARD: 'Made by the tool itself when the picklist was created in Uniware (same city)',
   HAND_INWARD: 'Made by hand in Uniware (found there by Reference ID / invoice number / SO code, or typed in PO Number (Inward - CWH)); its GRN is followed',
   TITLE: 'D2C Internal Transfers',
