@@ -5,6 +5,7 @@ import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@t
 import { Badge, Button, Drawer, Modal, PageTitle, SubTabs } from '../components/ui'
 import { DataGrid, FilterChips, FilterPanel, countActive, inputCls, type FilterDef, type FilterValues } from '../components/kit'
 import { Reveal } from '../components/shell'
+import { FloatingNote, SelectionBar } from '../components/Floating'
 import { ApiError } from '../api/client'
 import { approveSubmission, bulkApprove, bulkReject, getApproval, listApprovals, listMarginRequests, rejectSubmission, type ApprovalDetail, type ApprovalItem, type BulkItemResult } from '../api/approvals'
 import type { Num } from '../api/poReview'
@@ -187,12 +188,12 @@ function PoReviewApprovals({ switcher }: { switcher: ReactNode }) {
       <PageTitle title="Approvals" sub={APPROVAL_TEXT.SUB} right={<LiveDot mode={live} />} />
       {switcher}
       <SubTabs value={tab} onChange={(t) => { setTab(t); setNotice(null); setTicked(new Set()) }} tabs={APPROVAL_TABS.map((t) => ({ ...t, count: counts[t.key] ?? 0 }))} />
-      {notice && (
-        <div className={`pf-tab-in flex items-start gap-2 rounded-[var(--radius)] px-3 py-2 text-[12.5px] ${notice.tone === 'ok' ? 'bg-ok-soft text-ok' : 'bg-warn-soft text-warn'}`}>
-          {notice.tone === 'ok' ? <Check className="mt-0.5 size-4 shrink-0" /> : <AlertTriangle className="mt-0.5 size-4 shrink-0" />}
-          <span className="flex-1">{notice.text}</span>
-          <button onClick={() => setNotice(null)}><X className="size-4" /></button>
-        </div>
+      <FloatingNote text={notice?.text} tone={notice?.tone === 'ok' ? 'ok' : 'warn'} onClose={() => setNotice(null)} />
+      {canTick && (
+        <SelectionBar count={tickedNow.size} onClear={() => setTicked(new Set())}>
+          <Button onClick={() => setBulk('reject')} icon={<X className="size-3.5" />}>{APPROVAL_TEXT.BULK_REJECT(tickedNow.size)}</Button>
+          <Button variant="primary" onClick={() => setBulk('approve')} icon={<Check className="size-3.5" />}>{APPROVAL_TEXT.BULK_APPROVE(tickedNow.size)}</Button>
+        </SelectionBar>
       )}
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex h-9 w-full max-w-[360px] items-center gap-2 rounded-[var(--radius)] border border-line bg-surface px-3">
@@ -204,13 +205,6 @@ function PoReviewApprovals({ switcher }: { switcher: ReactNode }) {
           Filters{countActive(filters) > 0 && <span className="rounded-full bg-primary px-1.5 text-[10.5px] font-semibold text-white">{countActive(filters)}</span>}
         </button>
         {!canDecide && first && <span className="text-[12px] text-ink-600">{APPROVAL_TEXT.VIEW_ONLY}</span>}
-        {canTick && tickedNow.size > 0 && (
-          <div className="ml-auto flex items-center gap-2">
-            <button onClick={() => setTicked(new Set())} className="text-[12.5px] text-ink-600 hover:text-ink-900">Clear ({tickedNow.size})</button>
-            <Button onClick={() => setBulk('reject')} icon={<X className="size-3.5" />}>{APPROVAL_TEXT.BULK_REJECT(tickedNow.size)}</Button>
-            <Button variant="primary" onClick={() => setBulk('approve')} icon={<Check className="size-3.5" />}>{APPROVAL_TEXT.BULK_APPROVE(tickedNow.size)}</Button>
-          </div>
-        )}
       </div>
       <Reveal open={filtersOpen}><FilterPanel defs={filterDefs} value={filters} onApply={setFilters} onClose={() => setFiltersOpen(false)} /></Reveal>
       <FilterChips defs={filterDefs} value={filters} onChange={setFilters} />
