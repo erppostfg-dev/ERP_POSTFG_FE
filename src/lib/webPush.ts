@@ -11,6 +11,11 @@ import { NOTICE_PUSH_KEY, NOTICE_PUSH_SW } from '../constants/notices'
 const BASE = import.meta.env.BASE_URL
 export type PushState = 'unsupported' | 'off' | 'on' | 'denied'
 
+/** Last known state in this tab (the bell's own pop-ups step aside while it is 'on'). */
+let current: PushState = 'off'
+const known = (s: PushState): PushState => { current = s; return s }
+export const isPushOn = (): boolean => current === 'on'
+
 export const pushSupported = (): boolean =>
   typeof window !== 'undefined' && window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 
@@ -47,11 +52,11 @@ const subscribe = async (publicKey: string): Promise<void> => {
 }
 
 export const pushState = async (): Promise<PushState> => {
-  if (!pushSupported()) return 'unsupported'
-  if (Notification.permission === 'denied') return 'denied'
-  if (!remembered() || Notification.permission !== 'granted') return 'off'
+  if (!pushSupported()) return known('unsupported')
+  if (Notification.permission === 'denied') return known('denied')
+  if (!remembered() || Notification.permission !== 'granted') return known('off')
   const reg = await navigator.serviceWorker.getRegistration(BASE)
-  return (await reg?.pushManager.getSubscription()) ? 'on' : 'off'
+  return known((await reg?.pushManager.getSubscription()) ? 'on' : 'off')
 }
 
 /** From a click (browser rule): ask, subscribe, save. */
@@ -61,11 +66,12 @@ export const turnOnPush = async (publicKey: string): Promise<PushState> => {
   if (p !== 'granted') return p === 'denied' ? 'denied' : 'off'
   await subscribe(publicKey)
   remember(true)
-  return 'on'
+  return known('on')
 }
 
 export const turnOffPush = async (): Promise<PushState> => {
   remember(false)
+  known('off')
   if (!pushSupported()) return 'unsupported'
   const sub = await (await navigator.serviceWorker.getRegistration(BASE))?.pushManager.getSubscription()
   if (sub) {
@@ -82,7 +88,12 @@ export const turnOffPush = async (): Promise<PushState> => {
 export const syncPush = async (publicKey: string): Promise<PushState> => {
   if (!pushSupported()) return 'unsupported'
   if (Notification.permission === 'denied') return 'denied'
-  if (!remembered() || Notification.permission !== 'granted') return 'off'
-  await subscribe(publicKey)
-  return 'on'
+  if (!remembered() || Notification.permission !== 'granted') return known('off')
+  try {
+    await subscribe(publicKey)
+  } catch {
+    // the server could not save it (or the push service refused): this tab shows its own pop-ups as before
+    return known('off')
+  }
+  return known('on')
 }

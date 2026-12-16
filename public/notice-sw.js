@@ -46,34 +46,53 @@ async function postfgWindows() {
 self.addEventListener('install', () => { self.skipWaiting() })
 self.addEventListener('activate', (event) => { event.waitUntil(self.clients.claim()) })
 
+const FALLBACK = { id: 'unread', title: 'POST FG', body: 'You have a new notice: open the bell.', link: null, important: false, from: null }
+
 self.addEventListener('push', (event) => {
-  let d = null
-  try { d = event.data ? event.data.json() : null } catch { d = null }
-  if (!d || !d.title) return
+  // a push the worker cannot read still shows something (the browser expects a pop-up for every push)
+  let d = FALLBACK
+  try {
+    const j = event.data ? event.data.json() : null
+    if (j && typeof j.title === 'string') d = j
+  } catch { d = FALLBACK }
   event.waitUntil((async () => {
-    const wins = await postfgWindows()
-    const active = wins.some((w) => w.focused)
-    const visible = wins.some((w) => w.visibilityState === 'visible')
-    // the browser wants a pop-up for every push: when POST FG is the active window it is shown silently and closed at once
-    await self.registration.showNotification(d.title, {
-      body: d.body || '', tag: TAG(d.id), icon: await iconFor(d.from), data: { link: d.link || null },
+    let active = false
+    let visible = false
+    try {
+      const wins = await postfgWindows()
+      active = wins.some((w) => w.focused)
+      visible = wins.some((w) => w.visibilityState === 'visible')
+    } catch { /* unknown = treat as closed: pop-up with sound */ }
+    const options = {
+      body: d.body || '', tag: TAG(d.id), data: { link: d.link || null },
       requireInteraction: Boolean(d.important) && !active, silent: visible || active,
-    })
-    if (active) for (const n of await self.registration.getNotifications({ tag: TAG(d.id) })) n.close()
+    }
+    // the browser wants a pop-up for every push: when POST FG is the active window it is shown silently and closed at once
+    try {
+      await self.registration.showNotification(d.title, { ...options, icon: await iconFor(d.from) })
+    } catch {
+      await self.registration.showNotification(d.title, options)
+    }
+    if (active) {
+      try { for (const n of await self.registration.getNotifications({ tag: TAG(d.id) })) n.close() } catch { /* stays shown */ }
+    }
   })())
 })
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const link = event.notification.data ? event.notification.data.link : null
+  const target = link ? new URL(link.replace(/^\//, ''), self.registration.scope).href : self.registration.scope
   event.waitUntil((async () => {
-    const wins = await postfgWindows()
-    const w = wins.find((x) => x.focused) || wins[0]
-    if (w) {
-      await w.focus()
-      w.postMessage({ type: 'postfg-notice-open', link })
-      return
-    }
-    await self.clients.openWindow(link ? new URL(link.replace(/^\//, ''), self.registration.scope).href : self.registration.scope)
+    try {
+      const wins = await postfgWindows()
+      const w = wins.find((x) => x.focused) || wins[0]
+      if (w) {
+        await w.focus()
+        w.postMessage({ type: 'postfg-notice-open', link })
+        return
+      }
+    } catch { /* open a new tab instead */ }
+    await self.clients.openWindow(target)
   })())
 })
