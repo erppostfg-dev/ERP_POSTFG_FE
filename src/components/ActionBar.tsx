@@ -12,7 +12,7 @@ import { AlertTriangle, Check, X } from 'lucide-react'
  *    closed), instead of a line pushed into the page.
  */
 
-export function ActionBar({ count, onClear, children, aside, hint = 'Tick rows to act on several at once' }: {
+export function ActionBar({ count, onClear, children, aside, showCount = true, hint = 'Tick rows to act on several at once' }: {
   count: number
   onClear: () => void
   /** The page's buttons for the ticked rows (or its confirm / remark step). */
@@ -21,15 +21,19 @@ export function ActionBar({ count, onClear, children, aside, hint = 'Tick rows t
   hint?: ReactNode
   /** Always at the right end, ticked or not (e.g. the 'already in Uniware' chip). */
   aside?: ReactNode
+  /** false = the page shows 'n selected · Clear' elsewhere (beside Filters). */
+  showCount?: boolean
 }) {
   const on = count > 0
   return (
     <div className={`flex min-h-[52px] flex-wrap items-center gap-2 rounded-[var(--radius)] border px-3 py-1.5 text-[12.5px] transition-colors duration-200 ${on ? 'border-primary/30 bg-primary-soft/40' : 'border-dashed border-line'}`}>
       {on ? (
         <div key="on" className="pf-fade-in flex flex-wrap items-center gap-2">
-          <span className="tnum rounded-full bg-primary-soft px-2.5 py-1 font-semibold text-primary">{count} selected</span>
-          <button type="button" onClick={onClear} className="rounded-md px-2 py-1 text-ink-600 transition-colors hover:bg-alt hover:text-ink-900">Clear</button>
-          <span className="mx-1 h-5 w-px bg-line" />
+          {showCount && (<>
+            <span className="tnum rounded-full bg-primary-soft px-2.5 py-1 font-semibold text-primary">{count} selected</span>
+            <button type="button" onClick={onClear} className="rounded-md px-2 py-1 text-ink-600 transition-colors hover:bg-alt hover:text-ink-900">Clear</button>
+            <span className="mx-1 h-5 w-px bg-line" />
+          </>)}
           {children}
         </div>
       ) : (

@@ -15,7 +15,7 @@ import { DATE_SORT_KEY, dateSortOf, isOrderKey, type DateSortDir } from '../lib/
 
 // ---- Toolbar -----------------------------------------------------------
 export function SectionToolbar({
-  q, setQ, placeholder = 'Search…', filtersOpen, onToggleFilters, activeFilters = 0, onExport, primary, extra, onUpload, uploadLabel = 'Upload CSV', hideUpload = false, selectedCount = 0, onClearSelection, exportMenu,
+  q, setQ, placeholder = 'Search…', filtersOpen, onToggleFilters, activeFilters = 0, onExport, primary, extra, onUpload, uploadLabel = 'Upload CSV', hideUpload = false, selectedCount = 0, onClearSelection, selectionAt = 'right', exportMenu,
 }: {
   q: string; setQ: (v: string) => void; placeholder?: string
   filtersOpen?: boolean; onToggleFilters?: () => void; activeFilters?: number
@@ -32,9 +32,19 @@ export function SectionToolbar({
   /** Rows ticked in the table: CSV / Excel then download only those (the page's onExport decides). */
   selectedCount?: number
   onClearSelection?: () => void
+  /** 'left' = right after the Filters button (Processed, 2026-12-16); default at the right with the buttons. */
+  selectionAt?: 'left' | 'right'
   /** One Download button (DownloadMenu) in place of the separate CSV and Excel buttons (PO review, 2026-10-26). */
   exportMenu?: ReactNode
 }) {
+  // Always takes its place (hidden at 0), so ticking a row never moves the toolbar or the table (user, 2026-10-19).
+  const selection = onClearSelection ? (
+    <span aria-hidden={selectedCount === 0}
+            className={`inline-flex h-9 min-w-[150px] items-center justify-center gap-2 rounded-[var(--radius)] border border-primary/30 px-3 text-[12.5px] text-primary transition-opacity duration-200 ${selectedCount > 0 ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
+            <span className="tnum font-semibold">{selectedCount} selected</span>
+            <button onClick={onClearSelection} tabIndex={selectedCount > 0 ? 0 : -1} className="text-ink-600 underline-offset-2 hover:text-ink-900 hover:underline">Clear</button>
+          </span>
+  ) : null
   return (
     <div className="flex flex-wrap items-center gap-2">
       <label className="relative flex min-w-[220px] flex-1 items-center sm:max-w-sm">
@@ -57,16 +67,10 @@ export function SectionToolbar({
           {activeFilters > 0 && <span className="rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">{activeFilters}</span>}
         </button>
       )}
+      {selectionAt === 'left' && selection}
       {extra}
       <div className="ml-auto flex flex-wrap items-center gap-2">
-        {/* Always takes its place (hidden at 0), so ticking a row never moves the toolbar or the table (user, 2026-10-19). */}
-        {onClearSelection && (
-          <span aria-hidden={selectedCount === 0}
-            className={`inline-flex h-9 min-w-[150px] items-center justify-center gap-2 rounded-[var(--radius)] border border-primary/30 px-3 text-[12.5px] text-primary transition-opacity duration-200 ${selectedCount > 0 ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
-            <span className="tnum font-semibold">{selectedCount} selected</span>
-            <button onClick={onClearSelection} tabIndex={selectedCount > 0 ? 0 : -1} className="text-ink-600 underline-offset-2 hover:text-ink-900 hover:underline">Clear</button>
-          </span>
-        )}
+        {selectionAt === 'right' && selection}
         {exportMenu ?? (<>
           <button onClick={() => onExport('csv')} title={selectedCount ? `Download the ${selectedCount} selected row(s)` : 'Download all rows shown'}
             className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] bg-primary-soft px-3 text-[13px] font-medium text-primary hover:bg-primary/15">
