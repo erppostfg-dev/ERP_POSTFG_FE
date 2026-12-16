@@ -22,6 +22,7 @@ export const PO_WORKING_ENDPOINT = {
   ENGINE_PO: (uid: number) => `${BASE}/engine/pos/${uid}`,
   SKU_SHORT: `${BASE}/sku-short`,
   SKU_SHORT_POS: `${BASE}/sku-short/pos`,
+  TRANSFERS: `${BASE}/transfers`,
   FINAL_ACTIONS: `${BASE}/final-actions`,
   FINAL_ACCEPT: `${BASE}/final-actions/accept`,
   FINAL_PO: (uid: number) => `${BASE}/final-actions/pos/${uid}`,
@@ -583,6 +584,20 @@ export const OPW_OUTCOME_TEXT = {
 } as const
 
 /** Rollout step D (2026-12-16): SKU contribution + the warehouse-wise view (PRD 11). */
+/** Rollout item 8 (2026-12-16): Transfers tab, read only until the D2C transfer link is agreed with its owner. */
+export const OPW_TRANSFER_TEXT = {
+  NOT_RUN_TITLE: 'No recommendations yet', NOT_RUN_SUB: 'Run the recommendations on the PO level first.',
+  EMPTY_TITLE: 'No transfers suggested', EMPTY_SUB: 'The engine found no stock worth moving between mother warehouses in time.',
+  RUN: (run: string, data: string) => `Recommendations of ${run} · stock of ${data}`,
+  SEARCH: 'Search SKU / product / PO',
+  CREATE: 'Create D2C internal transfer', CREATE_SOON: 'Raising these as D2C internal transfers comes once the D2C transfers link is agreed. Until then, use the list or Excel.',
+  LATE: 'Arrives after the earliest PO last dispatch day',
+  LEFT_NEG: 'The source would go below its own open POs: check before moving',
+  POS_SUB: 'POs this transfer covers, earliest last dispatch first',
+  STATUS: { suggested: 'Suggested' } as Record<string, string>,
+  HELP: 'Every transfer the recommendations suggest, one row per route and SKU. Value saved = loss avoided at PO price (GMV at MRP below). Left at source = shelf at the source minus its own POs and every transfer out.',
+} as const
+
 export const OPW_SKU_PIVOT_TEXT = {
   SHARE: '% of PO',
   SHARE_HELP: "The SKU's share of the PO's GMV at MRP: the bigger it is, the more its shortage hurts the fill rate",

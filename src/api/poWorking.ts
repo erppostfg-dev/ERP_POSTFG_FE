@@ -212,6 +212,16 @@ export interface OpwSkuShortPo {
   uid: number; poNumber: string; channel: string | null; tag: string; lastDispatch: string | null; remaining: number; unitPrice: number
   fromShelf: number; coming: number; virtual: number; transfer: number; short: number; shortValue: number
 }
+/** Rollout item 8: GET /po-working/transfers (one row per route x SKU, from the newest engine run). */
+export interface OpwTransferPo { uid: number; poNumber: string; channel: string | null; lastDispatch: string | null; qty: number }
+export interface OpwTransferRow {
+  from: string; to: string; sku: string; productName: string | null; qty: number; poCount: number; pos: OpwTransferPo[]; channels: string[]
+  valueSaved: number; gmvSaved: number; transferDays: number; arrivesBy: string; firstDispatch: string | null; onTime: boolean
+  shelfAtSource: number; leftAtSource: number; status: string
+}
+export interface OpwTransfers { today: string; run: { id: number; runDay: string | null; dataDay: string } | null; rows: OpwTransferRow[]; lanes: number }
+export const getOpwTransfers = (signal?: AbortSignal) => api<OpwTransfers>(E.TRANSFERS, { signal })
+
 export const getOpwSkuShort = (window: string, signal?: AbortSignal) => api<OpwSkuShort>(`${E.SKU_SHORT}?${new URLSearchParams({ window }).toString()}`, { signal })
 export const getOpwSkuShortPos = (p: { warehouse: string; sku: string; window: string }, signal?: AbortSignal) =>
   api<{ window: string; warehouse: string; sku: string; pos: OpwSkuShortPo[]; truncated?: boolean }>(`${E.SKU_SHORT_POS}?${new URLSearchParams(p).toString()}`, { signal })

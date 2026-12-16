@@ -18,6 +18,7 @@ import OpwCapacity from './OpwCapacity'
 import OpwMasters from './OpwMasters'
 import { PackagesPanel, StageBadge } from './OpwPackages'
 import OpwSkuShort from './OpwSkuShort'
+import OpwTransfers from './OpwTransfers'
 import OpwStock from './OpwStock'
 import { OpwAttention, OpwBadge as Badge, OpwChipRow, OpwEmpty, OpwHeading, OpwHelp, OpwLoading, OpwNote, OpwSummary, OpwFade, OpwTabs, type OpwTone } from './OpwUi'
 
@@ -85,6 +86,7 @@ export default function POWorking() {
         {tab === PO_WORKING_TABS.MASTERS ? <OpwMasters />
           : tab === PO_WORKING_TABS.STOCK ? <OpwStock />
             : tab === PO_WORKING_TABS.SKUS_SHORT ? <OpwSkuShort />
+            : tab === PO_WORKING_TABS.TRANSFERS ? <OpwTransfers onOpenPo={(uid) => { setOpenUid(String(uid)); setTab(PO_WORKING_TABS.POS) }} />
               : tab === PO_WORKING_TABS.CAPACITY ? <OpwCapacity onOpenPo={(uid) => { setOpenUid(String(uid)); setTab(PO_WORKING_TABS.POS) }} />
                 : open.error ? <OpwNote tone="crit" icon={<AlertTriangle />}>{errorText(open.error)}</OpwNote>
                   : !open.data ? <OpwLoading />
