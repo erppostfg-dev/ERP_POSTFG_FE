@@ -5,6 +5,7 @@ import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@t
 import { Badge, Button, Drawer, Modal, PageTitle, SubTabs } from '../components/ui'
 import { DataGrid, FilterChips, FilterPanel, countActive, inputCls, type FilterDef, type FilterValues } from '../components/kit'
 import { Reveal } from '../components/shell'
+import { FloatingNote } from '../components/ActionBar'
 import { ApiError } from '../api/client'
 import { approveSubmission, bulkApprove, bulkReject, getApproval, listApprovals, listMarginRequests, rejectSubmission, type ApprovalDetail, type ApprovalItem, type BulkItemResult } from '../api/approvals'
 import type { Num } from '../api/poReview'
@@ -187,13 +188,7 @@ function PoReviewApprovals({ switcher }: { switcher: ReactNode }) {
       <PageTitle title="Approvals" sub={APPROVAL_TEXT.SUB} right={<LiveDot mode={live} />} />
       {switcher}
       <SubTabs value={tab} onChange={(t) => { setTab(t); setNotice(null); setTicked(new Set()) }} tabs={APPROVAL_TABS.map((t) => ({ ...t, count: counts[t.key] ?? 0 }))} />
-      {notice && (
-        <div className={`pf-tab-in flex items-start gap-2 rounded-[var(--radius)] px-3 py-2 text-[12.5px] ${notice.tone === 'ok' ? 'bg-ok-soft text-ok' : 'bg-warn-soft text-warn'}`}>
-          {notice.tone === 'ok' ? <Check className="mt-0.5 size-4 shrink-0" /> : <AlertTriangle className="mt-0.5 size-4 shrink-0" />}
-          <span className="flex-1">{notice.text}</span>
-          <button onClick={() => setNotice(null)}><X className="size-4" /></button>
-        </div>
-      )}
+      <FloatingNote text={notice?.text} tone={notice?.tone === 'ok' ? 'ok' : 'warn'} onClose={() => setNotice(null)} />
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex h-9 w-full max-w-[360px] items-center gap-2 rounded-[var(--radius)] border border-line bg-surface px-3">
           <Search className="size-4 text-ink-400" />

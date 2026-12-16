@@ -392,7 +392,6 @@ export const UNIWARE_ENDPOINT = {
   /** Create in Uniware (2026-11-09, POST_FG UNIWARE_CREATE): queue the ticked POs / the latest request of each. */
   CREATE: `${PO_REVIEW_ENDPOINT}/uniware-create`,
   CREATE_STATES: `${PO_REVIEW_ENDPOINT}/uniware-create/states`,
-  CREATE_PREVIEW: `${PO_REVIEW_ENDPOINT}/uniware-create/preview`,
 } as const
 
 /** Days waiting (since processed, not yet in Uniware): from WARN yellow, from CRIT red, before that grey (user, 2026-10-19). */
@@ -450,29 +449,12 @@ export const UNIWARE_CREATE_TEXT = {
   POLL_MS: 4000,
 } as const
 
-/** Preview of Create in Uniware (2026-11-09): what would be sent, nothing sent or saved. */
-export const UNIWARE_PREVIEW_TEXT = {
-  BUTTON: (n: number) => `Preview in Uniware (${n})`,
-  BUTTON_HINT: 'Shows exactly what "Create in Uniware" would send for the ticked POs, or why one would not be sent. Nothing is sent and nothing is saved.',
-  TITLE: (n: number, ready: number) => `Preview: ${ready} of ${n} PO${n === 1 ? '' : 's'} would be sent to Uniware`,
-  NOTHING_SENT: 'Nothing has been sent to Uniware and nothing was saved. "Create in Uniware" sends exactly this.',
-  CREATE_OFF: 'Create in Uniware is switched off on this server: this is a preview only. Nothing has been sent and nothing was saved.',
-  NO_PHONE: 'No phone number is set for Uniware orders (UNIWARE_ORDER_PHONE): a child-warehouse bulk order without a receiver phone cannot be sent until it is set.',
-  /** 2026-12-02: B2B = no address in the request. */
-  B2B_ADDRESS: 'B2B: no address sent. Uniware takes the address of the customer code.',
-  WOULD_SEND: 'Would be sent',
-  WOULD_NOT: 'Would NOT be sent',
-  CHANNEL: 'Uniware channel', CUSTOMER: 'Customer code', FACILITY: 'Warehouse (facility)', PO_DATE: 'PO date',
-  UNITS: 'Units', TOTAL: 'Order value', GSTIN: 'Customer GSTIN', DISPLAY: 'Display order code', ADDRESS: 'Ship-to / bill-to address',
-  SKU: 'Item SKU', PRICE: 'Price / unit', VALUE: 'Value',
-  SHOW_JSON: 'Show the exact request JSON',
-  CLOSE: 'Close the preview',
-} as const
-
 /* ---- Line items download on the Processed tab (2026-10-26): every line of the ticked POs as CSV or Excel ---- */
 /** POST_FG LINE_ITEMS: route + most POs per download (keeps it under ~2 s). */
 export const LINE_ITEMS = {
-  ENDPOINT: `${PO_REVIEW_ENDPOINT}/line-items`, MAX: 100, FILE: 'po_line_items', SHEET: 'Line items',
+  ENDPOINT: `${PO_REVIEW_ENDPOINT}/line-items`, MAX: 100,
+  /** Line items for up to this many POs in one download (asked MAX per call, one call after another; 2026-12-16). */
+  ALL_MAX: 2000, FILE: 'po_line_items', SHEET: 'Line items',
   /** In Review (2026-11-03): lines as read + their open issues. */
   REVIEW_ENDPOINT: `${PO_REVIEW_ENDPOINT}/review-line-items`, REVIEW_FILE: 'in_review_line_items', REVIEW_POS_FILE: 'in_review_pos',
 } as const
@@ -490,7 +472,7 @@ export const LINE_ITEMS_TEXT = {
   GROUP_TABLE: (n: number, ticked: boolean) => `This table: ${n} ${ticked ? 'ticked' : 'shown'} row${n === 1 ? '' : 's'}`,
   TOO_MANY: (max: number, n: number, ticked: boolean) =>
     ticked
-      ? `At most ${max} POs per line items download: ${n} ticked, untick ${n - max}.`
+      ? `Line items go up to ${max} POs at a time: ${n} ticked, untick ${n - max}.`
       : `${n} POs shown: line items go up to ${max} at a time. Filter (e.g. Processed from / to) or tick up to ${max} POs. The table itself is under the arrow.`,
   DONE: (pos: number, lines: number) => `${lines} line${lines === 1 ? '' : 's'} of ${pos} PO${pos === 1 ? '' : 's'} downloaded.`,
   S3_MISSING: (n: number) => ` ${n} PO${n === 1 ? '' : 's'}: the PO file could not be read, so EAN / MRP / rate / HSN / GST are empty there.`,

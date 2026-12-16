@@ -259,21 +259,6 @@ export interface UniwareCreateState {
 export function createInUniware(uploadIds: string[]) {
   return api<{ queued: string[]; refused: { uploadId: string; reason: string }[] }>(UNIWARE_ENDPOINT.CREATE, { method: 'POST', body: JSON.stringify({ uploadIds }) })
 }
-export interface UniwarePreviewItem {
-  uploadId: string; poNumber: string | null; saleOrderCode: string | null; wouldSend: boolean; problems: string[]; phoneSet: boolean
-  summary: {
-    /** 2026-12-02: b2b = customer code, no address (Uniware takes the customer's); address = bulk order from a child warehouse. */
-    kind: 'b2b' | 'address'
-    channel: string; customerCode: string | null; facility: string; displayOrderCode: string; poDate: string | null; units: number; value: number; gstin: string | null
-    address: { name: string; line1: string; city: string; state: string; pincode: string | null; phone: string } | null
-    lines: { sku: string; units: number; price: number; value: number }[]
-  } | null
-  request: Record<string, unknown> | null
-}
-/* POST /po-review/uniware-create/preview: what Create would send per PO; nothing sent or saved (works with Create off). */
-export function previewUniwareCreate(uploadIds: string[]) {
-  return api<{ createEnabled: boolean; items: UniwarePreviewItem[] }>(UNIWARE_ENDPOINT.CREATE_PREVIEW, { method: 'POST', body: JSON.stringify({ uploadIds }) })
-}
 export function uniwareCreateStates(uploadIds: string[]) {
   return api<{ enabled: boolean; items: UniwareCreateState[] }>(UNIWARE_ENDPOINT.CREATE_STATES, { method: 'POST', body: JSON.stringify({ uploadIds }) })
 }
@@ -323,8 +308,15 @@ export interface LineItemRow {
   s3Missing: boolean
 }
 
+/** The server takes LINE_ITEMS.MAX POs per call: more are asked in parts, one after another (no burst), joined in order. */
+async function inParts<T>(uploadIds: string[], ask: (ids: string[]) => Promise<T[]>): Promise<T[]> {
+  const out: T[] = []
+  for (let i = 0; i < uploadIds.length; i += LINE_ITEMS.MAX) out.push(...await ask(uploadIds.slice(i, i + LINE_ITEMS.MAX)))
+  return out
+}
+
 export function getLineItems(uploadIds: string[]) {
-  return api<LineItemRow[]>(LINE_ITEMS.ENDPOINT, { method: 'POST', body: JSON.stringify({ uploadIds }) })
+  return inParts(uploadIds, (ids) => api<LineItemRow[]>(LINE_ITEMS.ENDPOINT, { method: 'POST', body: JSON.stringify({ uploadIds: ids }) }))
 }
 
 
@@ -361,7 +353,7 @@ export type ReviewLineItemRow = {
   issues: ReviewIssueText[]; poIssues: ReviewIssueText[]; s3Missing: boolean
 }
 export function getReviewLineItems(uploadIds: string[]) {
-  return api<ReviewLineItemRow[]>(LINE_ITEMS.REVIEW_ENDPOINT, { method: 'POST', body: JSON.stringify({ uploadIds }) })
+  return inParts(uploadIds, (ids) => api<ReviewLineItemRow[]>(LINE_ITEMS.REVIEW_ENDPOINT, { method: 'POST', body: JSON.stringify({ uploadIds: ids }) }))
 }
 
 /* Failed + Rejected, many at once (2026-11-04): Try again / Dismiss failed POs, Reopen rejected POs (1-50 per call). */

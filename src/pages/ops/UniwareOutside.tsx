@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Ban, Check, CheckCircle2, Link2, RefreshCw, XCircle, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, Ban, Check, CheckCircle2, ChevronDown, Clock, Filter, Link2, RefreshCw, XCircle, type LucideIcon } from 'lucide-react'
 import { Badge, Button, Modal } from '../../components/ui'
 import { inputCls, type FilterValues } from '../../components/kit'
+import { Pop, usePopover } from '../../components/pickers'
 import { bulkResolveOutside, checkOutsideNow, getOutsideLive, getOutsideStatus, resolveOutside, type OutsideFinding } from '../../api/uniwareOutside'
 import { OUTSIDE_FILTER_KEY, OUTSIDE_REMARK_MAX, OUTSIDE_TEXT as T, OUTSIDE_YES, type OutsideAction, type OutsideKind } from '../../constants/uniwareOutside'
 import { istDateTime } from '../../lib/time'
@@ -18,6 +19,9 @@ const STATUS_KEY = ['uniware-outside']
 
 /** The icon of each choice tile. */
 const CHOICE_ICON: Record<OutsideAction, LucideIcon> = { use_code: Link2, reject: XCircle, acknowledge: Check, dismiss: Ban }
+/** Soft tint per choice in the bulk menu (2026-12-16). */
+const BULK_TONE: Record<OutsideAction, string> = { use_code: 'bg-primary-soft text-primary', reject: 'bg-crit-soft text-crit', acknowledge: 'bg-ok-soft text-ok', dismiss: 'bg-alt text-ink-600' }
+function Icon({ a }: { a: OutsideAction }) { const I = CHOICE_ICON[a]; return <I className="size-3.5" /> }
 
 const ago = (iso: string | null) => {
   if (!iso) return null
@@ -26,10 +30,13 @@ const ago = (iso: string | null) => {
 }
 
 /** Above a tab: "n POs ... already in Uniware", Show only these / Show all, Check Uniware now, when it was checked. */
-export function OutsideStrip({ kind, filters, setFilters, canEdit, liveTick = 0 }: {
+export function OutsideStrip({ kind, filters, setFilters, canEdit, liveTick = 0, compact = false }: {
   kind: OutsideKind; filters: FilterValues; setFilters: (f: FilterValues) => void; canEdit: boolean; liveTick?: number
+  /** 2026-12-16 (user: the banner is always there, not looking good): one chip with a menu instead of the full-width banner. */
+  compact?: boolean
 }) {
   const qc = useQueryClient()
+  const pop = usePopover()
   const st = useQuery({ queryKey: [...STATUS_KEY, liveTick], queryFn: ({ signal }) => getOutsideStatus(signal), staleTime: 30_000 })
   const [note, setNote] = useState('')
   const check = useMutation({
@@ -42,6 +49,56 @@ export function OutsideStrip({ kind, filters, setFilters, canEdit, liveTick = 0 
   const only = Array.isArray(cur) && cur.join() === OUTSIDE_YES
   const last = ago(st.data?.lastRun.at ?? null)
   const blocked = !!st.data?.button.nextAt
+  const toggleOnly = () => { const next: FilterValues = { ...filters }; if (only) delete next[OUTSIDE_FILTER_KEY]; else next[OUTSIDE_FILTER_KEY] = [OUTSIDE_YES]; setFilters(next) }
+  if (compact) {
+    const running = check.isPending || !!st.data?.running
+    return (
+      <div ref={pop.ref} className={`relative ${pop.open ? 'z-[44]' : 'z-[42]'}`}>
+        <button type="button" onClick={pop.toggle} title={n ? T.STRIP(n, T.WHERE[kind]) : undefined}
+          className={`pf-press inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium transition-colors ${n
+            ? (only ? 'border-crit bg-crit text-white' : 'border-crit/30 bg-crit-soft/60 text-crit hover:bg-crit-soft')
+            : 'border-line text-ink-400 hover:bg-alt hover:text-ink-600'}`}>
+          {n ? <AlertTriangle className="size-3.5" /> : <CheckCircle2 className="size-3.5" />}
+          {n ? T.CHIP(n) : (last ? T.LAST(last) : T.NEVER)}
+          <ChevronDown className={`size-3.5 transition-transform duration-200 ${pop.open ? 'rotate-180' : ''}`} />
+        </button>
+        {pop.open && (
+          <Pop leaving={pop.leaving} className="w-[380px] !p-0 text-[12.5px]">
+            {n > 0 && (
+              <div className="flex gap-3 p-3.5">
+                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-crit-soft text-crit"><AlertTriangle className="size-4" /></span>
+                <div className="min-w-0 space-y-1">
+                  <div className="font-semibold text-ink-900">{T.CARD_TITLE(n)}</div>
+                  <p className="leading-relaxed text-ink-600">{T.CARD_WHAT(T.WHERE[kind])}</p>
+                  <button type="button" onClick={() => { toggleOnly(); pop.close() }}
+                    className="pf-press !mt-2.5 inline-flex h-8 items-center gap-1.5 rounded-[var(--radius)] border border-line px-3 font-medium text-ink-900 transition-colors hover:bg-alt">
+                    <Filter className="size-3.5 text-ink-600" />{only ? T.SHOW_ALL : T.SHOW_ONLY}
+                  </button>
+                </div>
+              </div>
+            )}
+            <div className={`flex items-center justify-between gap-3 bg-alt/60 px-3.5 py-2.5 ${n ? 'border-t border-line' : ''}`}>
+              <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-ink-600">
+                <Clock className="size-3.5 shrink-0 text-ink-400" />
+                <span className="truncate" title={st.data?.lastRun.error ?? undefined}>
+                  {last ? T.LAST(last) : T.NEVER}{blocked && st.data?.button.nextAt ? ` · ${T.NEXT_AT(istDateTime(st.data.button.nextAt))}` : ''}
+                </span>
+              </span>
+              {canEdit && (
+                <span title={T.CHECK_HINT} className="shrink-0">
+                  <Button disabled={running || blocked} onClick={() => check.mutate()} icon={<RefreshCw className={`size-3.5 ${running ? 'animate-spin' : ''}`} />}>
+                    {running ? T.CHECKING : T.CHECK_NOW}
+                  </Button>
+                </span>
+              )}
+            </div>
+            {st.data?.lastRun.error && <p className="border-t border-line px-3.5 py-2 text-[12px] text-crit">{st.data.lastRun.error}</p>}
+            {note && <p className="border-t border-line px-3.5 py-2 text-[12px] text-ink-600">{note}</p>}
+          </Pop>
+        )}
+      </div>
+    )
+  }
   return (
     <div className={`flex flex-wrap items-center gap-2 rounded-[var(--radius)] border px-3 py-2 text-[12.5px] ${n ? 'border-crit/30 bg-crit-soft text-ink-900' : 'border-line bg-surface text-ink-600'}`}>
       {n > 0 && <AlertTriangle className="size-4 shrink-0 text-crit" />}
@@ -188,8 +245,14 @@ function OutsideDialog({ f, poNumber, canEdit, onClose, onDone }: { f: OutsideFi
  * Many at once (2026-11-25): shown when ticked rows carry a warning; the actions every ticked one allows (Use Uniware's
  * code / Reject here / Noted / Not the same order + remark), one call, the result said on the tab.
  */
-export function OutsideBulkBar({ findings, canEdit, onDone }: { findings: OutsideFinding[]; canEdit: boolean; onDone: (msg: string) => void }) {
+export function OutsideBulkBar({ findings, canEdit, onDone, compact = false }: {
+  findings: OutsideFinding[]; canEdit: boolean; onDone: (msg: string) => void
+  /** Inside the action strip (2026-12-16): one small red chip; the choices + remark open in a menu over the page. */
+  compact?: boolean
+}) {
+  const pop = usePopover()
   const qc = useQueryClient()
+  const [asking, setAsking] = useState(false)
   const [remark, setRemark] = useState('')
   const [error, setError] = useState('')
   const actions = (['use_code', 'reject', 'acknowledge', 'dismiss'] as OutsideAction[]).filter((a) => findings.length > 0 && findings.every((f) => f.actions.includes(a)))
@@ -206,6 +269,49 @@ export function OutsideBulkBar({ findings, canEdit, onDone }: { findings: Outsid
     onError: (e) => setError(errorText(e)),
   })
   if (!canEdit || !findings.length) return null
+  const n = Math.min(findings.length, T.BULK_MAX)
+  if (compact) {
+    return (
+      <div ref={pop.ref} className={`relative ${pop.open ? 'z-[44]' : 'z-[42]'}`}>
+        <button type="button" onClick={pop.toggle}
+          className="pf-press inline-flex h-8 items-center gap-1.5 rounded-full border border-crit/30 bg-crit-soft/60 px-3 text-[12px] font-medium text-crit transition-colors hover:bg-crit-soft">
+          <AlertTriangle className="size-3.5" />{T.BULK_CHIP(findings.length)}
+          <ChevronDown className={`size-3.5 transition-transform duration-200 ${pop.open ? 'rotate-180' : ''}`} />
+        </button>
+        {pop.open && (
+          <Pop leaving={pop.leaving} className="w-[340px] p-1.5">
+            <div className="mb-1 border-b border-line px-2 pb-2 pt-1 text-[12px] font-medium text-ink-900">{T.BULK_INFO(findings.length)}</div>
+            {asking ? (
+              // 'Not the same' needs a reason: asked here, then confirmed (no greyed-out choice).
+              <div className="space-y-2 p-2">
+                <div className="text-[12.5px] font-medium text-ink-900">{T.WHY}</div>
+                <input autoFocus value={remark} onChange={(e) => setRemark(e.target.value.slice(0, OUTSIDE_REMARK_MAX))} className={`${inputCls} w-full`} />
+                <div className="flex justify-end gap-2">
+                  <Button onClick={() => setAsking(false)}>{T.BACK}</Button>
+                  <Button variant="primary" disabled={go.isPending || !remark.trim()} onClick={() => { go.mutate('dismiss'); setAsking(false); pop.close() }}>{T.CONFIRM.dismiss} ({n})</Button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col">
+                {actions.map((a) => (
+                  <button key={a} type="button" disabled={go.isPending}
+                    onClick={() => { if (a === 'dismiss') { setAsking(true); return } go.mutate(a); pop.close() }}
+                    className="flex items-start gap-2.5 rounded-md px-2 py-2 text-left transition-colors hover:bg-alt disabled:opacity-50">
+                    <span className={`mt-0.5 grid size-7 shrink-0 place-items-center rounded-md ${BULK_TONE[a]}`}><Icon a={a} /></span>
+                    <span className="min-w-0">
+                      <span className="block text-[12.5px] font-medium text-ink-900">{T.BULK_LABEL[a]} <span className="tnum font-normal text-ink-400">({n})</span></span>
+                      <span className="block text-[11.5px] leading-snug text-ink-600">{T.CHOICE_HINT[a](T.BULK_CODES)}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {error && <div className="px-2 pb-1 text-[12px] text-crit">{error}</div>}
+          </Pop>
+        )}
+      </div>
+    )
+  }
   return (
     <div className="pf-tab-in flex flex-wrap items-center gap-2 rounded-[var(--radius)] border border-crit/25 bg-crit-soft/40 px-3 py-2 text-[12.5px]">
       <AlertTriangle className="size-4 text-crit" /><span className="font-medium">{T.BULK_INFO(findings.length)}</span>
