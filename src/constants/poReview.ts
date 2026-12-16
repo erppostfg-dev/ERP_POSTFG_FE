@@ -384,6 +384,30 @@ export const SO_TEXT = {
   UNIWARE_CANCELLED: 'Cancelled in Uniware',
   UNIWARE_CANCELLED_HINT: (code: string) => `${code} is cancelled in Uniware (not from POST FG): pick Re-punch or Cancel`,
   PORTAL_CANCELLED: 'The sale order was cancelled in Uniware; our team is checking it.',
+  BUTTON_REPUNCH: 'Re-punch',
+  BUTTON_CANCEL: 'Cancel sale order',
+  REPUNCH_NOW: 'Re-punch now',
+  CANCEL_NOW: 'Cancel now',
+  DIRECT_HINT: 'Approval is switched off in Settings: this applies at once.',
+  ALL_OFF: 'Re-punch and Cancel are switched off (Users & Roles > Settings > Sale orders).',
+  REPUNCH_DONE: (po: string, code: string) => `PO ${po}: re-punched as ${code}`,
+  CANCEL_DONE: (po: string) => `PO ${po}: sale order cancelled`,
+} as const
+
+/** Users & Roles > Settings > Sale orders (2026-12-16). */
+export const SO_SETTINGS_TEXT = {
+  SUB: 'Re-punch and Cancel of sale orders made by POST FG (channel POs and bulk orders). Off = the button is hidden and the request is refused. Approval off = COPT / admin / developer act at once; anyone else still sends it to Approvals. The old code must still be cancelled in Uniware before a re-punched code unlocks.',
+  REPUNCH: 'Re-punch',
+  REPUNCH_SUB: 'Give the sale order a new code (_1 to _5); B2B may change lines or location, bulk keeps its lines.',
+  CANCEL: 'Cancel sale order',
+  CANCEL_SUB: 'Close the PO with a PO Overview cancel status; the sale order is cancelled in Uniware.',
+  APPROVAL: 'Needs approval',
+  APPROVAL_ON: 'Goes to Approvals; COPT (or admin / developer) decides.',
+  APPROVAL_OFF: 'COPT / admin / developer apply it at once; others still ask.',
+  LAST: (by: string, at: string) => `Last changed by ${by} · ${at}`,
+  DEFAULTS: 'Not changed yet: everything on, approval needed.',
+  TURNED_ON: 'turned on', TURNED_OFF: 'turned off',
+  FIELD: { repunchEnabled: 'Re-punch', repunchApproval: 'Re-punch approval', cancelEnabled: 'Cancel', cancelApproval: 'Cancel approval' } as Record<string, string>,
 } as const
 
 /*

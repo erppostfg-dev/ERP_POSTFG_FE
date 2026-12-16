@@ -10,6 +10,8 @@ import { checkRepunch, getPoFile, getRepunch, requestRepunch, requestSoCancel, t
 import { REPUNCH_TEXT as T, SO_TEXT as S } from '../../constants/poReview'
 import { istDateTime } from '../../lib/time'
 import { SkuPicker } from './SkuPicker'
+import { useAuth } from '../../auth/AuthContext'
+import { canDecideSo } from '../../lib/soActions'
 
 /*
  * Re-punch a processed PO's sale order (user 2026-11-03): Uniware refused it. Full screen like Verify: the original PO
@@ -52,6 +54,13 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
   const [leaving, setLeaving] = useState(false)
   const close = useCallback(() => { setLeaving(true); window.setTimeout(onClose, 180) }, [onClose])
   const load = useCallback((signal: AbortSignal) => getPoFile(uploadId, signal), [uploadId])
+  // Settings > Sale orders (2026-12-16): only the switched-on sides; approval off + a decider = applies at once
+  const auth = useAuth()
+  const decider = canDecideSo('user' in auth ? auth.user : undefined)
+  const so = data?.settings
+  const allowed = (['repunch', 'cancel'] as const).filter((k) => !so || (k === 'repunch' ? so.repunchEnabled : so.cancelEnabled))
+  const direct = !!so && decider && (mode === 'repunch' ? !so.repunchApproval : !so.cancelApproval)
+  useEffect(() => { if (allowed.length && !allowed.includes(mode)) setMode(allowed[0]) }, [allowed, mode])
 
   useEffect(() => {
     const ctrl = new AbortController()
@@ -109,7 +118,7 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
       if (what === 'check') setChecked({ key: bodyKey, result: await checkRepunch(uploadId, body) })
       else {
         const r = await requestRepunch(uploadId, body)
-        onDone(T.SENT(data?.poNumber ?? uploadId, r.nextCode))
+        onDone(r.direct ? S.REPUNCH_DONE(data?.poNumber ?? uploadId, r.saleOrderCode ?? r.nextCode) : T.SENT(data?.poNumber ?? uploadId, r.nextCode))
         close()
       }
     } catch (e) {
@@ -124,8 +133,8 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
     setBusy('send')
     setError(null)
     try {
-      await requestSoCancel(uploadId, { status: cancelStatus, note: note.trim() || undefined })
-      onDone(S.CANCEL_SENT(data?.poNumber ?? uploadId))
+      const r = await requestSoCancel(uploadId, { status: cancelStatus, note: note.trim() || undefined })
+      onDone(r.direct ? S.CANCEL_DONE(data?.poNumber ?? uploadId) : S.CANCEL_SENT(data?.poNumber ?? uploadId))
       close()
     } catch (e) {
       setError(e instanceof ApiError ? e.message : String(e))
@@ -161,7 +170,7 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
               {data && <Badge tone={uniTone}>{S.UNIWARE_LINE(data.uniware)}</Badge>}
             </div>
           </div>
-          {data && canEdit && (
+          {data && canEdit && allowed.length === 2 && (
             /* the app's sliding switch (as PO Overview): the white pill glides to the picked side */
             <div className="relative grid w-[290px] grid-cols-2 gap-1 rounded-[var(--radius)] bg-alt p-1">
               <span aria-hidden className="pf-seg-pill absolute inset-y-1 left-1 w-[calc(50%-6px)] rounded-[calc(var(--radius)-2px)] bg-surface shadow-sm ring-1 ring-line"
@@ -186,6 +195,7 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 text-[13px]">
               {/* errors first (user 2026-11-03: errors at the top) */}
               {error && <div className="flex items-start gap-2 rounded-[var(--radius)] bg-crit-soft px-3 py-2 text-[12.5px] text-crit"><AlertTriangle className="mt-0.5 size-4 shrink-0" />{error}</div>}
+              {data && !allowed.length && <div className="flex items-start gap-2 rounded-[var(--radius)] bg-alt px-3 py-2 text-[12.5px] text-ink-600"><Info className="mt-0.5 size-4 shrink-0" />{S.ALL_OFF}</div>}
               {lockedBy && <div className="flex items-start gap-2 rounded-[var(--radius)] bg-warn-soft px-3 py-2 text-[12.5px] text-warn"><AlertTriangle className="mt-0.5 size-4 shrink-0" />{lockedBy.message}</div>}
               {data && mode === 'repunch' && !data.uniware.cancelled && data.uniware.seen && <div className="flex items-start gap-2 rounded-[var(--radius)] bg-info-soft px-3 py-2 text-[12.5px] text-info"><Info className="mt-0.5 size-4 shrink-0" />{S.REPUNCH_RULE}</div>}
               {mode === 'repunch' && fresh && (open.length ? (
@@ -315,24 +325,25 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
                 </div>
               )}
             </div>
-            {canEdit && data && !lockedBy && mode === 'cancel' && (
+            {canEdit && data && !lockedBy && mode === 'cancel' && allowed.includes('cancel') && (
               <div className="flex items-center justify-end gap-2 border-t border-line bg-alt/40 px-4 py-2.5">
+                {direct && <span className="mr-auto text-[11.5px] text-ink-600">{S.DIRECT_HINT}</span>}
                 <button type="button" onClick={() => void sendCancel()} disabled={!!busy || !cancelStatus}
                   className="pf-press inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] bg-crit px-3 text-[13px] font-semibold text-white hover:opacity-90 disabled:opacity-50">
-                  {busy === 'send' ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}{busy === 'send' ? S.SENDING : S.SEND_CANCEL}
+                  {busy === 'send' ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}{busy === 'send' ? S.SENDING : direct ? S.CANCEL_NOW : S.SEND_CANCEL}
                 </button>
               </div>
             )}
-            {canEdit && data && !lockedBy && mode === 'repunch' && (
+            {canEdit && data && !lockedBy && mode === 'repunch' && allowed.includes('repunch') && (
               <div className="flex items-center justify-end gap-2 border-t border-line bg-alt/40 px-4 py-2.5">
-                {!fresh && checked && <span className="mr-auto text-[11.5px] text-warn">{T.NEEDS_CHECK}</span>}
+                {!fresh && checked ? <span className="mr-auto text-[11.5px] text-warn">{T.NEEDS_CHECK}</span> : direct && <span className="mr-auto text-[11.5px] text-ink-600">{S.DIRECT_HINT}</span>}
                 <button type="button" onClick={() => void run('check')} disabled={!!busy || !reason || noteMissing} title={T.CHECK_HINT}
                   className="pf-press inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-primary/50 px-3 text-[13px] font-semibold text-primary hover:bg-primary-soft disabled:opacity-50">
                   {busy === 'check' ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}{busy === 'check' ? T.CHECKING : T.CHECK}
                 </button>
                 <button type="button" onClick={() => void run('send')} disabled={!!busy || !canSend} title={!fresh ? T.NEEDS_CHECK : undefined}
                   className="pf-press inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] bg-primary px-3 text-[13px] font-semibold text-white hover:opacity-90 disabled:opacity-50">
-                  {busy === 'send' ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}{busy === 'send' ? T.SENDING : T.SEND}
+                  {busy === 'send' ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}{busy === 'send' ? T.SENDING : direct ? S.REPUNCH_NOW : T.SEND}
                 </button>
               </div>
             )}

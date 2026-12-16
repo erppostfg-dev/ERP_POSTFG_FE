@@ -17,6 +17,7 @@ import type { ColKind } from '../lib/ops'
 import { Toggle, VerifySettings } from './ops/VerifySettings'
 import { NoticeSettings } from './admin/NoticeSettings'
 import { BulkOrderSettings } from './admin/BulkOrderSettings'
+import { SoActionSettings } from './admin/SoActionSettings'
 import { ReviewRulesDummy } from './SettingsDummy'
 import { EmailTab } from './admin/EmailTab'
 import { ServerTab } from './admin/ServerTab'
@@ -82,6 +83,7 @@ function SettingsTab() {
         {section === 'po-intake' && <IntakeSettings />}
         {section === 'notices' && <NoticeSettings />}
         {section === 'bulk-orders' && <BulkOrderSettings />}
+        {section === 'sale-orders' && <SoActionSettings />}
       </div>
     </div>
   )
