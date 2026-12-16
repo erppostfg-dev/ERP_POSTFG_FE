@@ -11,7 +11,7 @@ import tseslint from 'typescript-eslint'
 export default tseslint.config(
   {
     ignores: [
-      'dist/**', 'node_modules/**', 'vendor/**', 'certs/**', '*.config.*', 'eslint.config.mjs', '.husky/**',
+      'dist/**', 'node_modules/**', 'vendor/**', 'public/**', 'certs/**', '*.config.*', 'eslint.config.mjs', '.husky/**',
       // not ours yet (user 2026-10-28): Ajay's in-transit / planning screens and their helpers
       'src/pages/dp/**', 'src/api/intransit.ts', 'src/constants/intransit.ts', 'src/dev/intransitPreview.ts',
       'src/lib/csvTable*.ts', 'src/lib/folderFiles.ts', 'src/lib/sheet35*.ts', 'src/lib/snapshotCache.ts',
