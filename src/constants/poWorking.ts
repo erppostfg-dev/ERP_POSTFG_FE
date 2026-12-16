@@ -590,7 +590,7 @@ export const OPW_OUTCOME_TEXT = {
 /** Rollout item 7 (2026-12-16): tick POs in the SKU short drawer -> send their short qty to a manufacturer / cancel it. */
 export const OPW_MFG_TEXT = {
   SELECT_ALL: 'Select all short', SELECT_ALL_HELP: 'Late POs (last dispatch passed) are left out: tick them one by one',
-  SELECTED: (pos: number, units: string, value: string, gmv: string) => `${pos} POs · ${units} short units · ${value} at PO price · ${gmv} GMV`,
+  SELECTED: (pos: number, units: string, value: string, gmv: string) => `${pos} PO${pos === 1 ? '' : 's'} · ${units} short unit${units === '1' ? '' : 's'} · ${value} at PO price · ${gmv} GMV`,
   NONE: 'Tick the POs whose short qty you want to act on',
   SEND: 'Send to manufacturer', CANCEL_SHORT: 'Cancel short qty',
   SEND_TITLE: 'Send short qty to a manufacturer', SEND_SUB: 'A planning record: Open PO Working counts it as stock coming on the needed-by day. PreFG is not told yet: tell the manufacturer / PreFG team.',

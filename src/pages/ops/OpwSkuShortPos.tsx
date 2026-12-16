@@ -128,7 +128,7 @@ function MfgList({ rows, canEdit, onCancelled }: { rows: { id: number; qty: numb
       {rows.map((x) => (
         <div key={x.id} className="flex flex-wrap items-center gap-2 rounded-[var(--radius-card)] border border-line px-3 py-2 text-[12.5px]">
           <span className="font-medium text-ink-900">{x.manufacturer}</span>
-          <span className="text-ink-600">{M.REQ_LINE(num(x.qty), fmtShort(x.neededBy), x.byEmail ?? '—')} · {x.poUids.length} PO(s)</span>
+          <span className="text-ink-600">{M.REQ_LINE(num(x.qty), fmtShort(x.neededBy), x.byEmail ?? '—')} · {x.poUids.length} PO{x.poUids.length === 1 ? '' : 's'}</span>
           {x.status === 'cancelled' ? <Badge tone="neutral">{M.REQ_CANCELLED}</Badge> : <Badge tone="info">Requested</Badge>}
           {canEdit && x.status !== 'cancelled' && (
             <span className="ml-auto"><Button disabled={busy === x.id} onClick={() => {
@@ -176,7 +176,7 @@ function SendDialog({ r, sel, units, today, putaway, manufacturers, onClose, onD
           <label className={field}><span>{M.NEEDED_BY}</span><input className={inputCls} type="date" min={today} value={neededBy} onChange={(e) => setNeededBy(e.target.value)} />
             <span className="text-[11px] text-ink-400">{M.NEEDED_HELP(putaway)}</span></label>
         </div>
-        <div className="text-[12.5px] text-ink-600">{M.DELIVER_TO}: <span className="font-mono text-ink-900">{r.warehouse}</span> · {r.sku} · {sel.length} PO(s)</div>
+        <div className="text-[12.5px] text-ink-600">{M.DELIVER_TO}: <span className="font-mono text-ink-900">{r.warehouse}</span> · {r.sku} · {sel.length} PO{sel.length === 1 ? '' : 's'}</div>
         <label className={field}><span>{M.NOTE}</span><input className={inputCls} value={text} maxLength={500} onChange={(e) => setText(e.target.value)} /></label>
       </div>
     </Modal>

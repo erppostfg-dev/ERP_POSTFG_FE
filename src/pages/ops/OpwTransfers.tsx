@@ -21,6 +21,7 @@ import { OpwAttention, OpwBadge as Badge, OpwChipRow, OpwEmpty, OpwFade, OpwHelp
 const KEY = ['po-working', 'transfers']
 const num = (v: number) => v.toLocaleString('en-IN')
 const inrShort = (v: number) => (v >= 1e7 ? `₹${(v / 1e7).toFixed(2)} Cr` : v >= 1e5 ? `₹${(v / 1e5).toFixed(2)} L` : `₹${num(Math.round(v))}`)
+const plural = (n: number, word: string) => `${num(n)} ${word}${n === 1 ? '' : 's'}`
 const fmtShort = (d: string | null) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: 'UTC' }) : '—')
 
 type Row = OpwTransferRow & { route: string; channelsText: string; statusText: string }
@@ -72,7 +73,7 @@ export default function OpwTransfers({ onOpenPo }: { onOpenPo: (uid: number) => 
       </div>
 
       <OpwAttention items={[
-        { key: 'saved', tone: 'ok', icon: <IndianRupee />, value: inrShort(saved), count: saved > 0 ? 1 : 0, label: 'Loss avoided if moved', hint: `${num(base.reduce((a, r) => a + r.qty, 0))} units on ${num(new Set(base.map((r) => r.route)).size)} routes` },
+        { key: 'saved', tone: 'ok', icon: <IndianRupee />, value: inrShort(saved), count: saved > 0 ? 1 : 0, label: 'Loss avoided if moved', hint: plural(base.reduce((a, r) => a + r.qty, 0), 'unit') + ' on ' + plural(new Set(base.map((r) => r.route)).size, 'route') },
         { key: 'late', tone: 'warn', icon: <AlertTriangle />, value: num(late.length), count: late.length, label: 'Arrive too late', hint: T.LATE, onClick: () => setFocus(focus === 'late' ? '' : 'late'), active: focus === 'late' },
         { key: 'neg', tone: 'crit', icon: <AlertTriangle />, value: num(neg.length), count: neg.length, label: 'Source would run short', hint: T.LEFT_NEG, onClick: () => setFocus(focus === 'neg' ? '' : 'neg'), active: focus === 'neg' },
       ]} />
@@ -97,6 +98,7 @@ export default function OpwTransfers({ onOpenPo }: { onOpenPo: (uid: number) => 
           renderCell={{
             route: (r) => <span className="inline-flex items-center gap-1 font-mono text-[12px]">{r.from}<ArrowRight className="size-3 text-ink-400" />{r.to}</span>,
             valueSaved: (r) => <span className="tnum" title={`GMV ${inrShort(r.gmvSaved)}`}>{inrShort(r.valueSaved)}<span className="block text-[11px] text-ink-400">GMV {inrShort(r.gmvSaved)}</span></span>,
+            firstDispatch: (r) => <span className="tnum">{fmtShort(r.firstDispatch)}</span>,
             arrivesBy: (r) => <span className={`tnum ${r.onTime ? '' : 'font-semibold text-warn'}`} title={r.onTime ? `${r.transferDays} days on this route` : T.LATE}>{fmtShort(r.arrivesBy)}</span>,
             leftAtSource: (r) => <span className={`tnum ${r.leftAtSource < 0 ? 'font-semibold text-crit' : ''}`} title={r.leftAtSource < 0 ? T.LEFT_NEG : `Shelf ${num(r.shelfAtSource)}`}>{num(r.leftAtSource)}</span>,
           }}
