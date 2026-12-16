@@ -200,7 +200,7 @@ export function InReview({ srcIcon, onCount, liveTick = 0 }: { srcIcon: Record<s
       <OutsideStrip kind="review" filters={s.filters} setFilters={s.setFilters} canEdit={canEditList} liveTick={liveTick} />
       <ActionBar count={picked.length} onClear={() => setSelected(new Set())} hint={LINE_ITEMS_TEXT.POS_HINT}>
         <span className="text-ink-600">{LINE_ITEMS_TEXT.POS_HINT}</span>
-        <OutsideBulkBar findings={picked.flatMap((r) => (r.outside ? [r.outside] : []))} canEdit={canEditList} onDone={(m) => { setNotice(m); setSelected(new Set()); setReload((n) => n + 1) }} />
+        <OutsideBulkBar compact findings={picked.flatMap((r) => (r.outside ? [r.outside] : []))} canEdit={canEditList} onDone={(m) => { setNotice(m); setSelected(new Set()); setReload((n) => n + 1) }} />
       </ActionBar>
       <Reveal open={s.open}><FilterPanel defs={defs} value={s.filters} onApply={s.setFilters} onClose={() => s.setOpen(false)} /></Reveal>
       {!s.open && <FilterChips defs={defs} value={s.filters} onChange={s.setFilters} />}

@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Ban, Check, CheckCircle2, Link2, RefreshCw, XCircle, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, Ban, Check, CheckCircle2, ChevronDown, Link2, RefreshCw, XCircle, type LucideIcon } from 'lucide-react'
 import { Badge, Button, Modal } from '../../components/ui'
 import { inputCls, type FilterValues } from '../../components/kit'
+import { Pop, usePopover } from '../../components/pickers'
 import { bulkResolveOutside, checkOutsideNow, getOutsideLive, getOutsideStatus, resolveOutside, type OutsideFinding } from '../../api/uniwareOutside'
 import { OUTSIDE_FILTER_KEY, OUTSIDE_REMARK_MAX, OUTSIDE_TEXT as T, OUTSIDE_YES, type OutsideAction, type OutsideKind } from '../../constants/uniwareOutside'
 import { istDateTime } from '../../lib/time'
@@ -188,7 +189,12 @@ function OutsideDialog({ f, poNumber, canEdit, onClose, onDone }: { f: OutsideFi
  * Many at once (2026-11-25): shown when ticked rows carry a warning; the actions every ticked one allows (Use Uniware's
  * code / Reject here / Noted / Not the same order + remark), one call, the result said on the tab.
  */
-export function OutsideBulkBar({ findings, canEdit, onDone }: { findings: OutsideFinding[]; canEdit: boolean; onDone: (msg: string) => void }) {
+export function OutsideBulkBar({ findings, canEdit, onDone, compact = false }: {
+  findings: OutsideFinding[]; canEdit: boolean; onDone: (msg: string) => void
+  /** Inside the action strip (2026-12-16): one small red chip; the choices + remark open in a menu over the page. */
+  compact?: boolean
+}) {
+  const pop = usePopover()
   const qc = useQueryClient()
   const [remark, setRemark] = useState('')
   const [error, setError] = useState('')
@@ -206,6 +212,36 @@ export function OutsideBulkBar({ findings, canEdit, onDone }: { findings: Outsid
     onError: (e) => setError(errorText(e)),
   })
   if (!canEdit || !findings.length) return null
+  const n = Math.min(findings.length, T.BULK_MAX)
+  if (compact) {
+    return (
+      <div ref={pop.ref} className="relative">
+        <button type="button" onClick={pop.toggle}
+          className="pf-press inline-flex h-8 items-center gap-1.5 rounded-full border border-crit/30 bg-crit-soft/60 px-3 text-[12px] font-medium text-crit transition-colors hover:bg-crit-soft">
+          <AlertTriangle className="size-3.5" />{T.BULK_CHIP(findings.length)}
+          <ChevronDown className={`size-3.5 transition-transform duration-200 ${pop.open ? 'rotate-180' : ''}`} />
+        </button>
+        {pop.open && (
+          <Pop leaving={pop.leaving} className="w-80 p-2">
+            <div className="px-1 pb-2 text-[12px] text-ink-600">{T.BULK_INFO(findings.length)}</div>
+            <div className="flex flex-col gap-1">
+              {actions.map((a) => (
+                <button key={a} type="button" title={T.CHOICE_HINT[a](T.BULK_CODES)} disabled={go.isPending || (a === 'dismiss' && !remark.trim())}
+                  onClick={() => { go.mutate(a); pop.close() }}
+                  className="flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-[12.5px] text-ink-900 transition-colors hover:bg-alt disabled:opacity-50">
+                  <span>{T.BULK_LABEL[a]}</span><span className="tnum rounded-full bg-alt px-1.5 text-[11px] font-semibold text-ink-600">{n}</span>
+                </button>
+              ))}
+            </div>
+            {actions.includes('dismiss') && (
+              <input value={remark} onChange={(e) => setRemark(e.target.value.slice(0, OUTSIDE_REMARK_MAX))} placeholder={T.BULK_REMARK} className={`${inputCls} mt-2 w-full`} />
+            )}
+            {error && <div className="mt-2 text-[12px] text-crit">{error}</div>}
+          </Pop>
+        )}
+      </div>
+    )
+  }
   return (
     <div className="pf-tab-in flex flex-wrap items-center gap-2 rounded-[var(--radius)] border border-crit/25 bg-crit-soft/40 px-3 py-2 text-[12.5px]">
       <AlertTriangle className="size-4 text-crit" /><span className="font-medium">{T.BULK_INFO(findings.length)}</span>

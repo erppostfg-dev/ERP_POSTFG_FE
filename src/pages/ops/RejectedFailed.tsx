@@ -174,7 +174,7 @@ export function RejectedFailed({ liveTick, canEdit }: { liveTick: number; canEdi
             </>
           )}
           {bulkError && <BarWarn>{bulkError}</BarWarn>}
-          {view === 'rejected' && <OutsideBulkBar findings={rows.filter((r) => selected.has(r.id)).flatMap((r) => (r.item.uniwareOutside ? [r.item.uniwareOutside] : []))} canEdit={canEdit}
+          {view === 'rejected' && <OutsideBulkBar compact findings={rows.filter((r) => selected.has(r.id)).flatMap((r) => (r.item.uniwareOutside ? [r.item.uniwareOutside] : []))} canEdit={canEdit}
           onDone={(m) => { setNotice(m); setSelected(new Set()); refresh() }} />}
         </ActionBar>
       )}

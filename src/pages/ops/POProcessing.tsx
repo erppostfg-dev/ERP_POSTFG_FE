@@ -470,7 +470,7 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
             )}
               {picked.length > LINE_ITEMS.MAX && <BarWarn>{T.TOO_MANY(LINE_ITEMS.MAX, picked.length, true)}</BarWarn>}
               {unverifiedPicked > 0 && <BarWarn>{VERIFY_TEXT.BLOCKED(unverifiedPicked)}</BarWarn>}
-              <OutsideBulkBar findings={picked.flatMap((r) => (r.outside ? [r.outside] : []))} canEdit={canEdit} onDone={(m) => { setSelected(new Set()); done(m) }} />
+              <OutsideBulkBar compact findings={picked.flatMap((r) => (r.outside ? [r.outside] : []))} canEdit={canEdit} onDone={(m) => { setSelected(new Set()); done(m) }} />
             </>
           )}
         </ActionBar>
