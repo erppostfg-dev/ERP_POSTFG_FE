@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, BarChart3, CalendarClock, Download, Inbox, IndianRupee, RefreshCw } from 'lucide-react'
-import { getOpwOptions, getOpwSkuShort, getOpwSkuShortPos, type OpwRow, type OpwSkuShortRow } from '../../api/poWorking'
+import { getOpwOptions, getOpwSkuShort, type OpwRow, type OpwSkuShortRow } from '../../api/poWorking'
 import { useAuth } from '../../auth/AuthContext'
-import { Button, Drawer } from '../../components/ui'
+import { Button } from '../../components/ui'
 import { DataGrid, exportRowsExcel, inputCls } from '../../components/kit'
 import { ACCESS } from '../../constants/auth'
 import { PATHS } from '../../constants/pages'
 import {
-  OPW_EDIT_ROLES, OPW_SKU_MASTER, OPW_SKU_TEXT as T, OPW_SKU_VIEW, OPW_SKU_VIEW_PARAM, OPW_SKU_WINDOW, OPW_SKU_WINDOW_PARAM, OPW_TAG,
+  OPW_EDIT_ROLES, OPW_SKU_MASTER, OPW_SKU_TEXT as T, OPW_SKU_VIEW, OPW_SKU_VIEW_PARAM, OPW_SKU_WINDOW, OPW_SKU_WINDOW_PARAM,
   OPW_SCOPE_TEXT as ST, OPW_SKU_PIVOT_TEXT as PV, opwSkuMasterDef, type OpwSkuView, type OpwSkuWindow,
 } from '../../constants/poWorking'
 import { errorText } from '../../lib/friendlyError'
@@ -16,7 +16,8 @@ import type { ColKind } from '../../lib/ops'
 import { inScope, useOpwScope } from '../../lib/opwScope'
 import { useUrlParam } from '../../lib/urlState'
 import { MasterView, RowForm } from './OpwMasters'
-import { OpwAttention, OpwBadge as Badge, OpwChipRow, OpwEmpty, OpwHelp, OpwLoading, OpwNote, OpwSeg, OpwSummary, OpwFade } from './OpwUi'
+import { SkuShortPosDrawer } from './OpwSkuShortPos'
+import { OpwAttention, OpwChipRow, OpwEmpty, OpwHelp, OpwLoading, OpwNote, OpwSeg, OpwSummary, OpwFade } from './OpwUi'
 
 /*
  * Open PO Working > SKU short (step 5, 2026-12-07): per mother warehouse x SKU, from the engine's newest run (GET
@@ -180,7 +181,7 @@ function ShortList({ canEdit, onChanged }: { canEdit: boolean; onChanged: (virtu
         /></OpwFade>
       )}
 
-      {pos && <PosDrawer r={pos} win={win} onClose={() => setPos(null)} />}
+      {pos && <SkuShortPosDrawer r={pos} win={win} today={d.today} runId={d.run.id} canEdit={canEdit} onClose={() => setPos(null)} onChanged={() => onChanged(true)} />}
       {form && formDef && (
         <RowForm def={formDef} row={formRow(form)} preset={{ warehouse: form.r.warehouse, pepCode: form.r.sku }} options={options.data}
           onClose={() => setForm(null)}
@@ -192,57 +193,6 @@ function ShortList({ canEdit, onChanged }: { canEdit: boolean; onChanged: (virtu
 }
 
 // ---- impacted POs ---------------------------------------------------------------------------------------------------
-function PosDrawer({ r, win, onClose }: { r: Row; win: string; onClose: () => void }) {
-  const q = useQuery({
-    queryKey: [...SHORT_KEY, 'pos', r.warehouse, r.sku, win],
-    queryFn: ({ signal }) => getOpwSkuShortPos({ warehouse: r.warehouse, sku: r.sku, window: win }, signal),
-  })
-  return (
-    <Drawer open wide onClose={onClose} title={<span className="font-mono">{r.sku} · {r.warehouse}</span>} sub={r.productName ?? T.POS_SUB}
-      footer={(close) => <Button onClick={close}>Close</Button>}>
-      <div className="opw-stagger space-y-3">
-        <div className="text-[12.5px] text-ink-600">{T.POS_SUB}</div>
-        <div className="flex flex-wrap gap-2">
-          <Badge tone="neutral">Required {num(r.required)}</Badge><Badge tone="ok">On shelf {num(r.onShelf)}</Badge>
-          <Badge tone="info">Coming {num(r.coming)}</Badge><Badge tone="primary">Transfer {num(r.transfer)}</Badge>
-          <Badge tone="info">Virtual {num(r.virtual)}</Badge><Badge tone={r.netShort > 0 ? 'crit' : 'ok'}>Short {num(r.netShort)} · {inrShort(r.shortValue)}</Badge>
-        </div>
-        <div className="opw-hl-box rounded-[var(--radius-card)] px-3.5 py-2.5 text-[12.5px] font-medium text-ink-900">{r.action}</div>
-        {q.error && <OpwNote tone="crit">{errorText(q.error)}</OpwNote>}
-        {q.isPending ? <OpwLoading rows={4} /> : (
-          <div className="opw-box">
-            <table className="opw-table">
-              <thead>
-                <tr><th>#</th><th>PO</th><th>Channel</th><th>Last dispatch</th><th>Tag</th>
-                  <th className="text-right">Needs</th><th className="text-right">Shelf</th><th className="text-right">Coming</th><th className="text-right">Virtual</th>
-                  <th className="text-right">Transfer</th><th className="text-right">Short</th><th className="text-right">Value</th></tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {(q.data?.pos ?? []).map((p, i) => (
-                  <tr key={p.uid}>
-                    <td className="tnum text-ink-400">{i + 1}</td>
-                    <td className="font-mono">{p.poNumber}</td>
-                    <td>{p.channel ?? '—'}</td>
-                    <td className="tnum">{fmtShort(p.lastDispatch)}</td>
-                    <td><Badge tone={OPW_TAG[p.tag]?.tone ?? 'neutral'}>{OPW_TAG[p.tag]?.label ?? p.tag}</Badge></td>
-                    <td className="text-right tnum">{num(p.remaining)}</td>
-                    <td className="text-right tnum">{num(p.fromShelf)}</td>
-                    <td className="text-right tnum">{p.coming ? num(p.coming) : '—'}</td>
-                    <td className="text-right tnum">{p.virtual ? num(p.virtual) : '—'}</td>
-                    <td className="text-right tnum">{p.transfer ? num(p.transfer) : '—'}</td>
-                    <td className={`text-right tnum ${p.short > 0 ? 'font-semibold text-crit' : 'text-ink-400'}`}>{num(p.short)}</td>
-                    <td className="text-right tnum">{p.shortValue ? inrShort(p.shortValue) : '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {q.data?.truncated && <div className="text-[12px] font-medium text-warn">{T.POS_TRUNCATED(q.data.pos.length)}</div>}
-      </div>
-    </Drawer>
-  )
-}
 
 // ---- small parts ----------------------------------------------------------------------------------------------------
 function Coverage({ pct }: { pct: number }) {

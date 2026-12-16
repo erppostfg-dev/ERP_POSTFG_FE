@@ -23,6 +23,8 @@ export const PO_WORKING_ENDPOINT = {
   SKU_SHORT: `${BASE}/sku-short`,
   SKU_SHORT_POS: `${BASE}/sku-short/pos`,
   TRANSFERS: `${BASE}/transfers`,
+  MFG_REQUESTS: `${BASE}/mfg-requests`,
+  MFG_REQUEST_CANCEL: (id: number) => `${BASE}/mfg-requests/${id}/cancel`,
   FINAL_ACTIONS: `${BASE}/final-actions`,
   FINAL_ACCEPT: `${BASE}/final-actions/accept`,
   FINAL_PO: (uid: number) => `${BASE}/final-actions/pos/${uid}`,
@@ -585,6 +587,24 @@ export const OPW_OUTCOME_TEXT = {
 
 /** Rollout step D (2026-12-16): SKU contribution + the warehouse-wise view (PRD 11). */
 /** Rollout item 8 (2026-12-16): Transfers tab, read only until the D2C transfer link is agreed with its owner. */
+/** Rollout item 7 (2026-12-16): tick POs in the SKU short drawer -> send their short qty to a manufacturer / cancel it. */
+export const OPW_MFG_TEXT = {
+  SELECT_ALL: 'Select all short', SELECT_ALL_HELP: 'Late POs (last dispatch passed) are left out: tick them one by one',
+  SELECTED: (pos: number, units: string, value: string, gmv: string) => `${pos} POs · ${units} short units · ${value} at PO price · ${gmv} GMV`,
+  NONE: 'Tick the POs whose short qty you want to act on',
+  SEND: 'Send to manufacturer', CANCEL_SHORT: 'Cancel short qty',
+  SEND_TITLE: 'Send short qty to a manufacturer', SEND_SUB: 'A planning record: Open PO Working counts it as stock coming on the needed-by day. PreFG is not told yet: tell the manufacturer / PreFG team.',
+  MANUFACTURER: 'Manufacturer', MANUFACTURER_HINT: 'Type the name (earlier ones for this SKU are offered); the PreFG manufacturer list is not linked yet',
+  QTY: 'Qty', NEEDED_BY: 'Needed by', NEEDED_HELP: (putaway: number) => `Earliest last dispatch of the ticked POs that has not passed, minus ${putaway} putaway day(s)`,
+  DELIVER_TO: 'Deliver to', NOTE: 'Note (optional)',
+  CANCEL_TITLE: 'Cancel the short qty', CANCEL_SUB: 'Final action Cancel short qty on each ticked PO (a decision record only). Not the recommendation = a reason and a remark.',
+  REASON: 'Reason (when not the recommendation)', REMARK: 'Remark',
+  SAVED_SEND: 'Sent: the recommendations run again in a few seconds and count it',
+  SAVED_CANCEL: (ok: number, failed: number) => `Cancel short qty saved on ${ok} PO(s)${failed ? `, ${failed} failed (see below)` : ''}`,
+  REQUESTS: 'Manufacturer requests', REQ_LINE: (qty: string, by: string, who: string) => `${qty} units by ${by} · ${who}`,
+  REQ_CANCEL: 'Cancel request', REQ_CANCELLED: 'Cancelled',
+} as const
+
 export const OPW_TRANSFER_TEXT = {
   NOT_RUN_TITLE: 'No recommendations yet', NOT_RUN_SUB: 'Run the recommendations on the PO level first.',
   EMPTY_TITLE: 'No transfers suggested', EMPTY_SUB: 'The engine found no stock worth moving between mother warehouses in time.',

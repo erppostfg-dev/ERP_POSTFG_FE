@@ -211,6 +211,8 @@ export interface OpwSkuShort {
 export interface OpwSkuShortPo {
   uid: number; poNumber: string; channel: string | null; tag: string; lastDispatch: string | null; remaining: number; unitPrice: number
   fromShelf: number; coming: number; virtual: number; transfer: number; short: number; shortValue: number
+  /** Rollout item 7: short x MRP (missing on an older backend). */
+  shortGmv?: number
 }
 /** Rollout item 8: GET /po-working/transfers (one row per route x SKU, from the newest engine run). */
 export interface OpwTransferPo { uid: number; poNumber: string; channel: string | null; lastDispatch: string | null; qty: number }
@@ -220,6 +222,18 @@ export interface OpwTransferRow {
   shelfAtSource: number; leftAtSource: number; status: string
 }
 export interface OpwTransfers { today: string; run: { id: number; runDay: string | null; dataDay: string } | null; rows: OpwTransferRow[]; lanes: number }
+/** Rollout item 7: manufacturer requests (own table; the engine counts a 'requested' one as stock coming). */
+export interface OpwMfgRequest {
+  id: number; warehouse: string; sku: string; qty: number; neededBy: string; manufacturer: string; poUids: number[]; note: string | null
+  /** requested | cancelled */
+  status: string; userId: number | null; byEmail: string | null; createdAt: string; cancelledAt: string | null
+}
+export const getOpwMfgRequests = (p: { warehouse: string; sku: string }, signal?: AbortSignal) =>
+  api<{ requests: OpwMfgRequest[]; manufacturers: string[]; putawayDays: number }>(`${E.MFG_REQUESTS}?${new URLSearchParams(p).toString()}`, { signal })
+export const createOpwMfgRequest = (body: { warehouse: string; sku: string; qty: number; neededBy: string; manufacturer: string; poUids: number[]; note?: string }) =>
+  send<{ request: OpwMfgRequest }>(E.MFG_REQUESTS, 'POST', body)
+export const cancelOpwMfgRequest = (id: number) => send<{ request: OpwMfgRequest }>(E.MFG_REQUEST_CANCEL(id), 'POST', {})
+
 export const getOpwTransfers = (signal?: AbortSignal) => api<OpwTransfers>(E.TRANSFERS, { signal })
 
 export const getOpwSkuShort = (window: string, signal?: AbortSignal) => api<OpwSkuShort>(`${E.SKU_SHORT}?${new URLSearchParams({ window }).toString()}`, { signal })
