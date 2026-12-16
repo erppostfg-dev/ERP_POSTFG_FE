@@ -226,8 +226,8 @@ export function ManualUpload({ canEdit, liveTick }: { canEdit: boolean; liveTick
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
           <span className="text-[13px] font-semibold text-ink-900">{T.QUEUE}</span>
           <span className="flex-1" />
-          {canEdit && pickedIds.length > 0 && (
-            <button onClick={() => void process(pickedIds)} disabled={!!busy}
+          {canEdit && (
+            <button onClick={() => void process(pickedIds)} disabled={!!busy || !pickedIds.length}
               className="pf-press inline-flex h-8 items-center gap-1.5 rounded-[var(--radius)] bg-primary px-3 text-[12.5px] font-semibold text-white hover:opacity-90 disabled:opacity-50">
               <Play className="size-3.5" />{T.PROCESS_SELECTED(pickedIds.length)}
             </button>
