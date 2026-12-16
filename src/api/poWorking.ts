@@ -134,6 +134,17 @@ export interface OpwEngineBrief {
   lossValue: number; remainingUnits: number; remainingValue: number; fillPct: number | null; missing: number
   /** Board 2026-12-15: critical / priority / normal (null = not worked, or a run before the class existed). */
   poClass?: string | null; classReason?: string | null
+  /** Rollout step C (2026-12-16): the ten outcome numbers (null = not worked, or a run before step C). */
+  outcome?: OpwOutcome | null
+}
+/** Backend opw-outcome.ts: fill rates are % on GMV at MRP against the full PO (null = no MRP known). */
+export interface OpwOutcome {
+  poQty: number; poValue: number; gmvValue: number; availableQty: number; lossPo: number; lossGmv: number
+  fillNow: number | null; fillIfHold: number | null
+  holdQty: number; holdDays: number | null; holdSources: { kind: string; label: string; qty: number; day: string | null }[]
+  cancelQty: number; cancelLoss: number; missingMrp: number
+  /** GMV of the full PO and of what is sent + available (channel fill = sum filled / sum full). */
+  fullGmv: number; filledGmv: number
 }
 export interface OpwEngineSummary {
   pos: number; byTag: Record<string, { pos: number; lossValue: number; remainingValue: number }>; recommended: Record<string, number>

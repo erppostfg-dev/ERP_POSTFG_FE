@@ -555,3 +555,25 @@ export const OPW_SCOPE_TEXT = {
   NOT_MOTHER: 'Not a mother warehouse',
   DEADLINE_FROM: 'Deadline from',
 } as const
+
+/** Rollout step C (2026-12-16): the outcome columns (PRD 6), in this order; help = how each is worked out. */
+export const OPW_OUTCOME_TEXT = {
+  PO_QTY: 'PO qty', PO_VALUE: 'PO value', GMV: 'GMV value', AVAILABLE: 'Available qty', LOSS: 'Loss',
+  FILL_NOW: 'Current fill rate', FILL_HOLD: 'Fill rate if hold', HOLD_DAYS: 'Hold for days', WHY_HOLD: 'Why hold', CANCEL: 'Cancel',
+  HELP: {
+    PO_QTY: 'Open qty on the PO: ordered minus what is already sent or cancelled in Uniware',
+    PO_VALUE: 'PO qty x PO price',
+    GMV: 'PO qty x MRP (MRP = the PO line GMV / qty)',
+    AVAILABLE: 'Units on the shelf for this PO once stock is split to lose the least money',
+    LOSS: 'If nothing more arrives: short qty x PO price (red), short qty x MRP (grey). Short = PO qty - available',
+    FILL_NOW: '(Already sent + available) x MRP / GMV of the full PO',
+    FILL_HOLD: '(Already sent + available + held) x MRP / GMV of the full PO; blank when there is nothing to hold for',
+    HOLD_DAYS: 'Days until the held stock can leave; blank when holding would miss the dispatch date',
+    WHY_HOLD: 'Stock arriving in time: a transfer from another warehouse or a new inward from a manufacturer',
+    CANCEL: 'PO qty - (available + held) and its loss at PO price',
+  },
+  NOT_RUN: 'Comes with the next recommendations run',
+  NO_MRP: (n: number) => `${n} line(s) have no MRP: their GMV is counted as 0`,
+  FILL_SUMMARY: 'fill rate (GMV)',
+  EXPORT_LOSS_GMV: 'Loss at GMV', EXPORT_HOLD_QTY: 'Why hold (qty)', EXPORT_CANCEL_LOSS: 'Cancel loss',
+} as const

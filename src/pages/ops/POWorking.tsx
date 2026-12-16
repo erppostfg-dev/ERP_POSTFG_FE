@@ -2,11 +2,11 @@ import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, CheckCheck, Clock, Flag, PencilLine, RotateCcw, Gavel, Inbox, Boxes, IndianRupee, Info, Plane, RefreshCw, Sparkles, TrainFront, Truck, Warehouse } from 'lucide-react'
-import { acceptOpwRecommended, escalateOpwPo, getOpwEnginePo, getOpwEngineStatus, listOpwOpenPos, runOpwEngine, setOpwDate, type OpwDateField, type OpwEngineStatus, type OpwOpenPo, type OpwOpenPos } from '../../api/poWorking'
+import { acceptOpwRecommended, escalateOpwPo, getOpwEnginePo, getOpwEngineStatus, listOpwOpenPos, runOpwEngine, setOpwDate, type OpwDateField, type OpwEngineStatus, type OpwOpenPo, type OpwOpenPos, type OpwOutcome } from '../../api/poWorking'
 import { Button, Card, Drawer, PageTitle } from '../../components/ui'
 import { DataGrid, FilterPanel, SectionToolbar, applyFilters, exportRows, exportRowsExcel, inputCls, useSection, type FilterDef } from '../../components/kit'
 import { Reveal } from '../../components/shell'
-import { OPW_CLASS, OPW_CLASS_TEXT as CT, OPW_DATE_TEXT as DT, OPW_DEADLINE_LABEL, OPW_SCOPE_TEXT as ST, OPW_FINAL_TEXT as F, OPW_OPTION_LABEL, OPW_PACK_STAGE, OPW_PACK_TEXT as PK, OPW_PO_TEXT as T, OPW_RECO_TEXT as RT, OPW_TAG, opwOptionText } from '../../constants/poWorking'
+import { OPW_CLASS, OPW_CLASS_TEXT as CT, OPW_DATE_TEXT as DT, OPW_DEADLINE_LABEL, OPW_OUTCOME_TEXT as OT, OPW_SCOPE_TEXT as ST, OPW_FINAL_TEXT as F, OPW_OPTION_LABEL, OPW_PACK_STAGE, OPW_PACK_TEXT as PK, OPW_PO_TEXT as T, OPW_RECO_TEXT as RT, OPW_TAG, opwOptionText } from '../../constants/poWorking'
 import { PATHS, PO_WORKING_TAB_LABEL, PO_WORKING_TAB_PARAM, PO_WORKING_TABS, type PoWorkingTab } from '../../constants/pages'
 import { errorText } from '../../lib/friendlyError'
 import { finalState, OPW_KEYS, useCanEditOpw } from '../../lib/opwFinal'
@@ -33,7 +33,9 @@ import { OpwAttention, OpwBadge as Badge, OpwChipRow, OpwEmpty, OpwHeading, OpwH
  * with the step it comes in; nothing is invented. Our own tabs Daily stock + Masters & settings stay.
  */
 
-type Row = OpwOpenPo & { workingDate: string | null; dispatchDate: string | null; modeText: string; classText: string; classRank: number; escalatedText: string; stageText: string; poTypeText: string; deadlineText: string; laneText: string; tagText: string; recText: string; finalText: string; finalState: string; overrideReason: string }
+type Row = OpwOpenPo & { o: OpwOutcome | null; oPoQty: number | null; oPoValue: number | null; oGmv: number | null; oAvail: number | null; oLossPo: number | null; oLossGmv: number | null;
+  oFillNow: number | null; oFillHold: number | null; oHoldDays: number | null; oWhyHold: string; oHoldQty: number | null; oCancelQty: number | null; oCancelLoss: number | null;
+  workingDate: string | null; dispatchDate: string | null; modeText: string; classText: string; classRank: number; escalatedText: string; stageText: string; poTypeText: string; deadlineText: string; laneText: string; tagText: string; recText: string; finalText: string; finalState: string; overrideReason: string }
 /** Tags with nothing to decide (backend: no final action). */
 const NO_ACTION_TAGS = ['done', 'not_mother']
 /** Tags a person still has to decide on. */
@@ -128,6 +130,8 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
     classText: OPW_CLASS[r.dates.poClass]?.label ?? r.dates.poClass,
     classRank: OPW_CLASS[r.dates.poClass]?.rank ?? 9,
     workingDate: r.dates.workingDate, dispatchDate: r.dates.dispatchDate,
+    // rollout step C: the ten outcome numbers of the engine run (flat, so the export and the filters can use them)
+    ...outcomeFields(r.engine?.outcome ?? null),
     modeText: r.dates.pickup ? 'Pickup' : r.dates.mode ?? (r.dates.noMode ? DT.NO_MODE : DT.NO_LANE),
     escalatedText: r.escalation ? r.escalation.note : '',
   })), [data])
@@ -208,11 +212,15 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
   const notRun = { value: 'Not run yet', count: 1, hint: T.RECO_BUTTON }
 
   const cols: [string, keyof Row, ColKind][] = [
-    [DT.WORKING, 'workingDate', 'date'], [DT.DISPATCH, 'dispatchDate', 'date'], ['PO number', 'poNumber', 'mono'], ['PO date', 'poDate', 'date'],
-    ['Channel', 'channel', 'text'], ['Location', 'location', 'text'], ['Warehouse', 'warehouse', 'mono'],
+    [DT.WORKING, 'workingDate', 'date'], [DT.DISPATCH, 'dispatchDate', 'date'], ['PO number', 'poNumber', 'mono'], ['Channel', 'channel', 'text'],
   ]
   const exportCols: [string, keyof Row, ColKind][] = [
-    ...cols, ['Recommended mode', 'modeText', 'text'], ['Critical dispatch (fastest mode)', 'criticalDispatch', 'date'], ['Class', 'classText', 'text'], ['Status', 'status', 'text'], ['Group', 'group', 'text'], ['PO type', 'poTypeText', 'text'], ['City', 'city', 'text'], ['Rate city', 'rateCity', 'text'],
+    ...cols,
+    [OT.PO_QTY, 'oPoQty', 'num'], [OT.PO_VALUE, 'oPoValue', 'money'], [OT.GMV, 'oGmv', 'money'], [OT.AVAILABLE, 'oAvail', 'num'],
+    [OT.LOSS, 'oLossPo', 'money'], [OT.EXPORT_LOSS_GMV, 'oLossGmv', 'money'], [OT.FILL_NOW, 'oFillNow', 'num'], [OT.FILL_HOLD, 'oFillHold', 'num'],
+    [OT.HOLD_DAYS, 'oHoldDays', 'num'], [OT.WHY_HOLD, 'oWhyHold', 'text'], [OT.EXPORT_HOLD_QTY, 'oHoldQty', 'num'], [OT.CANCEL, 'oCancelQty', 'num'], [OT.EXPORT_CANCEL_LOSS, 'oCancelLoss', 'money'],
+    ['PO date', 'poDate', 'date'], ['Location', 'location', 'text'], ['Warehouse', 'warehouse', 'mono'],
+    ['Recommended mode', 'modeText', 'text'], ['Critical dispatch (fastest mode)', 'criticalDispatch', 'date'], ['Class', 'classText', 'text'], ['Status', 'status', 'text'], ['Group', 'group', 'text'], ['PO type', 'poTypeText', 'text'], ['City', 'city', 'text'], ['Rate city', 'rateCity', 'text'],
     ['Deadline', 'deadline', 'date'], ['Deadline from', 'deadlineText', 'text'], ['Why projected', 'projectedNote', 'text'], ['Escalated (note)', 'escalatedText', 'text'], ['Current appointment', 'currentAppointment', 'date'],
     ['First appointment (COPT)', 'firstAppointment', 'date'], ['PO expiry', 'expiry', 'date'], ['Closing TAT (days)', 'closingTatDays', 'num'],
     ['Lane mode', 'laneText', 'text'], ['Lane days', 'laneDays', 'num'], ['Ordered qty', 'orderedQty', 'num'], ['Ordered value', 'orderedValue', 'money'],
@@ -232,6 +240,7 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
       <OpwSummary items={[
         { label: 'open POs', value: num(f.length) },
         { label: CT.SUMMARY, value: ran ? `${num(critical)} · ${num(priority)}` : '—' },
+        { label: OT.FILL_SUMMARY, value: fillOf(f), title: OT.HELP.FILL_NOW },
         { label: 'open value', value: inrShort(f.reduce((a, r) => a + r.orderedValue, 0)), title: `${num(f.reduce((a, r) => a + r.orderedQty, 0))} units` },
         { label: 'ready to send', value: ran ? `${num(ready.length)} · ${inrShort(ready.reduce((a, r) => a + (r.engine?.sendValue ?? 0), 0))}` : '—' },
         { label: 'hold / transfer / short', value: ran ? num(partial.length) : '—' },
@@ -268,25 +277,26 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
 
       {all.length === 0 ? <OpwEmpty icon={<Inbox className="size-5" />} title={T.EMPTY_TITLE} sub={T.EMPTY_SUB} /> : (
         <OpwFade dep={`${whKey}|${chKey}|${JSON.stringify(sec.filters)}`}><DataGrid<Row>
-          pageSizeKey="opw-open-pos" cols={cols} rows={f} rowKey={(r) => String(r.uid)} sticky={3} onRowClick={setSel}
+          pageSizeKey="opw-open-pos" cols={cols} rows={f} rowKey={(r) => String(r.uid)} sticky={4} onRowClick={setSel}
           selected={canEdit && data.engineRunId ? ticked : undefined} onSelectedChange={canEdit && data.engineRunId ? setTicked : undefined}
           renderCell={{
             workingDate: (r) => <DateCell r={r} field="working" today={today} />,
             dispatchDate: (r) => <DateCell r={r} field="dispatch" today={today} />,
-            poDate: (r) => <span className="tnum text-[12.5px]">{fmtShort(r.poDate)}</span>,
           }}
           rowClass={(r) => [r.dates.poClass === 'critical' && !isQuiet(r) ? '[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-crit)]' : '', isQuiet(r) ? 'opw-row-quiet' : ''].join(' ')}
           trailing={[
+            // rollout step C: the outcome, left to right (each sorts by its top line)
+            ...outcomeColumns(),
+            { label: 'PO date', render: (r) => <span className="tnum text-[12.5px]">{fmtShort(r.poDate)}</span>, sortValue: (r) => r.poDate ?? '' },
+            { label: 'Location', render: (r) => <span className="text-[12.5px]">{r.location ?? '—'}</span>, sortValue: (r) => r.location ?? '' },
+            { label: 'Warehouse', render: (r) => <span className="font-mono text-[12px]">{r.warehouse ?? '—'}</span>, sortValue: (r) => r.warehouse ?? '' },
             { label: CT.COLUMN, render: (r) => <ClassBadge r={r} />, sortValue: (r) => r.classRank },
             { label: 'Status', render: (r) => <Badge tone={statusTone(r.status)}>{r.status}</Badge>, sortValue: (r) => r.status },
             { label: 'Appt / expiry', render: (r) => <Deadline r={r} />, sortValue: (r) => r.deadline ?? '9999' },
             { label: 'Rec. mode', render: (r) => <ModeCell r={r} />, sortValue: (r) => r.modeText },
-            { label: 'Ordered', render: (r) => <QV q={r.orderedQty} v={r.orderedValue} />, sortValue: (r) => r.orderedValue },
             { label: 'In Uniware', render: (r) => <UniwareCell r={r} /> },
             { label: 'Tag', render: (r) => <TagBadge r={r} />, sortValue: (r) => r.tagText },
             { label: 'Recommended action', render: (r) => <RecCell r={r} />, sortValue: (r) => r.recText },
-            { label: 'Can send', render: (r) => (r.engine ? <QV q={r.engine.sendUnits} v={r.engine.sendValue} /> : <span className="text-ink-400">—</span>), sortValue: (r) => r.engine?.sendValue ?? -1 },
-            { label: 'Loss', render: (r) => <LossCell r={r} />, sortValue: (r) => r.engine?.lossValue ?? -1 },
             { label: 'Final action', render: (r) => <FinalCell f={r.final} />, sortValue: (r) => `${r.finalState} ${r.finalText}` },
             { label: PK.FILTER, render: (r) => <StageBadge pack={r.pack} />, sortValue: (r) => r.stageText },
             {
@@ -439,17 +449,6 @@ function RecCell({ r }: { r: Row }) {
     <div className="leading-tight">
       <div className="text-[12.5px] font-medium text-ink-900">{OPW_OPTION_LABEL[e.recommended] ?? e.recommended}</div>
       <div className="flex items-center gap-1 text-[11px] text-ink-400">{e.dispatchDay ? `dispatch ${fmtShort(e.dispatchDay)}` : ''}{e.mode && <ModeChip m={e.mode} tat={null} />}</div>
-    </div>
-  )
-}
-
-function LossCell({ r }: { r: Row }) {
-  const e = r.engine
-  if (!e) return <span className="text-ink-400">—</span>
-  return (
-    <div className="leading-tight">
-      <div className={`tnum text-[12.5px] font-semibold ${e.lossValue > 0 ? 'text-crit' : 'text-ink-400'}`}>{e.lossValue > 0 ? inrShort(e.lossValue) : '₹0'}</div>
-      {e.fillPct !== null && <div className="tnum text-[11px] text-ink-400">{e.fillPct}% filled</div>}
     </div>
   )
 }
@@ -686,13 +685,6 @@ function ModeChip({ m, tat }: { m: string; tat: number | null }) {
   )
 }
 
-const QV = ({ q, v }: { q: number; v: number }) => (
-  <div className="leading-tight">
-    <div className={`tnum text-[12.5px] font-medium ${q ? 'text-ink-900' : 'text-ink-400'}`}>{num(q)}</div>
-    <div className="tnum text-[11px] text-ink-400">{inrShort(v)}</div>
-  </div>
-)
-
 function UniwareCell({ r }: { r: Row }) {
   if (!r.uniware) return <span className="text-[12px] text-ink-400">—</span>
   const u = r.uniware
@@ -780,8 +772,66 @@ function DecisionHero({ r, today }: { r: Row; today: string }) {
       <div>
         <div className="opw-hero-k">Loss</div>
         <div className={`opw-hero-v tnum ${e && e.lossValue > 0 ? 'text-crit' : 'text-ok'}`}>{e ? (e.lossValue > 0 ? inrShort(e.lossValue) : '₹0') : '—'}</div>
-        <div className="opw-hero-s tnum">{e?.fillPct != null ? `${e.fillPct}% filled` : ''}</div>
+        <div className="opw-hero-s tnum">{r.o?.fillNow != null ? `${r.o.fillNow}% filled (GMV)` : ''}</div>
       </div>
     </div>
   )
+}
+
+// ---- rollout step C: outcome columns ----------------------------------------------------------------------------------
+function outcomeFields(o: OpwOutcome | null) {
+  return {
+    o, oPoQty: o?.poQty ?? null, oPoValue: o?.poValue ?? null, oGmv: o?.gmvValue ?? null, oAvail: o?.availableQty ?? null,
+    oLossPo: o?.lossPo ?? null, oLossGmv: o?.lossGmv ?? null, oFillNow: o?.fillNow ?? null, oFillHold: o?.fillIfHold ?? null,
+    oHoldDays: o?.holdDays ?? null, oWhyHold: o?.holdSources.map((h) => h.label).join(' + ') ?? '', oHoldQty: o && o.holdQty ? o.holdQty : null,
+    oCancelQty: o?.cancelQty ?? null, oCancelLoss: o?.cancelLoss ?? null,
+  }
+}
+/** Channel (or any filtered set) fill rate = the GMV-weighted sum of its POs: sum of filled GMV / sum of full GMV. */
+function fillOf(rows: Row[]) {
+  let filled = 0, full = 0
+  // || 0: a run before step C has no GMV totals
+  for (const r of rows) if (r.o) { filled += r.o.filledGmv || 0; full += r.o.fullGmv || 0 }
+  return full > 0 ? `${(Math.round((filled / full) * 1000) / 10).toFixed(1)}%` : '—'
+}
+const dash = <span className="text-ink-400">—</span>
+const n0 = (v: number | null) => (v === null ? -1 : v)
+const Num = ({ v, title }: { v: number | null; title?: string }) => (v === null ? dash : <span className="tnum text-[12.5px]" title={title}>{num(v)}</span>)
+const Inr = ({ v }: { v: number | null }) => (v === null ? dash : <span className="tnum text-[12.5px]">{inrShort(v)}</span>)
+const Pct = ({ v }: { v: number | null }) => (v === null ? dash : <span className={`tnum text-[12.5px] font-medium ${v >= 99 ? 'text-ok' : v >= 90 ? 'text-ink-900' : 'text-warn'}`}>{v.toFixed(1)}%</span>)
+function outcomeColumns(): { label: string; render: (r: Row) => ReactNode; sortValue: (r: Row) => number | string; sortHint: string }[] {
+  const H = OT.HELP
+  return [
+    { label: OT.PO_QTY, sortHint: H.PO_QTY, render: (r) => <Num v={r.oPoQty} />, sortValue: (r) => n0(r.oPoQty) },
+    { label: OT.PO_VALUE, sortHint: H.PO_VALUE, render: (r) => <Inr v={r.oPoValue} />, sortValue: (r) => n0(r.oPoValue) },
+    { label: OT.GMV, sortHint: H.GMV, render: (r) => (r.o?.missingMrp ? <span title={OT.NO_MRP(r.o.missingMrp)} className="inline-flex items-center gap-1"><Inr v={r.oGmv} /><AlertTriangle className="size-3 text-warn" /></span> : <Inr v={r.oGmv} />), sortValue: (r) => n0(r.oGmv) },
+    { label: OT.AVAILABLE, sortHint: H.AVAILABLE, render: (r) => <Num v={r.oAvail} />, sortValue: (r) => n0(r.oAvail) },
+    {
+      label: OT.LOSS, sortHint: H.LOSS, sortValue: (r) => n0(r.oLossPo), render: (r) => (r.oLossPo === null ? dash : (
+        <div className="leading-tight">
+          <div className={`tnum text-[12.5px] font-semibold ${r.oLossPo > 0 ? 'text-crit' : 'text-ink-400'}`}>{r.oLossPo > 0 ? inrShort(r.oLossPo) : '₹0'}</div>
+          {(r.oLossGmv ?? 0) > 0 && <div className="tnum text-[11px] text-ink-400">{inrShort(r.oLossGmv ?? 0)} GMV</div>}
+        </div>
+      )),
+    },
+    { label: OT.FILL_NOW, sortHint: H.FILL_NOW, render: (r) => <Pct v={r.oFillNow} />, sortValue: (r) => n0(r.oFillNow) },
+    { label: OT.FILL_HOLD, sortHint: H.FILL_HOLD, render: (r) => <Pct v={r.oFillHold} />, sortValue: (r) => n0(r.oFillHold) },
+    { label: OT.HOLD_DAYS, sortHint: H.HOLD_DAYS, render: (r) => <Num v={r.oHoldDays} />, sortValue: (r) => n0(r.oHoldDays) },
+    {
+      label: OT.WHY_HOLD, sortHint: H.WHY_HOLD, sortValue: (r) => r.oWhyHold, render: (r) => (!r.o?.holdSources.length ? dash : (
+        <div className="leading-tight" title={r.o.holdSources.map((h) => `${h.label}: ${num(h.qty)}${h.day ? ` by ${h.day}` : ''}`).join('\n')}>
+          <div className="max-w-[12rem] truncate text-[12.5px] text-ink-900">{r.oWhyHold}</div>
+          <div className="tnum text-[11px] text-ink-400">{num(r.o.holdQty)} units</div>
+        </div>
+      )),
+    },
+    {
+      label: OT.CANCEL, sortHint: H.CANCEL, sortValue: (r) => n0(r.oCancelQty), render: (r) => (r.oCancelQty === null ? dash : (
+        <div className="leading-tight">
+          <div className={`tnum text-[12.5px] ${r.oCancelQty > 0 ? 'font-semibold text-ink-900' : 'text-ink-400'}`}>{num(r.oCancelQty)}</div>
+          <div className="tnum text-[11px] text-ink-400">{inrShort(r.oCancelLoss ?? 0)}</div>
+        </div>
+      )),
+    },
+  ]
 }
