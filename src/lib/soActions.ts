@@ -7,3 +7,9 @@ export const canDecideSo = (u: { roles: string[]; team: string | null } | undefi
 
 /** The old code still waits for its Uniware cancel. */
 export const soWaiting = (r: SoRecord | null | undefined): r is SoRecord => !!r && r.action === 'repunch' && (SO_OPEN_STATUSES as readonly string[]).includes(r.status)
+
+/** Sale order state chips (2026-12-16 polish): the Check column's chip look, so the column blends with the table. */
+export const SO_CHIP = 'inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-[11px] font-semibold leading-none'
+export const SO_CHIP_BTN = `pf-press ${SO_CHIP} transition-[filter,box-shadow] duration-150 hover:brightness-95 hover:shadow-[0_0_0_1px_currentColor] disabled:opacity-50`
+/** The small round tick next to "Waiting for Uniware cancel" (COPT: cancelled in Uniware by hand). */
+export const SO_TICK_BTN = 'pf-press grid size-6 shrink-0 place-items-center rounded-full border border-line bg-surface text-ink-600 transition-colors hover:border-ok hover:bg-ok-soft hover:text-ok disabled:opacity-50'

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { AlertTriangle, Check, Loader2, RotateCcw, Send, Trash2, Undo2, X } from 'lucide-react'
+import { AlertTriangle, Ban, Check, Info, Loader2, RotateCcw, Send, Trash2, Undo2, X } from 'lucide-react'
 import { Badge } from '../../components/ui'
 import { FileViewer } from '../../components/FileViewer'
 import { SelectBox } from '../../components/pickers'
+import { textareaCls } from '../../components/kit'
 import { ApiError } from '../../api/client'
 import { checkRepunch, getPoFile, getRepunch, requestRepunch, requestSoCancel, type RepunchBody, type RepunchCheck, type RepunchIssue, type RepunchLine, type RepunchView } from '../../api/poReview'
 import { REPUNCH_TEXT as T, SO_TEXT as S } from '../../constants/poReview'
@@ -47,6 +48,9 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
   const [busy, setBusy] = useState<'check' | 'send' | null>(null)
   const [mode, setMode] = useState<'repunch' | 'cancel'>(initialMode)
   const [cancelStatus, setCancelStatus] = useState('')
+  // smooth close (2026-12-16 polish): fade / shrink out, then close
+  const [leaving, setLeaving] = useState(false)
+  const close = useCallback(() => { setLeaving(true); window.setTimeout(onClose, 180) }, [onClose])
   const load = useCallback((signal: AbortSignal) => getPoFile(uploadId, signal), [uploadId])
 
   useEffect(() => {
@@ -58,10 +62,10 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
   }, [uploadId])
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !busy && onClose()
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !busy && close()
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [onClose, busy])
+  }, [close, busy])
 
   const reasonLabel = data?.reasons.find((r) => r.value === reason)?.label ?? ''
   const locLabel = (l: RepunchView['locations'][number]) => [l.locationCode, l.facilityCode, l.pincode].filter(Boolean).join(' · ')
@@ -106,7 +110,7 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
       else {
         const r = await requestRepunch(uploadId, body)
         onDone(T.SENT(data?.poNumber ?? uploadId, r.nextCode))
-        onClose()
+        close()
       }
     } catch (e) {
       const open = e instanceof ApiError ? (e.details as { openIssues?: RepunchIssue[] } | undefined)?.openIssues : undefined
@@ -122,7 +126,7 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
     try {
       await requestSoCancel(uploadId, { status: cancelStatus, note: note.trim() || undefined })
       onDone(S.CANCEL_SENT(data?.poNumber ?? uploadId))
-      onClose()
+      close()
     } catch (e) {
       setError(e instanceof ApiError ? e.message : String(e))
     } finally {
@@ -139,18 +143,38 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
   const input = 'h-7 w-20 rounded-md border border-line bg-surface px-1.5 text-right text-[12.5px] focus:border-primary focus:outline-none disabled:bg-alt'
   const th = 'sticky top-0 z-10 border-b border-primary/20 bg-primary-soft px-2 py-1.5 text-left text-[11px] font-semibold text-primary whitespace-nowrap'
   const td = 'border-b border-line/70 px-2 py-1 align-middle'
+  const label = 'mb-1 text-[12px] font-medium text-ink-600'
+  const uniTone = !data ? 'neutral' : data.uniware.cancelled ? 'crit' : data.uniware.dispatched ? 'neutral' : data.uniware.seen ? 'info' : 'neutral'
   const value = (l: RepunchLine, k: 'qty' | 'rate' | 'mrp') => edits.get(l.lineNo)?.[k] ?? (data?.lines.find((x) => x.lineNo === l.lineNo)?.[k] ?? '').toString()
 
   return createPortal(
-    <div className="pf-backdrop-in fixed inset-0 z-[60] flex bg-ink-900/50 p-3 backdrop-blur-[1px] sm:p-5" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
-      <div className="flex min-h-0 w-full flex-col overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-2xl">
-        <div className="flex items-center gap-3 border-b border-line px-4 py-3">
-          <RotateCcw className="size-5 text-primary" />
+    <div className={`${leaving ? 'pf-backdrop-out' : 'pf-backdrop-in'} fixed inset-0 z-[60] flex bg-ink-900/50 p-3 backdrop-blur-[1px] sm:p-5`} onMouseDown={(e) => e.target === e.currentTarget && !busy && close()}>
+      <div className={`${leaving ? 'pf-dialog-out' : 'pf-dialog-in'} flex min-h-0 w-full flex-col overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-2xl`}>
+        <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
+          <div className={`grid size-9 shrink-0 place-items-center rounded-full transition-colors duration-300 ${mode === 'cancel' ? 'bg-crit-soft text-crit' : 'bg-primary-soft text-primary'}`}>
+            {mode === 'cancel' ? <Ban className="size-4" /> : <RotateCcw className="size-4" />}
+          </div>
           <div className="min-w-0 flex-1">
             <div className="text-[15px] font-semibold text-ink-900">{mode === 'cancel' ? S.CANCEL_TITLE : T.TITLE}</div>
-            <div className="truncate text-[12px] text-ink-600">{data?.poNumber ?? uploadId} · {data?.channel ?? ''}</div>
+            <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-2 text-[12px] text-ink-600">
+              <span className="truncate">{data?.poNumber ?? uploadId}{data?.channel ? ` · ${data.channel}` : ''}</span>
+              {data && <Badge tone={uniTone}>{S.UNIWARE_LINE(data.uniware)}</Badge>}
+            </div>
           </div>
-          <button onClick={onClose} disabled={!!busy} className="rounded-md p-1 text-ink-400 hover:bg-alt hover:text-ink-900"><X className="size-5" /></button>
+          {data && canEdit && (
+            /* the app's sliding switch (as PO Overview): the white pill glides to the picked side */
+            <div className="relative grid w-[290px] grid-cols-2 gap-1 rounded-[var(--radius)] bg-alt p-1">
+              <span aria-hidden className="pf-seg-pill absolute inset-y-1 left-1 w-[calc(50%-6px)] rounded-[calc(var(--radius)-2px)] bg-surface shadow-sm ring-1 ring-line"
+                style={{ transform: mode === 'repunch' ? 'translateX(0)' : 'translateX(calc(100% + 4px))' }} />
+              {(['repunch', 'cancel'] as const).map((k) => (
+                <button key={k} type="button" onClick={() => setMode(k)} disabled={!!busy}
+                  className={`relative z-[1] flex items-center justify-center gap-1.5 rounded py-1.5 text-[12.5px] font-semibold transition-colors duration-300 ${mode === k ? 'text-ink-900' : 'text-ink-600 hover:text-ink-900'}`}>
+                  {k === 'repunch' ? <RotateCcw className="size-3.5" /> : <Ban className="size-3.5" />}{k === 'repunch' ? S.MODE_REPUNCH : S.MODE_CANCEL}
+                </button>
+              ))}
+            </div>
+          )}
+          <button onClick={close} disabled={!!busy} className="rounded-md p-1 text-ink-400 hover:bg-alt hover:text-ink-900"><X className="size-5" /></button>
         </div>
 
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 p-3 lg:grid-cols-2">
@@ -159,19 +183,11 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
           </div>
 
           <div className="flex min-h-0 flex-col overflow-hidden rounded-[var(--radius-card)] border border-line">
-            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 text-[13px]">
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 text-[13px]">
               {/* errors first (user 2026-11-03: errors at the top) */}
               {error && <div className="flex items-start gap-2 rounded-[var(--radius)] bg-crit-soft px-3 py-2 text-[12.5px] text-crit"><AlertTriangle className="mt-0.5 size-4 shrink-0" />{error}</div>}
               {lockedBy && <div className="flex items-start gap-2 rounded-[var(--radius)] bg-warn-soft px-3 py-2 text-[12.5px] text-warn"><AlertTriangle className="mt-0.5 size-4 shrink-0" />{lockedBy.message}</div>}
-              {data && canEdit && (
-                <div className="inline-flex rounded-md border border-line p-0.5 text-[12.5px]">
-                  {(['repunch', 'cancel'] as const).map((k) => (
-                    <button key={k} type="button" onClick={() => setMode(k)} disabled={!!busy}
-                      className={`rounded px-3 py-1 font-semibold ${mode === k ? 'bg-primary text-white' : 'text-ink-600 hover:bg-alt'}`}>{k === 'repunch' ? S.MODE_REPUNCH : S.MODE_CANCEL}</button>
-                  ))}
-                </div>
-              )}
-              {data && <div className="text-[12px] text-ink-600">{S.UNIWARE_LINE(data.uniware)}{mode === 'repunch' && !data.uniware.cancelled && data.uniware.seen ? ` · ${S.REPUNCH_RULE}` : ''}</div>}
+              {data && mode === 'repunch' && !data.uniware.cancelled && data.uniware.seen && <div className="flex items-start gap-2 rounded-[var(--radius)] bg-info-soft px-3 py-2 text-[12.5px] text-info"><Info className="mt-0.5 size-4 shrink-0" />{S.REPUNCH_RULE}</div>}
               {mode === 'repunch' && fresh && (open.length ? (
                 <div className="space-y-2 rounded-[var(--radius)] border border-crit/30 bg-crit-soft/50 px-3 py-2">
                   <div className="text-[12.5px] font-semibold text-crit">{T.ISSUES(open.length)}</div>
@@ -188,43 +204,43 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
               ) : <div className="flex items-center gap-2 rounded-[var(--radius)] bg-ok-soft px-3 py-2 text-[12.5px] font-semibold text-ok"><Check className="size-4" />{T.NO_ISSUES}</div>)}
 
               {!data ? (!error && <div className="p-6 text-center text-ink-600">{T.LOADING}</div>) : mode === 'cancel' ? (
-                <div className="space-y-3">
-                  <div>
-                    <div className="text-[11px] text-ink-400">{S.CODE}</div>
-                    <div className="font-mono text-[13px] font-semibold text-ink-900">{data.currentCode}</div>
+                <div key="cancel" className="pf-slide-from-right space-y-4">
+                  <div className="rounded-[var(--radius)] border border-line bg-alt/60 px-3 py-2.5">
+                    <div className="text-[11.5px] text-ink-600">{S.CODE}</div>
+                    <div className="mt-0.5 font-mono text-[14px] font-semibold text-ink-900">{data.currentCode}</div>
                   </div>
                   <div>
-                    <div className="mb-1 text-[11px] text-ink-400">{S.CANCEL_STATUS}</div>
+                    <div className={label}>{S.CANCEL_STATUS}</div>
                     <SelectBox value={cancelStatus} options={data.cancelStatuses} placeholder={S.CANCEL_STATUS_PICK} allowEmpty={false} onChange={setCancelStatus} />
                   </div>
                   <div>
-                    <div className="mb-1 text-[11px] text-ink-400">{S.NOTE}</div>
+                    <div className={label}>{S.NOTE}</div>
                     <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={500} disabled={!canEdit || !!lockedBy} placeholder={S.CANCEL_NOTE_PLACEHOLDER}
-                      className="w-full rounded-md border border-line bg-surface px-2 py-1.5 text-[12.5px] focus:border-primary focus:outline-none" />
+                      className={textareaCls} />
                   </div>
-                  <p className="rounded-[var(--radius)] bg-alt px-3 py-2 text-[12px] text-ink-600">{S.CANCEL_HINT}</p>
+                  <p className="flex items-start gap-2 rounded-[var(--radius)] bg-alt px-3 py-2 text-[12px] text-ink-600"><Info className="mt-0.5 size-4 shrink-0 text-ink-400" />{S.CANCEL_HINT}</p>
                 </div>
               ) : (
-                <>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div>
-                      <div className="text-[11px] text-ink-400">{T.CODE}</div>
-                      <div className="font-mono text-[13px]"><span className="text-ink-400 line-through">{data.currentCode}</span> → <span className="font-semibold text-primary">{data.nextCode}</span></div>
-                      <div className="text-[11px] text-ink-400">{T.CODE_HINT(data.attempt, data.max)}</div>
+                <div key="repunch" className="pf-slide-from-left space-y-4">
+                  <div className="grid items-start gap-3 sm:grid-cols-2">
+                    <div className="rounded-[var(--radius)] border border-line bg-alt/60 px-3 py-2.5">
+                      <div className="text-[11.5px] text-ink-600">{T.CODE}</div>
+                      <div className="mt-0.5 font-mono text-[13.5px]"><span className="text-ink-400 line-through">{data.currentCode}</span> <span className="text-ink-400">→</span> <span className="font-semibold text-primary">{data.nextCode}</span></div>
+                      <div className="mt-0.5 text-[11px] text-ink-400">{T.CODE_HINT(data.attempt, data.max)}</div>
                     </div>
                     <div>
-                      <div className="mb-1 text-[11px] text-ink-400">{T.REASON}</div>
+                      <div className={label}>{T.REASON}</div>
                       <SelectBox value={reasonLabel} options={data.reasons.map((r) => r.label)} placeholder={T.REASON_PICK} allowEmpty={false}
                         onChange={(l) => setReason(data.reasons.find((r) => r.label === l)?.value ?? '')} />
                     </div>
                     <div className="sm:col-span-2">
-                      <div className="mb-1 text-[11px] text-ink-400">{T.NOTE}</div>
+                      <div className={label}>{T.NOTE}</div>
                       <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={500} disabled={!canEdit || !!lockedBy} placeholder={T.NOTE_PLACEHOLDER}
-                        className={`w-full rounded-md border bg-surface px-2 py-1.5 text-[12.5px] focus:border-primary focus:outline-none ${noteMissing ? 'border-crit' : 'border-line'}`} />
+                        className={`${textareaCls} ${noteMissing ? '!border-crit' : ''}`} />
                       {noteMissing && <div className="text-[11px] text-crit">{T.NOTE_REQUIRED}</div>}
                     </div>
                     {!data.bulk && (<div className="sm:col-span-2">
-                      <div className="mb-1 text-[11px] text-ink-400">{T.LOCATION}</div>
+                      <div className={label}>{T.LOCATION}</div>
                       <SelectBox value={locLabel(data.locations.find((l) => l.detailsChannelId === (locationId || currentLoc)) ?? { detailsChannelId: '', locationCode: null, customerCode: null, facilityCode: null, address: null, pincode: null })}
                         options={data.locations.map(locLabel)} allowEmpty={false}
                         onChange={(l) => setLocationId(data.locations.find((x) => locLabel(x) === l)?.detailsChannelId ?? '')} />
@@ -232,7 +248,7 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
                   </div>
 
                   <div>
-                    <div className="mb-1 flex items-baseline gap-2"><span className="text-[12px] font-semibold text-ink-900">{T.LINES}</span><span className="text-[11px] text-ink-400">{data.bulk ? S.BULK_NOTE : T.NO_ADD}</span></div>
+                    <div className="mb-1.5 flex items-baseline gap-2"><span className="text-[13px] font-semibold text-ink-900">{T.LINES}</span><span className="text-[11px] text-ink-400">{data.bulk ? S.BULK_NOTE : T.NO_ADD}</span></div>
                     <div className="overflow-x-auto rounded-[var(--radius)] border border-line">
                       <table className="w-full text-[12.5px]">
                         <thead><tr>{T.COLS.map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
@@ -296,11 +312,11 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
                       </ul>
                     </div>
                   )}
-                </>
+                </div>
               )}
             </div>
             {canEdit && data && !lockedBy && mode === 'cancel' && (
-              <div className="flex items-center justify-end gap-2 border-t border-line px-3 py-2">
+              <div className="flex items-center justify-end gap-2 border-t border-line bg-alt/40 px-4 py-2.5">
                 <button type="button" onClick={() => void sendCancel()} disabled={!!busy || !cancelStatus}
                   className="pf-press inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] bg-crit px-3 text-[13px] font-semibold text-white hover:opacity-90 disabled:opacity-50">
                   {busy === 'send' ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}{busy === 'send' ? S.SENDING : S.SEND_CANCEL}
@@ -308,7 +324,7 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
               </div>
             )}
             {canEdit && data && !lockedBy && mode === 'repunch' && (
-              <div className="flex items-center justify-end gap-2 border-t border-line px-3 py-2">
+              <div className="flex items-center justify-end gap-2 border-t border-line bg-alt/40 px-4 py-2.5">
                 {!fresh && checked && <span className="mr-auto text-[11.5px] text-warn">{T.NEEDS_CHECK}</span>}
                 <button type="button" onClick={() => void run('check')} disabled={!!busy || !reason || noteMissing} title={T.CHECK_HINT}
                   className="pf-press inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-primary/50 px-3 text-[13px] font-semibold text-primary hover:bg-primary-soft disabled:opacity-50">

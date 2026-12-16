@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { useAuth } from '../../auth/AuthContext'
-import { canDecideSo, soWaiting } from '../../lib/soActions'
+import { SO_CHIP, SO_CHIP_BTN, SO_TICK_BTN, canDecideSo, soWaiting } from '../../lib/soActions'
 import { RepunchPanel } from './RepunchPanel'
 import { useMutation } from '@tanstack/react-query'
-import { RotateCcw, Upload } from 'lucide-react'
+import { CheckCheck, RotateCcw, Upload } from 'lucide-react'
 import type { BulkOrderFull, BulkUniwareItem } from '../../api/bulkOrders'
 import { createInUniware, soCancelledByHand } from '../../api/poReview'
 import { Badge } from '../../components/ui'
@@ -73,21 +73,20 @@ export function BulkUniwareStatus({ d, canAct, onChanged }: { d: BulkOrderFull; 
                 {i.create?.status === S.FAILED && i.create.error && <span className="block text-crit">{i.create.error}</span>}
                 {look.label === T.NOT_SENT && !u.createEnabled && <span className="block text-ink-400">{T.CSV_HINT}</span>}
               </span>
-              {so?.action === 'cancel' ? <span title={SO_TEXT.CLOSED_HINT(so.code)}><Badge tone="neutral">{SO_TEXT.CLOSED}</Badge></span> : <Badge tone={look.tone}>{look.label}</Badge>}
-              {rec?.uniwareCancelled && so?.action !== 'cancel' && <span title={SO_TEXT.UNIWARE_CANCELLED_HINT(rec.saleOrderCode ?? '')}><Badge tone="crit">{SO_TEXT.UNIWARE_CANCELLED}</Badge></span>}
+              {so?.action === 'cancel' ? <span title={SO_TEXT.CLOSED_HINT(so.code)} className={`${SO_CHIP} bg-slate-100 text-slate-600`}>{SO_TEXT.CLOSED}</span> : <Badge tone={look.tone}>{look.label}</Badge>}
+              {rec?.uniwareCancelled && so?.action !== 'cancel' && <span title={SO_TEXT.UNIWARE_CANCELLED_HINT(rec.saleOrderCode ?? '')} className={`${SO_CHIP} bg-crit-soft text-crit`}>{SO_TEXT.UNIWARE_CANCELLED}</span>}
               {soWaiting(so) && (
                 <span className="inline-flex items-center gap-1.5" title={so.error ?? SO_TEXT.WAITING_CANCEL_HINT(so.code, so.newCode)}>
-                  <Badge tone="warn">{SO_TEXT.WAITING_CANCEL}</Badge>
+                  <span className={`${SO_CHIP} bg-warn-soft text-warn`}>{SO_TEXT.WAITING_CANCEL}</span>
                   {mayDecide && (
                     <button type="button" disabled={handDone.isPending} onClick={() => window.confirm(SO_TEXT.HAND_DONE_CONFIRM(so.code)) && handDone.mutate({ id: so.id, code: so.code })}
-                      className="rounded-md border border-line bg-surface px-2 py-1 font-semibold text-ink-600 hover:border-primary hover:text-primary disabled:opacity-50">{SO_TEXT.HAND_DONE}</button>
+                      title={SO_TEXT.HAND_DONE} aria-label={SO_TEXT.HAND_DONE} className={SO_TICK_BTN}><CheckCheck className="size-3.5" /></button>
                   )}
                 </span>
               )}
               {canAct && so?.action !== 'cancel' && !soWaiting(so) && (inUniware || rec?.uniwareCancelled) && (
-                <button type="button" onClick={() => setPanel(i.uploadId)} title={SO_TEXT.BUTTON_HINT}
-                  className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2 py-1 font-semibold text-ink-600 hover:border-primary hover:text-primary">
-                  <RotateCcw className="size-3.5" />{SO_TEXT.BUTTON}
+                <button type="button" onClick={() => setPanel(i.uploadId)} title={SO_TEXT.BUTTON_HINT} className={`${SO_CHIP_BTN} bg-alt text-ink-600 hover:text-primary`}>
+                  <RotateCcw className="size-3" />{SO_TEXT.BUTTON}
                 </button>
               )}
               {canSend && (
