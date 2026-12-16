@@ -42,14 +42,14 @@ import { PriceDifferences } from './PriceDifferences'
 import { PRICE_DIFF_TEXT } from '../../constants/priceDifferences'
 import { RejectedFailed } from './RejectedFailed'
 import { ENDED_TEXT, REPUNCH_TEXT, SO_TEXT } from '../../constants/poReview'
-import { canDecideSo, soWaiting } from '../../lib/soActions'
+import { SO_CHIP, SO_CHIP_BTN, SO_TICK_BTN, canDecideSo, soWaiting } from '../../lib/soActions'
 import { soCancelledByHand, type SoRecord } from '../../api/poReview'
 import { useQuery } from '@tanstack/react-query'
 import { BulkOrdersTab } from './BulkOrdersTab'
 import { listTeamBulkOrders } from '../../api/bulkOrders'
 import { BULK_TEXT, BULK_TYPES } from '../../constants/bulkOrders'
 import { errorText } from '../../lib/friendlyError'
-import { RotateCcw } from 'lucide-react'
+import { CheckCheck, RotateCcw } from 'lucide-react'
 
 // PO issues (2026-10-29): moved here from Users & Roles, for everyone who can open this page
 // Price differences (2026-10-30): lines kept at our price, to tell the channel
@@ -581,15 +581,15 @@ function RepunchCell({ row, canEdit, canDecide, onOpen, onDone, onFail }: {
 }) {
   const [busy, setBusy] = useState(false)
   const so = row.soAction
+  // One chip per state, the same height as the Check column's (2026-12-16 polish: blend with the table).
   if (row.repunchPending) {
     return (
-      <span className="inline-flex items-center gap-2" title={REPUNCH_TEXT.WAITING_HINT}>
-        <Badge tone="warn"><RotateCcw className="size-3" />{REPUNCH_TEXT.WAITING}</Badge>
-        <button type="button" onClick={onOpen} className="text-[11.5px] text-ink-400 underline-offset-2 hover:text-ink-900 hover:underline">{VERIFY_TEXT.VIEW}</button>
-      </span>
+      <button type="button" onClick={onOpen} title={`${REPUNCH_TEXT.WAITING_HINT} · ${VERIFY_TEXT.VIEW}`} className={`${SO_CHIP_BTN} bg-warn-soft text-warn`}>
+        <RotateCcw className="size-3" />{REPUNCH_TEXT.WAITING}
+      </button>
     )
   }
-  if (so?.action === 'cancel') return <span title={SO_TEXT.CLOSED_HINT(so.code)}><Badge tone="neutral">{SO_TEXT.CLOSED}</Badge></span>
+  if (so?.action === 'cancel') return <span title={SO_TEXT.CLOSED_HINT(so.code)} className={`${SO_CHIP} bg-slate-100 text-slate-600`}>{SO_TEXT.CLOSED}</span>
   if (soWaiting(so)) {
     const handDone = () => {
       if (!window.confirm(SO_TEXT.HAND_DONE_CONFIRM(so.code))) return
@@ -597,23 +597,25 @@ function RepunchCell({ row, canEdit, canDecide, onOpen, onDone, onFail }: {
       soCancelledByHand(so.id).then(() => onDone(SO_TEXT.HAND_DONE_OK(so.code)), (e: unknown) => onFail(e instanceof Error ? e.message : String(e))).finally(() => setBusy(false))
     }
     return (
-      <span className="inline-flex items-center gap-2" title={so.error ?? SO_TEXT.WAITING_CANCEL_HINT(so.code, so.newCode)}>
-        <Badge tone="warn">{SO_TEXT.WAITING_CANCEL}</Badge>
+      <span className="inline-flex items-center gap-1.5">
+        <span title={so.error ?? SO_TEXT.WAITING_CANCEL_HINT(so.code, so.newCode)} className={`${SO_CHIP} bg-warn-soft text-warn`}>{SO_TEXT.WAITING_CANCEL}</span>
         {canDecide && (
-          <button type="button" onClick={handDone} disabled={busy} className="pf-press inline-flex h-7 items-center rounded-md border border-line px-2 text-[11.5px] font-semibold text-ink-600 hover:border-primary hover:text-primary disabled:opacity-40">{SO_TEXT.HAND_DONE}</button>
+          <button type="button" onClick={handDone} disabled={busy} title={SO_TEXT.HAND_DONE} aria-label={SO_TEXT.HAND_DONE} className={SO_TICK_BTN}><CheckCheck className="size-3.5" /></button>
         )}
       </span>
     )
   }
-  const there = row.uniwareCancelled && <span title={SO_TEXT.UNIWARE_CANCELLED_HINT(row.uniwareCancelled.code)}><Badge tone="crit">{SO_TEXT.UNIWARE_CANCELLED}</Badge></span>
-  if (!canEdit || !row.saleOrder) return there || <span className="text-ink-400">—</span>
+  const may = canEdit && !!row.saleOrder
+  if (row.uniwareCancelled) {
+    const hint = SO_TEXT.UNIWARE_CANCELLED_HINT(row.uniwareCancelled.code)
+    return may
+      ? <button type="button" onClick={onOpen} title={hint} className={`${SO_CHIP_BTN} bg-crit-soft text-crit`}>{SO_TEXT.UNIWARE_CANCELLED}<ArrowRight className="size-3" /></button>
+      : <span title={hint} className={`${SO_CHIP} bg-crit-soft text-crit`}>{SO_TEXT.UNIWARE_CANCELLED}</span>
+  }
+  if (!may) return <span className="text-ink-400">—</span>
   return (
-    <span className="inline-flex items-center gap-2">
-      {there}
-      <button type="button" onClick={onOpen} title={SO_TEXT.BUTTON_HINT}
-        className="pf-press inline-flex h-7 items-center gap-1.5 rounded-md border border-line px-2.5 text-[12px] font-semibold text-ink-600 hover:border-primary hover:text-primary">
-        <RotateCcw className="size-3.5" />{SO_TEXT.BUTTON}
-      </button>
-    </span>
+    <button type="button" onClick={onOpen} title={SO_TEXT.BUTTON_HINT} className={`${SO_CHIP_BTN} bg-alt text-ink-600 hover:text-primary`}>
+      <RotateCcw className="size-3" />{SO_TEXT.BUTTON}
+    </button>
   )
 }
