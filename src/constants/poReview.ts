@@ -340,9 +340,97 @@ export const APPROVAL_ERROR = {
  * What kind of approval a submission is (POST_FG APPROVAL_KIND, 2026-11-02): from review = only this PO changes;
  * master update = a price check line changes our master (channel SKU rate / MRP) on approval. More kinds come later.
  */
-export const APPROVAL_KIND = { REVIEW: 'review', MASTER_UPDATE: 'master_update' } as const
+export const APPROVAL_KIND = { REVIEW: 'review', MASTER_UPDATE: 'master_update', REPUNCH: 'repunch', CANCEL: 'cancel' } as const
 export type ApprovalKind = (typeof APPROVAL_KIND)[keyof typeof APPROVAL_KIND]
-export const APPROVAL_KIND_LABEL: Record<ApprovalKind, string> = { review: 'From review', master_update: 'Master update' }
+export const APPROVAL_KIND_LABEL: Record<ApprovalKind, string> = { review: 'From review', master_update: 'Master update', repunch: 'Re-punch', cancel: 'Cancel sale order' }
+
+/*
+ * Cancel / re-punch a sale order from POST FG (2026-12-16, user: "we create the sale order here, so re-punch or cancel
+ * both from POST FG, for bulk and B2B"): asked from Processed / the bulk order, decided by COPT (or admin / developer).
+ * The old code must be cancelled in Uniware (by POST FG when switched on, else by hand); until then a re-punched code
+ * stays locked. Cancel closes the PO with the chosen PO Overview status.
+ */
+export const SO_DECIDER_ROLES = ['admin', 'developer'] as const
+export const SO_DECIDER_TEAM = 'copt'
+export const SO_OPEN_STATUSES = ['queued', 'cancelling', 'by_hand'] as const
+export const SO_TEXT = {
+  COLUMN: 'Cancel / Re-punch',
+  BUTTON: 'Cancel / Re-punch',
+  BUTTON_HINT: 'Cancel this sale order, or re-punch it under a new code: goes to COPT for approval',
+  MODE_REPUNCH: 'Re-punch',
+  MODE_CANCEL: 'Cancel sale order',
+  CANCEL_TITLE: 'Cancel sale order',
+  CODE: 'Sale order code',
+  CANCEL_STATUS: 'Cancel status (PO Overview)',
+  CANCEL_STATUS_PICK: 'Pick the cancel status',
+  NOTE: 'Note',
+  CANCEL_NOTE_PLACEHOLDER: 'Why it is cancelled (channel cancelled the PO, low value…)',
+  CANCEL_HINT: 'After COPT approves: the PO closes with this status, and the sale order is cancelled in Uniware (by POST FG when switched on, else by hand).',
+  SEND_CANCEL: 'Send cancel for approval',
+  SENDING: 'Sending…',
+  CANCEL_SENT: (po: string) => `Cancel of PO ${po} sent for approval`,
+  CANCEL_APPROVED: (po: string, code: string) => `PO ${po}: sale order ${code} cancelled in POST FG`,
+  UNIWARE_LINE: (u: { seen: boolean; status: string | null; cancelled: boolean; dispatched: boolean }) =>
+    !u.seen ? 'Uniware: not seen yet' : u.dispatched ? `Uniware: ${u.status ?? ''}, dispatched` : `Uniware: ${u.status ?? 'found'}`,
+  REPUNCH_RULE: 'The old code is cancelled in Uniware first; the new code unlocks once that is done.',
+  BULK_NOTE: 'Bulk order: the re-punch keeps the same lines and address, only the code changes.',
+  CLOSED: 'Cancelled',
+  CLOSED_HINT: (code: string) => `Sale order ${code} was cancelled from POST FG`,
+  WAITING_CANCEL: 'Waiting for Uniware cancel',
+  WAITING_CANCEL_HINT: (old: string, next: string | null) => `${old} must be cancelled in Uniware${next ? ` before ${next} can go in` : ''}. Cancel it in Uniware, then tick "Cancelled in Uniware".`,
+  HAND_DONE: 'Cancelled in Uniware',
+  HAND_DONE_CONFIRM: (code: string) => `Did you cancel ${code} in Uniware? The new code unlocks.`,
+  HAND_DONE_OK: (code: string) => `${code} marked as cancelled in Uniware`,
+  UNIWARE_CANCELLED: 'Cancelled in Uniware',
+  UNIWARE_CANCELLED_HINT: (code: string) => `${code} is cancelled in Uniware (not from POST FG): pick Re-punch or Cancel`,
+  PORTAL_CANCELLED: 'The sale order was cancelled in Uniware; our team is checking it.',
+} as const
+
+/*
+ * Re-punch a processed PO's sale order (2026-11-03, user): Uniware refused it, so it goes in again under the same code
+ * + _1 .. _5 (added by the system), with edits where needed (location; per line SKU, qty, sale price, MRP, or remove
+ * the line; no new lines). The same checks as review run; then Approvals (kind Re-punch).
+ */
+export const REPUNCH_TEXT = {
+  BUTTON: 'Re-punch',
+  BUTTON_HINT: 'Uniware refused this sale order: give it a new code (and fix lines if needed), then send it for approval',
+  WAITING: 'Re-punch waiting',
+  WAITING_HINT: 'A re-punch of this sale order waits on the Approvals page; its CSV is locked until it is decided',
+  IN_UNIWARE_HINT: 'Marked as uploaded into Uniware: undo that mark first to re-punch',
+  TITLE: 'Re-punch sale order',
+  LOADING: 'Loading the sale order…',
+  CODE: 'Sale order code',
+  CODE_HINT: (n: number, max: number) => `Added by the system: re-punch ${n} of ${max}`,
+  REASON: 'Reason',
+  REASON_PICK: 'Pick why Uniware refused it',
+  NOTE: 'Note',
+  NOTE_PLACEHOLDER: 'What Uniware said (paste the error), what you changed…',
+  NOTE_REQUIRED: 'A note is required for "Other"',
+  LOCATION: 'Delivery location',
+  LINES: 'Lines (as the sale order goes to Uniware)',
+  NO_ADD: 'Lines can be changed or removed, not added.',
+  COLS: ['#', 'Channel SKU', 'Our SKU', 'Qty', 'Sale price', 'MRP', 'Value', ''] as const,
+  REMOVE: 'Remove line',
+  RESTORE: 'Keep line',
+  REMOVED: 'removed',
+  CHECK: 'Check',
+  CHECKING: 'Checking…',
+  CHECK_HINT: 'Runs the same checks as review on your changes (nothing is saved)',
+  SEND: 'Send for approval',
+  SENDING: 'Sending…',
+  NEEDS_CHECK: 'Check the changes first',
+  ISSUES: (n: number) => `${n} issue(s) to fix before sending`,
+  NO_ISSUES: 'Checks passed',
+  ACCEPT: 'Accept with remark',
+  ACCEPT_PLACEHOLDER: 'Why it is fine',
+  CHANGES: 'What changes',
+  CODE_ONLY: 'Only the code changes (same lines): a verified PO stays verified.',
+  NEEDS_VERIFY: 'Lines or location change: the PO must be verified again after approval.',
+  TOTAL: 'Sale order value',
+  HISTORY: 'Earlier re-punches',
+  SENT: (po: string, code: string) => `Re-punch of PO ${po} sent for approval (new code ${code})`,
+  STATUS: { pending: 'Waiting', approved: 'Approved', rejected: 'Rejected', returned: 'Returned' } as Record<string, string>,
+} as const
 
 /** The Approvals Filters panel's keys = the list's query names (POST_FG APPROVAL_QUERY / PO_REVIEW_QUERY). */
 export const APPROVAL_FILTER = { CHANNEL: 'channel', KIND: 'kind', ISSUE: 'issue', SUBMITTED_BY: 'submittedBy', FROM: 'from', TO: 'to', REOPENED: 'reopened' } as const

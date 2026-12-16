@@ -24,6 +24,10 @@ export type ApprovalItem = {
   masterUpdates: number
   /** Submitted after a reopen from Rejected (2026-11-03): the tag + the rejection it undid. */
   reopened: { rejectedReason: string | null; rejectedFrom: string | null } | null
+  /** Re-punch requests (2026-11-03): old -> new sale order code and why; null for the others. */
+  repunch?: { fromCode: string; toCode: string; reason: string; note: string | null; codeOnly: boolean; removedLines: number } | null
+  /** Cancel of the sale order (2026-12-16): the code, the PO Overview cancel status, note, Uniware's last status. */
+  cancel?: { fromCode: string; status: string; note: string | null; uniwareStatus: string | null } | null
   issueCount: number
   changeCount: number
   decidedBy: ApprovalPerson | null
@@ -39,12 +43,21 @@ export type ReviewFixes = {
   issues: { issueId: string; type: string; lineNo: string | null; field: string | null; message: string | null; how: 'fixed' | 'accepted'; remark: string | null }[]
   /** Price check (2026-10-30): per decided line + field, ours or the channel's, and whether the master changes. */
   choices?: { lineNo: string; channelSku: string | null; description: string | null; field: string; from: string; ours: number; channel: number; updateMaster: boolean }[]
+  /** Cancel of the sale order (2026-12-16). */
+  cancel?: { status: string; note: string | null; fromCode: string; fromPoUid: string; uniwareStatus: string | null }
+  /** Re-punch of a processed PO's sale order (2026-11-03). */
+  repunch?: {
+    reason: string; reasonLabel: string; note: string | null; fromCode: string; toCode: string; attempt: number; fromPoUid: string
+    removedLines: { lineNo: string; channelSku: string | null; description: string | null }[]; codeOnly: boolean
+  }
 }
 
 export type ApprovalDetail = ApprovalItem & { fixes: ReviewFixes | null; review: PoReviewDetail }
 
 export type ApprovalListMeta = {
   page: number; pageSize: number; total: number; counts: Partial<Record<string, number>>; canDecide: boolean
+  /** May decide sale order cancels / re-punches (COPT team, admin, developer; 2026-12-16). */
+  canDecideSo?: boolean
   /** The Filters panel's choices for this tab. */
   filterOptions?: { channels: string[]; submitters: { email: string; name: string | null }[] }
 }
