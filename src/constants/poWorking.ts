@@ -577,3 +577,14 @@ export const OPW_OUTCOME_TEXT = {
   FILL_SUMMARY: 'fill rate (GMV)',
   EXPORT_LOSS_GMV: 'Loss at GMV', EXPORT_HOLD_QTY: 'Why hold (qty)', EXPORT_CANCEL_LOSS: 'Cancel loss',
 } as const
+
+/** Rollout step D (2026-12-16): SKU contribution + the warehouse-wise view (PRD 11). */
+export const OPW_SKU_PIVOT_TEXT = {
+  SHARE: '% of PO',
+  SHARE_HELP: "The SKU's share of the PO's GMV at MRP: the bigger it is, the more its shortage hurts the fill rate",
+  TOTAL: 'Total short',
+  CELL_HELP: 'short / on shelf. Click to see the POs that need it here',
+  SPARE: (qty: number) => `${qty.toLocaleString('en-IN')} on the shelf, not short here: a transfer could help`,
+  BY_WAREHOUSE: 'By warehouse',
+  ONE_PER_ROW: 'One row per SKU, a column per warehouse. Pick one warehouse for the full list.',
+} as const

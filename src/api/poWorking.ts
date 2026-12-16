@@ -169,6 +169,8 @@ export interface OpwEngineOption {
 }
 export interface OpwEngineLine {
   sku: string; ordered: number; done: number; cancelled: number; remaining: number; unitPrice: number; now: number
+  /** Rollout step C: MRP per unit (null / missing = unknown or a run before step C). */
+  mrp?: number | null
   coming: { day: string; qty: number; what: string; ref: string | null }[]; transfers: { from: string; qty: number }[]; short: number
 }
 export interface OpwEnginePo {
@@ -188,6 +190,8 @@ export interface OpwSkuShortRow {
   required: number; onShelf: number; grossShort: number; fromShelf: number
   coming: number; comingNext: { day: string; ref: string | null } | null; virtual: number; transfer: number; transferFrom: string[]
   netShort: number; shortValue: number; coverage: number
+  /** Rollout step D: net short x MRP (0 on a run before step C). */
+  shortGmv?: number
   latePurchase: { units: number; codes: string[] } | null
   virtualEntry: { id: number; qty: number; receivedBy: string; note: string | null; isActive: boolean; passed: boolean } | null
   remark: { id: number; remark: string | null } | null
@@ -199,6 +203,8 @@ export interface OpwSkuShort {
   counts: { all: number; week: number; next: number }
   warehouses: { code: string; count: number }[]
   rows: OpwSkuShortRow[]
+  /** Rollout step D: shelf stock of the SKUs shown at every mother warehouse with open POs (also where not short). */
+  shelf?: { warehouse: string; sku: string; qty: number }[]
 }
 export interface OpwSkuShortPo {
   uid: number; poNumber: string; channel: string | null; tag: string; lastDispatch: string | null; remaining: number; unitPrice: number

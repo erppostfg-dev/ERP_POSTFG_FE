@@ -2,11 +2,11 @@ import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, CheckCheck, Clock, Flag, PencilLine, RotateCcw, Gavel, Inbox, Boxes, IndianRupee, Info, Plane, RefreshCw, Sparkles, TrainFront, Truck, Warehouse } from 'lucide-react'
-import { acceptOpwRecommended, escalateOpwPo, getOpwEnginePo, getOpwEngineStatus, listOpwOpenPos, runOpwEngine, setOpwDate, type OpwDateField, type OpwEngineStatus, type OpwOpenPo, type OpwOpenPos, type OpwOutcome } from '../../api/poWorking'
+import { acceptOpwRecommended, escalateOpwPo, getOpwEnginePo, getOpwEngineStatus, listOpwOpenPos, runOpwEngine, setOpwDate, type OpwDateField, type OpwEngineStatus, type OpwOpenPo, type OpwEngineLine, type OpwOpenPos, type OpwOutcome } from '../../api/poWorking'
 import { Button, Card, Drawer, PageTitle } from '../../components/ui'
 import { DataGrid, FilterPanel, SectionToolbar, applyFilters, exportRows, exportRowsExcel, inputCls, useSection, type FilterDef } from '../../components/kit'
 import { Reveal } from '../../components/shell'
-import { OPW_CLASS, OPW_CLASS_TEXT as CT, OPW_DATE_TEXT as DT, OPW_DEADLINE_LABEL, OPW_OUTCOME_TEXT as OT, OPW_SCOPE_TEXT as ST, OPW_FINAL_TEXT as F, OPW_OPTION_LABEL, OPW_PACK_STAGE, OPW_PACK_TEXT as PK, OPW_PO_TEXT as T, OPW_RECO_TEXT as RT, OPW_TAG, opwOptionText } from '../../constants/poWorking'
+import { OPW_CLASS, OPW_CLASS_TEXT as CT, OPW_DATE_TEXT as DT, OPW_DEADLINE_LABEL, OPW_OUTCOME_TEXT as OT, OPW_SCOPE_TEXT as ST, OPW_SKU_PIVOT_TEXT as PV, OPW_FINAL_TEXT as F, OPW_OPTION_LABEL, OPW_PACK_STAGE, OPW_PACK_TEXT as PK, OPW_PO_TEXT as T, OPW_RECO_TEXT as RT, OPW_TAG, opwOptionText } from '../../constants/poWorking'
 import { PATHS, PO_WORKING_TAB_LABEL, PO_WORKING_TAB_PARAM, PO_WORKING_TABS, type PoWorkingTab } from '../../constants/pages'
 import { errorText } from '../../lib/friendlyError'
 import { finalState, OPW_KEYS, useCanEditOpw } from '../../lib/opwFinal'
@@ -524,19 +524,7 @@ function EnginePanel({ r }: { r: Row }) {
           <SectionTitle>SKUs: still to send vs stock</SectionTitle>
           <div className="opw-box">
             <table className="opw-table">
-              <thead><tr><th>SKU</th><th className="text-right">To send</th><th className="text-right">On shelf</th><th>Coming</th><th>Transfer</th><th className="text-right">Short</th></tr></thead>
-              <tbody className="divide-y divide-line">
-                {d.lines.map((l) => (
-                  <tr key={l.sku}>
-                    <td className="font-mono">{l.sku}<div className="text-[11px] font-sans text-ink-400">{num(l.ordered)} ordered{l.done ? ` · ${num(l.done)} done` : ''} · ₹{l.unitPrice.toFixed(2)}</div></td>
-                    <td className="text-right tnum">{num(l.remaining)}</td>
-                    <td className="text-right tnum">{num(l.now)}</td>
-                    <td className="text-[11.5px]">{l.coming.length ? l.coming.map((c) => `${num(c.qty)} on ${fmtShort(c.day)}${c.what === 'virtual' ? ' (virtual)' : ''}`).join(', ') : '—'}</td>
-                    <td className="text-[11.5px]">{l.transfers.length ? l.transfers.map((t) => `${num(t.qty)} from ${t.from}`).join(', ') : '—'}</td>
-                    <td className={`text-right tnum ${l.short > 0 ? 'font-semibold text-crit' : 'text-ink-400'}`}>{num(Math.max(0, l.short))}</td>
-                  </tr>
-                ))}
-              </tbody>
+              <SkuLines lines={d.lines} />
             </table>
           </div>
         </section>
@@ -834,4 +822,37 @@ function outcomeColumns(): { label: string; render: (r: Row) => ReactNode; sortV
       )),
     },
   ]
+}
+
+/** The PO drawer's SKU table; rollout step D: '% of PO' = the SKU's share of the PO GMV at MRP, opened sorted by it. */
+function SkuLines({ lines }: { lines: OpwEngineLine[] }) {
+  const [desc, setDesc] = useState(true)
+  const full = lines.reduce((a, l) => a + l.ordered * (l.mrp ?? 0), 0)
+  const share = (l: OpwEngineLine) => (full > 0 && l.mrp ? (l.ordered * l.mrp) / full * 100 : null)
+  const sorted = [...lines].sort((x, y) => ((share(y) ?? -1) - (share(x) ?? -1)) * (desc ? 1 : -1))
+  return (<>
+    <thead><tr>
+      <th>SKU</th><th className="text-right">To send</th>
+      <th className="text-right"><button type="button" onClick={() => setDesc(!desc)} title={PV.SHARE_HELP} className="inline-flex items-center gap-1 hover:text-ink-900">{PV.SHARE}<span className="text-[10px]">{desc ? '▼' : '▲'}</span></button></th>
+      <th className="text-right">On shelf</th><th>Coming</th><th>Transfer</th><th className="text-right">Short</th>
+    </tr></thead>
+    <tbody className="divide-y divide-line">
+      {sorted.map((l) => {
+        const sh = share(l)
+        return (
+          <tr key={l.sku}>
+            <td className="font-mono">{l.sku}<div className="text-[11px] font-sans text-ink-400">{num(l.ordered)} ordered{l.done ? ` · ${num(l.done)} done` : ''} · ₹{l.unitPrice.toFixed(2)}{l.mrp ? ` · MRP ₹${l.mrp.toFixed(2)}` : ''}</div></td>
+            <td className="text-right tnum">{num(l.remaining)}</td>
+            <td className="text-right tnum">{sh === null ? <span className="text-ink-400">—</span> : (
+              <span className="inline-flex items-center justify-end gap-1.5"><span className="h-1.5 w-10 overflow-hidden rounded-full bg-alt"><span className="block h-full rounded-full bg-primary" style={{ width: `${Math.min(100, sh)}%` }} /></span>{sh.toFixed(1)}%</span>
+            )}</td>
+            <td className="text-right tnum">{num(l.now)}</td>
+            <td className="text-[11.5px]">{l.coming.length ? l.coming.map((c) => `${num(c.qty)} on ${fmtShort(c.day)}${c.what === 'virtual' ? ' (virtual)' : ''}`).join(', ') : '—'}</td>
+            <td className="text-[11.5px]">{l.transfers.length ? l.transfers.map((t) => `${num(t.qty)} from ${t.from}`).join(', ') : '—'}</td>
+            <td className={`text-right tnum ${l.short > 0 ? 'font-semibold text-crit' : 'text-ink-400'}`}>{num(Math.max(0, l.short))}</td>
+          </tr>
+        )
+      })}
+    </tbody>
+  </>)
 }
