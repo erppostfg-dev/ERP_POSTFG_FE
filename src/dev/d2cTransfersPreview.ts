@@ -704,6 +704,7 @@ export const d2cStandIn = (on: () => boolean): D2cStandIn => ({
   },
   stockCheck: (ids) => wait(stockCheckOf(ids), 600),
   createSo: startJob,
+  repunchSo: (id) => startJob([id], {}),
   soJob: (jobId) => { const j = jobs.get(jobId); return j ? wait(j, 50) : fail(404, 'D2C_JOB_NOT_FOUND', `No sale order job ${jobId}`) },
   closeShort: closeShortOf,
   syncStatus: () => wait(syncView(), 100),

@@ -137,8 +137,12 @@ export type D2cDetail = Omit<D2cListItem, 'invoices'> & {
     edit: boolean; cancel: boolean; changeExpiry: boolean
     /** Phase 5: a draft that may be sent to Uniware; an SO with units still open; Uniware writes allowed for its sender (gate). */
     createSo: boolean; closeShort: boolean; uniwareWrite: boolean
+    /** The SO was cancelled in Uniware and no inward PO exists: send it again with a new SO code (same reference ID). */
+    repunchSo?: boolean
   }
   editBlockedBecause: string | null
+  /** The SO was cancelled in Uniware but cannot be punched again: why (null otherwise). */
+  repunchBlockedBecause?: string | null
   timeline: D2cTimelineItem[]
   /** POST / PATCH answers only. */
   warnings?: { row: number; field: string; message: string }[]
@@ -296,6 +300,7 @@ export type D2cStandIn = {
   stockCheck: (ids: string[]) => Promise<D2cStockCheck>
   createSo: (ids: string[], stockWarnings: Record<string, string>) => Promise<D2cSoJob>
   soJob: (jobId: string) => Promise<D2cSoJob>
+  repunchSo: (id: string) => Promise<D2cSoJob>
   closeShort: (id: string, reason: string) => Promise<D2cDetail & { closeShort: D2cCloseShortResult }>
   syncStatus: () => Promise<D2cSyncStatus>
   syncNow: (ids?: string[], full?: boolean) => Promise<D2cSyncStatus & { state: 'started' | 'queued' }>
@@ -345,6 +350,8 @@ export const stockCheck = (ids: string[]) =>
 /** POST /create-so { ids, stockWarnings } -> 202 job (409 D2C_NOT_LIVE when the gate refuses every id). */
 export const createSo = (ids: string[], stockWarnings: Record<string, string>) =>
   offline()?.createSo(ids, stockWarnings) ?? api<D2cSoJob>(D2C_ENDPOINT.CREATE_SO, { method: 'POST', body: JSON.stringify({ ids, stockWarnings }) })
+export const repunchSo = (id: string) =>
+  offline()?.repunchSo(id) ?? api<D2cSoJob>(D2C_ENDPOINT.REPUNCH_SO(id), { method: 'POST' })
 export const getSoJob = (jobId: string, signal?: AbortSignal) => offline()?.soJob(jobId) ?? api<D2cSoJob>(D2C_ENDPOINT.JOB(jobId), { signal })
 /** POST /:id/close-short { reason }: every open SO item cancelled in Uniware; the answer lists what was and was not. */
 export const closeShort = (id: string, reason: string) =>
