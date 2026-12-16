@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAuth } from '../../auth/AuthContext'
-import { SO_CHIP, SO_CHIP_BTN, SO_TICK_BTN, canDecideSo, soWaiting } from '../../lib/soActions'
+import { SO_CHIP, SO_CHIP_BTN, SO_TICK_BTN, canDecideSo, soButtonLabel, soWaiting, useSoSettings } from '../../lib/soActions'
 import { RepunchPanel } from './RepunchPanel'
 import { useMutation } from '@tanstack/react-query'
 import { CheckCheck, RotateCcw, Upload } from 'lucide-react'
@@ -34,6 +34,7 @@ export function BulkUniwareStatus({ d, canAct, onChanged }: { d: BulkOrderFull; 
   const [done, setDone] = useState('')
   const auth = useAuth()
   const mayDecide = canDecideSo('user' in auth ? auth.user : undefined)
+  const soLabel = soButtonLabel(useSoSettings().data)
   const handDone = useMutation({
     mutationFn: (x: { id: string; code: string }) => soCancelledByHand(x.id).then(() => x.code),
     onSuccess: (code) => { setDone(SO_TEXT.HAND_DONE_OK(code)); onChanged() },
@@ -84,9 +85,9 @@ export function BulkUniwareStatus({ d, canAct, onChanged }: { d: BulkOrderFull; 
                   )}
                 </span>
               )}
-              {canAct && so?.action !== 'cancel' && !soWaiting(so) && (inUniware || rec?.uniwareCancelled) && (
+              {canAct && !!soLabel && so?.action !== 'cancel' && !soWaiting(so) && (inUniware || rec?.uniwareCancelled) && (
                 <button type="button" onClick={() => setPanel(i.uploadId)} title={SO_TEXT.BUTTON_HINT} className={`${SO_CHIP_BTN} bg-alt text-ink-600 hover:text-primary`}>
-                  <RotateCcw className="size-3" />{SO_TEXT.BUTTON}
+                  <RotateCcw className="size-3" />{soLabel}
                 </button>
               )}
               {canSend && (

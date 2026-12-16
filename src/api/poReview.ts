@@ -394,7 +394,16 @@ export type SoRecord = {
   how: 'api' | 'seen_in_uniware' | 'ticked_by_hand' | null; code: string; newCode: string | null; error: string | null
   requestedAt: string; cancelledAt: string | null
 }
+/** Settings > Sale orders (2026-12-16): Re-punch / Cancel on-off and whether each needs approval (B2B + bulk). */
+export type SoSettingKey = 'repunchEnabled' | 'repunchApproval' | 'cancelEnabled' | 'cancelApproval'
+export type SoSettings = Record<SoSettingKey, boolean> & {
+  updatedBy: string | null; updatedAt: string | null; history: { field: SoSettingKey; to: boolean; by: string; at: string }[]
+}
+export const getSoSettings = (signal?: AbortSignal) => api<SoSettings>(`${PO_REVIEW_ENDPOINT}/so-settings`, { signal })
+export const saveSoSettings = (body: Partial<Record<SoSettingKey, boolean>>) =>
+  api<SoSettings>(`${PO_REVIEW_ENDPOINT}/so-settings`, { method: 'PUT', body: JSON.stringify(body) })
 export type RepunchView = RepunchResult & {
+  settings?: SoSettings
   uploadId: string; poNumber: string | null; channel: string | null; fileName: string; fileType: string | null
   currentCode: string; nextCode: string; attempt: number; max: number
   blocked: { code: string; message: string } | null
@@ -426,10 +435,10 @@ export const getRepunch = (uploadId: string, signal?: AbortSignal) => api<Repunc
 export const checkRepunch = (uploadId: string, body: RepunchBody) =>
   api<RepunchCheck>(`${one(uploadId)}/repunch/check`, { method: 'POST', body: JSON.stringify(body) })
 export const requestRepunch = (uploadId: string, body: RepunchBody) =>
-  api<{ status: string; submissionId: string; nextCode: string }>(`${one(uploadId)}/repunch`, { method: 'POST', body: JSON.stringify(body) })
+  api<{ status: string; submissionId: string; nextCode: string; direct?: boolean; saleOrderCode?: string }>(`${one(uploadId)}/repunch`, { method: 'POST', body: JSON.stringify(body) })
 /** POST /po-review/:id/cancel (2026-12-16): ask to cancel the sale order with a PO Overview cancel status -> Approvals. */
 export const requestSoCancel = (uploadId: string, body: { status: string; note?: string }) =>
-  api<{ status: string; submissionId: string }>(`${one(uploadId)}/cancel`, { method: 'POST', body: JSON.stringify(body) })
+  api<{ status: string; submissionId: string; direct?: boolean; saleOrderCode?: string }>(`${one(uploadId)}/cancel`, { method: 'POST', body: JSON.stringify(body) })
 /** POST /po-review/so-cancels/:id/cancelled-by-hand: the old code was cancelled in Uniware by hand (COPT / admin / developer). */
 export const soCancelledByHand = (id: string) =>
   api<{ id: string; saleOrderCode: string; newCode: string | null; status: string }>(`${PO_REVIEW_ENDPOINT}/so-cancels/${encodeURIComponent(id)}/cancelled-by-hand`, { method: 'POST' })

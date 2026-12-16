@@ -42,7 +42,7 @@ import { PriceDifferences } from './PriceDifferences'
 import { PRICE_DIFF_TEXT } from '../../constants/priceDifferences'
 import { RejectedFailed } from './RejectedFailed'
 import { ENDED_TEXT, REPUNCH_TEXT, SO_TEXT } from '../../constants/poReview'
-import { SO_CHIP, SO_CHIP_BTN, SO_TICK_BTN, canDecideSo, soWaiting } from '../../lib/soActions'
+import { SO_CHIP, SO_CHIP_BTN, SO_TICK_BTN, canDecideSo, soButtonLabel, soWaiting, useSoSettings } from '../../lib/soActions'
 import { soCancelledByHand, type SoRecord } from '../../api/poReview'
 import { useQuery } from '@tanstack/react-query'
 import { BulkOrdersTab } from './BulkOrdersTab'
@@ -554,6 +554,7 @@ function RepunchCell({ row, canEdit, canDecide, onOpen, onDone, onFail }: {
   row: ProcessedRow; canEdit: boolean; canDecide: boolean; onOpen: () => void; onDone: (text: string) => void; onFail: (text: string) => void
 }) {
   const [busy, setBusy] = useState(false)
+  const label = soButtonLabel(useSoSettings().data)
   const so = row.soAction
   // One chip per state, the same height as the Check column's (2026-12-16 polish: blend with the table).
   if (row.repunchPending) {
@@ -579,7 +580,8 @@ function RepunchCell({ row, canEdit, canDecide, onOpen, onDone, onFail }: {
       </span>
     )
   }
-  const may = canEdit && !!row.saleOrder
+  // Settings > Sale orders: both switched off = no button (the states above still show)
+  const may = canEdit && !!row.saleOrder && !!label
   if (row.uniwareCancelled) {
     const hint = SO_TEXT.UNIWARE_CANCELLED_HINT(row.uniwareCancelled.code)
     return may
@@ -589,7 +591,7 @@ function RepunchCell({ row, canEdit, canDecide, onOpen, onDone, onFail }: {
   if (!may) return <span className="text-ink-400">—</span>
   return (
     <button type="button" onClick={onOpen} title={SO_TEXT.BUTTON_HINT} className={`${SO_CHIP_BTN} bg-alt text-ink-600 hover:text-primary`}>
-      <RotateCcw className="size-3" />{SO_TEXT.BUTTON}
+      <RotateCcw className="size-3" />{label}
     </button>
   )
 }
