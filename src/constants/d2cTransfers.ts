@@ -28,6 +28,7 @@ export const D2C_ENDPOINT = {
   CREATE_SO: '/d2c-transfers/create-so',
   JOB: (jobId: string) => `/d2c-transfers/jobs/${encodeURIComponent(jobId)}`,
   CLOSE_SHORT: (id: string) => `${one(id)}/close-short`,
+  REPUNCH_SO: (id: string) => `${one(id)}/repunch-so`,
   /* Phase 6: the Uniware status sync. */
   SYNC: '/d2c-transfers/sync',
   SYNC_STATUS: '/d2c-transfers/sync-status',
@@ -240,6 +241,7 @@ export const D2C_TEXT = {
   STOCK_SHORT: 'Not enough stock: Uniware may leave part of the order unfulfillable. You can still go on.',
   STOCK_SHORT_TOGETHER: 'Enough for this transfer alone, not for all selected transfers together',
   CREATE_SO_HELP: 'Each transfer is sent on its own. A refused one stays a draft you can fix and send again; the same SO number is reused, so Uniware never gets it twice.',
+  REPUNCH_HELP: 'The sale order was cancelled in Uniware. A new sale order is created with a new SO number; the reference ID stays the same and the cancelled one stays in the history. Not possible once an inward PO exists.',
   CLOSE_SHORT_HELP: 'Every sale order line still open in Uniware is cancelled. Lines Uniware cancels are cut to what was dispatched; lines it refuses (e.g. already packed) stay as they are and are listed.',
   CANCEL_WITH_SO: 'Its sale order lines are cancelled in Uniware first; if Uniware refuses, nothing changes here.',
   SEARCH: 'Search transfer ID, reference, SO, invoice, SKU…',
