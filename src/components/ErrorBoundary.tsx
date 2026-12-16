@@ -12,7 +12,11 @@ import { reportClientError } from '../lib/clientErrors'
  *     'vite:preloadError'): the page reloads ONCE by itself (sessionStorage guard, so a real outage never loops).
  */
 
-interface Props { children: ReactNode; /** 'page' = inside the app (menu stays), 'app' = the whole screen. */ scope?: 'page' | 'app' }
+interface Props {
+  children: ReactNode
+  /** 'page' = inside the app (menu stays), 'app' = the whole screen, 'quiet' = a small extra part (2026-12-16): it just disappears. */
+  scope?: 'page' | 'app' | 'quiet'
+}
 interface State { error: Error | null }
 
 export class ErrorBoundary extends Component<Props, State> {
@@ -33,6 +37,7 @@ ${(info.componentStack ?? '').slice(0, 600)}` })
   render() {
     const { error } = this.state
     if (!error) return this.props.children
+    if (this.props.scope === 'quiet') return null
     const page = this.props.scope !== 'app'
     return (
       <div className={`${page ? 'my-10' : 'min-h-screen'} grid place-items-center px-4`}>
