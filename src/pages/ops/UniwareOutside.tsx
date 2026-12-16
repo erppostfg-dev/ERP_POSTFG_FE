@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Ban, Check, CheckCircle2, ChevronDown, Link2, RefreshCw, XCircle, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, Ban, Check, CheckCircle2, ChevronDown, Clock, Filter, Link2, RefreshCw, XCircle, type LucideIcon } from 'lucide-react'
 import { Badge, Button, Modal } from '../../components/ui'
 import { inputCls, type FilterValues } from '../../components/kit'
 import { Pop, usePopover } from '../../components/pickers'
@@ -50,35 +50,51 @@ export function OutsideStrip({ kind, filters, setFilters, canEdit, liveTick = 0,
   if (compact) {
     const running = check.isPending || !!st.data?.running
     return (
-      <div ref={pop.ref} className="relative">
+      // relative z-[42]: the card hangs OVER the table (its fixed cells go up to z-40), like the filter panel.
+      <div ref={pop.ref} className="relative z-[42]">
         <button type="button" onClick={pop.toggle} title={n ? T.STRIP(n, T.WHERE[kind]) : undefined}
-          className={`pf-press inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium transition-colors ${n
-            ? (only ? 'border-crit bg-crit text-white' : 'border-crit/30 bg-crit-soft/60 text-crit hover:bg-crit-soft')
-            : 'border-line text-ink-400 hover:bg-alt hover:text-ink-600'}`}>
-          {n ? <AlertTriangle className="size-3.5" /> : <CheckCircle2 className="size-3.5" />}
-          {n ? T.CHIP(n) : (last ? T.LAST(last) : T.NEVER)}
+          className={`pf-press inline-flex h-8 items-center gap-2 rounded-full pl-1 pr-2.5 text-[12px] font-semibold shadow-sm transition-all duration-200 ${n
+            ? (only ? 'bg-gradient-to-r from-crit to-rose-500 text-white ring-2 ring-crit/30' : 'bg-gradient-to-r from-crit-soft to-rose-50 text-crit ring-1 ring-crit/25 hover:ring-crit/50 dark:to-crit-soft')
+            : 'bg-ok-soft pl-2.5 text-ok ring-1 ring-ok/25'}`}>
+          {n > 0 && <span className={`tnum rounded-full px-2 py-0.5 text-[11.5px] ${only ? 'bg-white/25 text-white' : 'bg-crit text-white'}`}>{n}</span>}
+          {n ? T.CHIP_LABEL : <><CheckCircle2 className="size-3.5" />{last ? T.LAST(last) : T.NEVER}</>}
           <ChevronDown className={`size-3.5 transition-transform duration-200 ${pop.open ? 'rotate-180' : ''}`} />
         </button>
         {pop.open && (
-          <Pop leaving={pop.leaving} className="!left-auto right-0 w-80 p-3 text-[12.5px]">
-            {n > 0 && <p className="text-ink-900">{T.STRIP(n, T.WHERE[kind])}</p>}
-            {n > 0 && (
-              <button type="button" onClick={() => { toggleOnly(); pop.close() }}
-                className="mt-2 w-full rounded-md border border-crit/30 px-2 py-1.5 text-left font-medium text-crit transition-colors hover:bg-crit-soft">
-                {only ? T.SHOW_ALL : T.SHOW_ONLY}
-              </button>
-            )}
-            <div className={`${n ? 'mt-3 border-t border-line pt-2' : ''} flex items-center justify-between gap-2 text-ink-400`}>
-              <span>{last ? T.LAST(last) : T.NEVER}{st.data?.lastRun.error ? ` · ${st.data.lastRun.error}` : ''}{blocked && st.data?.button.nextAt ? ` · ${T.NEXT_AT(istDateTime(st.data.button.nextAt))}` : ''}</span>
-              {canEdit && (
-                <span title={T.CHECK_HINT}>
-                  <Button disabled={running || blocked} onClick={() => check.mutate()} icon={<RefreshCw className={`size-3.5 ${running ? 'animate-spin' : ''}`} />}>
-                    {running ? T.CHECKING : T.CHECK_NOW}
-                  </Button>
-                </span>
-              )}
+          <Pop leaving={pop.leaving} className="w-[340px] overflow-hidden !p-0 text-[12.5px]">
+            <div className={`flex items-center gap-3 px-4 py-3 text-white ${n ? 'bg-gradient-to-br from-crit via-rose-500 to-orange-400' : 'bg-gradient-to-br from-ok to-emerald-400'}`}>
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-white/20">
+                {n ? <AlertTriangle className="size-5" /> : <CheckCircle2 className="size-5" />}
+              </span>
+              <div className="min-w-0">
+                <div className="tnum text-[22px] font-bold leading-none">{n ? n : '0'}</div>
+                <div className="mt-1 text-[12px] font-medium text-white/90">{n ? T.CARD_TITLE : T.CARD_CLEAR}</div>
+              </div>
             </div>
-            {note && <p className="mt-2 text-ink-600">{note}</p>}
+            <div className="space-y-3 px-4 py-3">
+              {n > 0 && <p className="leading-relaxed text-ink-600">{T.CARD_WHAT(T.WHERE[kind])}</p>}
+              <div className="flex flex-wrap gap-2">
+                {n > 0 && (
+                  <button type="button" onClick={() => { toggleOnly(); pop.close() }}
+                    className={`pf-press inline-flex h-8 items-center gap-1.5 rounded-[var(--radius)] px-3 font-semibold transition-colors ${only ? 'border border-line text-ink-900 hover:bg-alt' : 'bg-crit text-white hover:bg-crit/90'}`}>
+                    <Filter className="size-3.5" />{only ? T.SHOW_ALL : T.SHOW_ONLY}
+                  </button>
+                )}
+                {canEdit && (
+                  <span title={T.CHECK_HINT}>
+                    <button type="button" disabled={running || blocked} onClick={() => check.mutate()}
+                      className="pf-press inline-flex h-8 items-center gap-1.5 rounded-[var(--radius)] border border-info/40 bg-info-soft px-3 font-semibold text-info transition-colors hover:bg-info-soft/70 disabled:opacity-50">
+                      <RefreshCw className={`size-3.5 ${running ? 'animate-spin' : ''}`} />{running ? T.CHECKING : T.CHECK_NOW}
+                    </button>
+                  </span>
+                )}
+              </div>
+              {note && <p className="rounded-md bg-alt px-2 py-1.5 text-ink-600">{note}</p>}
+            </div>
+            <div className="flex items-center gap-1.5 border-t border-line bg-alt/60 px-4 py-2 text-[11.5px] text-ink-400">
+              <Clock className="size-3.5" />
+              <span>{last ? T.LAST(last) : T.NEVER}{st.data?.lastRun.error ? ` · ${st.data.lastRun.error}` : ''}{blocked && st.data?.button.nextAt ? ` · ${T.NEXT_AT(istDateTime(st.data.button.nextAt))}` : ''}</span>
+            </div>
           </Pop>
         )}
       </div>
@@ -256,7 +272,7 @@ export function OutsideBulkBar({ findings, canEdit, onDone, compact = false }: {
   const n = Math.min(findings.length, T.BULK_MAX)
   if (compact) {
     return (
-      <div ref={pop.ref} className="relative">
+      <div ref={pop.ref} className="relative z-[42]">
         <button type="button" onClick={pop.toggle}
           className="pf-press inline-flex h-8 items-center gap-1.5 rounded-full border border-crit/30 bg-crit-soft/60 px-3 text-[12px] font-medium text-crit transition-colors hover:bg-crit-soft">
           <AlertTriangle className="size-3.5" />{T.BULK_CHIP(findings.length)}
