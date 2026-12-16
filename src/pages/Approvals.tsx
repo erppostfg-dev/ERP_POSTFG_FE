@@ -24,6 +24,7 @@ import { oneOf, useUrlParam } from '../lib/urlState'
 import { fmtDate, type ColKind } from '../lib/ops'
 import { useOutsideGuard } from './ops/useOutsideGuard'
 import MarginApprovals from './MarginApprovals'
+import { SO_TEXT } from '../constants/poReview'
 import { errorText } from '../lib/friendlyError'
 
 /*
@@ -53,7 +54,7 @@ const who = (p: { name: string | null; email: string | null } | null) => p?.name
 const toRow = (a: ApprovalItem): Row => ({
   id: a.id, poNumber: a.poNumber ?? '—', channel: a.channel ?? '—',
   // "From review · Reopened (was: <reason>)" when it was submitted after a reopen from Rejected (2026-11-03)
-  kind: `${APPROVAL_KIND_LABEL[a.kind] ?? a.kind}${a.reopened ? ` · Reopened${a.reopened.rejectedReason ? ` (was: ${a.reopened.rejectedReason})` : ''}` : ''}`,
+  kind: `${APPROVAL_KIND_LABEL[a.kind] ?? a.kind}${a.repunch ? ` ${a.repunch.fromCode} → ${a.repunch.toCode} (${a.repunch.reason})` : ''}${a.cancel ? ` ${a.cancel.fromCode} (${a.cancel.status})` : ''}${a.reopened ? ` · Reopened${a.reopened.rejectedReason ? ` (was: ${a.reopened.rejectedReason})` : ''}` : ''}`,
   fixed: fixedText(a),
   submittedBy: who(a.submittedBy), submittedAt: istDateTime(a.submittedAt), decidedBy: who(a.decidedBy), decidedAt: istDateTime(a.decidedAt),
   saleOrder: a.saleOrderCode ?? '—', reason: a.decisionRemark ?? '—', item: a,
@@ -165,6 +166,8 @@ function PoReviewApprovals({ switcher }: { switcher: ReactNode }) {
   const needRows = useCallback((n: number) => { if (rows.length < n && hasNextPage && !isFetching) void fetchNextPage() }, [rows.length, hasNextPage, isFetching, fetchNextPage])
   const counts = first?.meta.counts ?? {}
   const canDecide = first?.meta.canDecide ?? false
+  // sale order cancel / re-punch: the COPT team too (2026-12-16)
+  const canDecideSo = first?.meta.canDecideSo ?? canDecide
   const options = first?.meta.filterOptions
   const filterDefs: FilterDef[] = useMemo(() => [
     { key: APPROVAL_FILTER.CHANNEL, label: 'Channel', type: 'multi', options: options?.channels ?? [] },
@@ -198,7 +201,7 @@ function PoReviewApprovals({ switcher }: { switcher: ReactNode }) {
           className={`inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border px-3 text-[13px] font-medium ${filtersOpen || countActive(filters) ? 'border-primary text-primary' : 'border-line text-ink-900 hover:bg-alt'}`}>
           Filters{countActive(filters) > 0 && <span className="rounded-full bg-primary px-1.5 text-[10.5px] font-semibold text-white">{countActive(filters)}</span>}
         </button>
-        {!canDecide && first && <span className="text-[12px] text-ink-600">{APPROVAL_TEXT.VIEW_ONLY}</span>}
+        {!canDecide && !canDecideSo && first && <span className="text-[12px] text-ink-600">{APPROVAL_TEXT.VIEW_ONLY}</span>}
         {canTick && tickedNow.size > 0 && (
           <div className="ml-auto flex items-center gap-2">
             <button onClick={() => setTicked(new Set())} className="text-[12.5px] text-ink-600 hover:text-ink-900">Clear ({tickedNow.size})</button>
@@ -218,7 +221,7 @@ function PoReviewApprovals({ switcher }: { switcher: ReactNode }) {
           <DataGrid pageSizeKey="approvals" cols={COLS[tab]} rows={list.isPending ? [] : rows} rowKey={(r) => r.id} onRowClick={(r) => setSel(r.id)} pageSize={25}
             totalRows={list.isPending ? undefined : total} onNeedRows={needRows}
             rowMenu={(r) => [{ label: 'Open', onClick: () => setSel(r.id) }]}
-            rowClass={(r) => (r.item.kind === APPROVAL_KIND.MASTER_UPDATE ? 'bg-warn-soft/40' : '')}
+            rowClass={(r) => (r.item.kind === APPROVAL_KIND.MASTER_UPDATE ? 'bg-warn-soft/40' : r.item.kind === APPROVAL_KIND.REPUNCH ? 'bg-info-soft/40' : r.item.kind === APPROVAL_KIND.CANCEL ? 'bg-crit-soft/30' : '')}
             selected={canTick ? tickedNow : undefined} onSelectedChange={canTick ? setTicked : undefined} />
           {list.isPending && <p className="mt-2 text-[12.5px] text-ink-400">Loading…</p>}
         </div>
@@ -228,7 +231,7 @@ function PoReviewApprovals({ switcher }: { switcher: ReactNode }) {
           onDone={(n) => { setNotice(n); setBulk(null); setTicked(new Set()); refresh() }} />
       )}
       {sel && (
-        <ApprovalDrawer id={sel} canDecide={canDecide} onClose={() => setSel(null)}
+        <ApprovalDrawer id={sel} canDecide={canDecide} canDecideSo={canDecideSo} onClose={() => setSel(null)}
           onDone={(n) => { setNotice(n); setSel(null); refresh() }} />
       )}
     </div>
@@ -335,8 +338,8 @@ function OldNew({ from, to, fmt = shown }: { from: unknown; to: unknown; fmt?: (
   )
 }
 
-function ApprovalDrawer({ id, canDecide, onClose, onDone }: {
-  id: string; canDecide: boolean; onClose: () => void; onDone: (n: { tone: 'ok' | 'warn'; text: string }) => void
+function ApprovalDrawer({ id, canDecide: canDecideOther, canDecideSo, onClose, onDone }: {
+  id: string; canDecide: boolean; canDecideSo: boolean; onClose: () => void; onDone: (n: { tone: 'ok' | 'warn'; text: string }) => void
 }) {
   const d = useQuery({ queryKey: ['approvals', 'one', id], queryFn: ({ signal }) => getApproval(id, signal) })
   const [mode, setMode] = useState<'none' | 'reject'>('none')
@@ -345,6 +348,8 @@ function ApprovalDrawer({ id, canDecide, onClose, onDone }: {
   const [error, setError] = useState<string | null>(null)
   const a = d.data
   const pending = a?.status === APPROVAL_STATUS.PENDING
+  const soKind = a?.kind === APPROVAL_KIND.REPUNCH || a?.kind === APPROVAL_KIND.CANCEL
+  const canDecide = soKind ? canDecideSo : canDecideOther
 
   const act = (run: () => Promise<{ tone: 'ok' | 'warn'; text: string }>) => {
     setBusy(true)
@@ -363,7 +368,7 @@ function ApprovalDrawer({ id, canDecide, onClose, onDone }: {
   const outsideGuard = useOutsideGuard()
   const approve = () => void outsideGuard.guard(a ? [a.uploadId] : [], 'approve', async () => act(async () => {
     const r = await approveSubmission(id, remark.trim() || undefined)
-    return { tone: 'ok', text: APPROVAL_TEXT.APPROVED(po, r.saleOrderCode) }
+    return { tone: 'ok', text: a?.kind === APPROVAL_KIND.CANCEL ? SO_TEXT.CANCEL_APPROVED(po, r.saleOrderCode ?? '') : APPROVAL_TEXT.APPROVED(po, r.saleOrderCode) }
   }))
   const reject = () => act(async () => {
     await rejectSubmission(id, remark.trim())
@@ -466,8 +471,36 @@ function ApprovalBody({ a }: { a: ApprovalDetail }) {
         <div className="mt-2 text-[11.5px] text-ink-400">From {r.upload.emailFrom ?? r.upload.source} · {r.upload.fileName}</div>
       </Section>
 
-      <Section title="What the reviewer changed">
-        {!fixes || (!fixes.location && !fixes.lines.length) ? <p className="text-[12.5px] text-ink-400">No field changed (issues accepted only).</p> : (
+      {fixes?.cancel && (
+        <Section title={APPROVAL_KIND_LABEL.cancel}>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
+            <Info label="Sale order code" value={fixes.cancel.fromCode} mono />
+            <Info label="Cancel status" value={fixes.cancel.status} />
+            <Info label="In Uniware" value={fixes.cancel.uniwareStatus ?? 'Not seen'} />
+          </div>
+          {fixes.cancel.note && <div className="mt-2 flex items-start gap-1.5 text-[12.5px] text-ink-600"><MessageSquareText className="mt-0.5 size-3.5 shrink-0" />{fixes.cancel.note}</div>}
+          <p className="mt-2 text-[12px] text-ink-600">{SO_TEXT.CANCEL_HINT}</p>
+        </Section>
+      )}
+      {fixes?.repunch && (
+        <Section title={APPROVAL_KIND_LABEL.repunch}>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
+            <Info label="Sale order code" value={<OldNew from={fixes.repunch.fromCode} to={fixes.repunch.toCode} />} mono />
+            <Info label="Reason" value={fixes.repunch.reasonLabel} />
+            <Info label="Lines removed" value={String(fixes.repunch.removedLines.length)} />
+            <Info label="Verification" value={fixes.repunch.codeOnly ? 'Kept (code only)' : 'Again after approval'} />
+          </div>
+          {fixes.repunch.note && <div className="mt-2 flex items-start gap-1.5 text-[12.5px] text-ink-600"><MessageSquareText className="mt-0.5 size-3.5 shrink-0" />{fixes.repunch.note}</div>}
+          {fixes.repunch.removedLines.length > 0 && (
+            <ul className="mt-2 list-disc space-y-0.5 pl-5 text-[12.5px] text-crit">
+              {fixes.repunch.removedLines.map((l) => <li key={l.lineNo}>Line {l.lineNo} removed: <span className="font-mono">{l.channelSku}</span> {l.description}</li>)}
+            </ul>
+          )}
+        </Section>
+      )}
+
+      <Section title={fixes?.repunch ? 'What changes in the sale order' : 'What the reviewer changed'}>
+        {!fixes || (!fixes.location && !fixes.lines.length) ? <p className="text-[12.5px] text-ink-400">{fixes?.repunch ? 'No line or location changed (new code only).' : 'No field changed (issues accepted only).'}</p> : (
           <div className="overflow-hidden rounded-[var(--radius)] border border-line">
             <table className="w-full text-[12.5px]">
               <thead className="bg-alt"><tr>{['Where', 'Field', 'Change'].map((h) => <th key={h} className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-ink-600">{h}</th>)}</tr></thead>

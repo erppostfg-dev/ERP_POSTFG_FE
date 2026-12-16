@@ -40,6 +40,12 @@ export type PoReviewItem = {
   rejection?: { by: string | null; byEmail: string | null; at: string | null; reason: string | null; from: 'review' | 'approval' } | null
   /** Processed POs (2026-11-03): the verification state comes with the list (no separate call with every id). */
   verify?: { state: string; required: boolean; by: string | null; at: string | null; remark: string | null } | null
+  /** Processed POs (2026-11-03): the re-punch request waiting for approval (its submission id), else null. */
+  repunchPending?: string | null
+  /** Cancel / re-punch from POST FG (2026-12-16): the newest record (closed, or the old code waiting for its Uniware cancel). */
+  soAction?: SoRecord | null
+  /** Uniware says the current sale order is CANCELLED (cancelled there, outside POST FG). */
+  uniwareCancelled?: { code: string; seenAt: string | null } | null
   /** Reopened after a rejection (2026-11-03): the latest reopen and the rejection it undid; null = never. */
   reopened?: { at: string; remark: string; rejectedReason: string | null; rejectedFrom: string | null; times: number } | null
   /** 2026-11-25: a Uniware order punched outside POST_FG for this PO (In Review / Rejected / Processed not uploaded); null = none. */
@@ -367,3 +373,72 @@ export const bulkReopenRejected = (uploadIds: string[], remark: string) =>
 /** Read again, no OCR (2026-11-04): POs in review / failed rebuilt from their stored OCR output with today's reader. */
 export const bulkRereadUploads = (uploadIds: string[]) =>
   api<BulkEndedResult[]>(`${PO_REVIEW_ENDPOINT}/bulk-reread`, { method: 'POST', body: JSON.stringify({ uploadIds }) })
+/*
+ * Re-punch a processed PO's sale order (2026-11-03): GET /po-review/:id/repunch (the sale order now, the next code,
+ * history), POST .../repunch/check (what the edits give, nothing saved), POST .../repunch (-> Approvals, kind repunch).
+ */
+export type RepunchLine = {
+  lineNo: string; channelSkuCode: string; description: string; pepCode: string; punchCode: string; skuName: string
+  qty: number | ''; rate: number | ''; mrp: number | ''; lineValue: number | ''; removed: boolean
+}
+export type RepunchIssue = { type: string; field: string | null; lineNo: string | null; message: string; canAccept: boolean; accepted: boolean }
+export type RepunchResult = {
+  location: PoReviewLocation | null
+  lines: RepunchLine[]
+  totals: { poValue: number | ''; ourValue: number | ''; difference: number | '' }
+  issues: RepunchIssue[]
+}
+/** Cancel / re-punch of a sale order from POST FG (2026-12-16): the old code's Uniware cancel (uniware_cancels). */
+export type SoRecord = {
+  id: string; action: 'cancel' | 'repunch'; status: 'queued' | 'cancelling' | 'by_hand' | 'cancelled' | 'not_needed'
+  how: 'api' | 'seen_in_uniware' | 'ticked_by_hand' | null; code: string; newCode: string | null; error: string | null
+  requestedAt: string; cancelledAt: string | null
+}
+/** Settings > Sale orders (2026-12-16): Re-punch / Cancel on-off and whether each needs approval (B2B + bulk). */
+export type SoSettingKey = 'repunchEnabled' | 'repunchApproval' | 'cancelEnabled' | 'cancelApproval'
+export type SoSettings = Record<SoSettingKey, boolean> & {
+  updatedBy: string | null; updatedAt: string | null; history: { field: SoSettingKey; to: boolean; by: string; at: string }[]
+}
+export const getSoSettings = (signal?: AbortSignal) => api<SoSettings>(`${PO_REVIEW_ENDPOINT}/so-settings`, { signal })
+export const saveSoSettings = (body: Partial<Record<SoSettingKey, boolean>>) =>
+  api<SoSettings>(`${PO_REVIEW_ENDPOINT}/so-settings`, { method: 'PUT', body: JSON.stringify(body) })
+export type RepunchView = RepunchResult & {
+  settings?: SoSettings
+  uploadId: string; poNumber: string | null; channel: string | null; fileName: string; fileType: string | null
+  currentCode: string; nextCode: string; attempt: number; max: number
+  blocked: { code: string; message: string } | null
+  /** 2026-12-16: why a cancel is not possible now (null = it is); Uniware's last word; PO Overview cancel statuses; bulk = code only. */
+  cancelBlocked: { code: string; message: string } | null
+  uniware: { seen: boolean; status: string | null; cancelled: boolean; dispatched: boolean }
+  cancelStatuses: string[]
+  bulk: boolean
+  pendingSubmissionId: string | null
+  reasons: { value: string; label: string }[]
+  locations: PoReviewLocation[]
+  skuOptions: PoReviewSkuOption[]
+  history: { submissionId: string; action?: 'cancel' | 'repunch'; status: string; fromCode: string; toCode: string; reason: string; note: string | null; by: string | null; at: string; decidedBy: string | null; decidedAt: string | null; remark: string | null }[]
+}
+export type RepunchChange = { field: string; from: unknown; to: unknown }
+export type RepunchCheck = RepunchResult & {
+  nextCode: string
+  changes: { location: { from: string | null; to: string | null } | null; lines: { lineNo: string; channelSku: string | null; description: string | null; changes: RepunchChange[] }[]; removed: RepunchLine[] }
+}
+export type RepunchBody = {
+  reason: string
+  note?: string
+  location?: { detailsChannelId: string }
+  lines?: { lineNo: string; pepCode?: string; qty?: number; rate?: number; mrp?: number }[]
+  removeLines?: string[]
+  accept?: { type: string; lineNo: string | null; field: string | null; remark: string }[]
+}
+export const getRepunch = (uploadId: string, signal?: AbortSignal) => api<RepunchView>(`${one(uploadId)}/repunch`, { signal })
+export const checkRepunch = (uploadId: string, body: RepunchBody) =>
+  api<RepunchCheck>(`${one(uploadId)}/repunch/check`, { method: 'POST', body: JSON.stringify(body) })
+export const requestRepunch = (uploadId: string, body: RepunchBody) =>
+  api<{ status: string; submissionId: string; nextCode: string; direct?: boolean; saleOrderCode?: string }>(`${one(uploadId)}/repunch`, { method: 'POST', body: JSON.stringify(body) })
+/** POST /po-review/:id/cancel (2026-12-16): ask to cancel the sale order with a PO Overview cancel status -> Approvals. */
+export const requestSoCancel = (uploadId: string, body: { status: string; note?: string }) =>
+  api<{ status: string; submissionId: string; direct?: boolean; saleOrderCode?: string }>(`${one(uploadId)}/cancel`, { method: 'POST', body: JSON.stringify(body) })
+/** POST /po-review/so-cancels/:id/cancelled-by-hand: the old code was cancelled in Uniware by hand (COPT / admin / developer). */
+export const soCancelledByHand = (id: string) =>
+  api<{ id: string; saleOrderCode: string; newCode: string | null; status: string }>(`${PO_REVIEW_ENDPOINT}/so-cancels/${encodeURIComponent(id)}/cancelled-by-hand`, { method: 'POST' })

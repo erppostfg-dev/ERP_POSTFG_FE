@@ -34,18 +34,22 @@ import { VERIFY_STATE, VERIFY_TEXT, VERIFY_UPLOAD, type VerifyState } from '../.
 import { chunks, matchVerified, type VerifyMatch } from '../../lib/verifyUpload'
 import { sheetTables } from '../../lib/fileTables'
 import { VerifyPanel } from './VerifyPanel'
+import { RepunchPanel } from './RepunchPanel'
 import { ManualUpload } from './ManualUpload'
 import { PoIssues } from './PoIssues'
 import { PO_ISSUES_TEXT } from '../../constants/poIssues'
 import { PriceDifferences } from './PriceDifferences'
 import { PRICE_DIFF_TEXT } from '../../constants/priceDifferences'
 import { RejectedFailed } from './RejectedFailed'
-import { ENDED_TEXT } from '../../constants/poReview'
+import { ENDED_TEXT, REPUNCH_TEXT, SO_TEXT } from '../../constants/poReview'
+import { SO_CHIP, SO_CHIP_BTN, SO_TICK_BTN, canDecideSo, soButtonLabel, soWaiting, useSoSettings } from '../../lib/soActions'
+import { soCancelledByHand, type SoRecord } from '../../api/poReview'
 import { useQuery } from '@tanstack/react-query'
 import { BulkOrdersTab } from './BulkOrdersTab'
 import { listTeamBulkOrders } from '../../api/bulkOrders'
 import { BULK_TEXT, BULK_TYPES } from '../../constants/bulkOrders'
 import { errorText } from '../../lib/friendlyError'
+import { CheckCheck, RotateCcw } from 'lucide-react'
 
 // PO issues (2026-10-29): moved here from Users & Roles, for everyone who can open this page
 // Price differences (2026-10-30): lines kept at our price, to tell the channel
@@ -112,6 +116,11 @@ type ProcessedRow = {
   verify?: VerifyStateItem; check: string
   /** 2026-11-25: already in Uniware under another code (punched outside POST_FG); inUniware Yes / No for the filter. */
   outside: OutsideFinding | null; inUniware: string
+  /** A re-punch of the sale order waiting for approval (submission id), else null (2026-11-03). */
+  repunchPending: string | null
+  /** 2026-12-16: cancel / re-punch record + Uniware says the current code is CANCELLED. */
+  soAction: SoRecord | null
+  uniwareCancelled: { code: string; seenAt: string | null } | null
 }
 
 const PCOLS: [string, keyof ProcessedRow, ColKind][] = [
@@ -137,7 +146,7 @@ const toRow = (r: PoReviewItem): ProcessedRow => ({
   handoff: handoffOf(r), uniware: UNIWARE_STATE_LABEL[stateOf(handoffOf(r))], waitingDays: daysWaiting(handoffOf(r)),
   id: r.uploadId, poNumber: r.poNumber ?? '', channel: r.channel ?? '', brand: r.brand ?? '', poDate: r.poDate ?? '', processedAt: istDateTime(r.completedAt), processedIso: r.completedAt ?? '',
   lines: r.lines, units: r.units, value: r.poValue, saleOrder: r.saleOrderCode ?? '', source: SOURCE_LABELS[r.source] ?? r.source, file: r.fileName, sourceKey: r.source, subject: r.subject,
-  check: '',
+  check: '', repunchPending: r.repunchPending ?? null, soAction: r.soAction ?? null, uniwareCancelled: r.uniwareCancelled ?? null,
   outside: r.uniwareOutside ?? null, inUniware: inUniwareOf(r.uniwareOutside),
 })
 
@@ -156,6 +165,7 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
   // Verification (2026-10-22): states of the loaded POs; `required` false = the check is switched off on the server.
   // 2026-11-03: they come with the Processed list itself (item.verify), no separate GET /po-verify?uploadIds=<all>.
   const [verifyOpen, setVerifyOpen] = useState<string | null>(null)
+  const [repunchOpen, setRepunchOpen] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
   // 2026-12-09: a window of days from the server (PROCESSED_WINDOW; ?window=), widened to an older PO Date filter;
   // whole list once, then a live change fetches only the POs that changed (useReviewList, newest first)
@@ -182,6 +192,8 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
   const [note, setNote] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null)
   const [bulkBusy, setBulkBusy] = useState(false)
   const done = (text: string) => { setNote({ tone: 'ok', text }); setReload((n) => n + 1) }
+  const auth = useAuth()
+  const mayDecideSo = canDecideSo('user' in auth ? auth.user : undefined)
   const fail = (text: string) => setNote({ tone: 'err', text })
   const rows = useMemo(() => baseRows.map((r) => {
     const v = verify.items.get(r.id)
@@ -493,9 +505,12 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
               sortValue: (r) => (stateOf(r.handoff) === UNIWARE_STATE.UPLOADED ? -1 : r.waitingDays * 2 + (stateOf(r.handoff) === UNIWARE_STATE.PENDING ? 1 : 0)),
               sortHint: UNIWARE_TEXT.SORT_HINT,
             },
+            // Re-punch (2026-11-03): Uniware refused the sale order -> new code (+ edits) through Approvals
+            { label: SO_TEXT.COLUMN, render: (r: ProcessedRow) => <RepunchCell row={r} canEdit={canEdit} canDecide={mayDecideSo} onOpen={() => setRepunchOpen(r.id)} onDone={done} onFail={fail} /> },
           ]} />
       )}
       {verifyOpen && <VerifyPanel uploadId={verifyOpen} canEdit={canEdit} onClose={() => setVerifyOpen(null)} onDone={done} />}
+      {repunchOpen && <RepunchPanel uploadId={repunchOpen} canEdit={canEdit} onClose={() => setRepunchOpen(null)} onDone={done} />}
     </div>
   )
 }
@@ -526,6 +541,57 @@ function CheckCell({ row, canEdit, onOpen }: { row: ProcessedRow; canEdit: boole
   return (
     <button type="button" onClick={onOpen} title={VERIFY_TEXT.CLICK_TO(action)} className={`${CHIP} bg-warn-soft text-warn`}>
       <AlertTriangle className="size-3" />{VERIFY_TEXT.TO_VERIFY}<ArrowRight className="size-3" />
+    </button>
+  )
+}
+
+/**
+ * Sale order actions (2026-12-16): waiting for approval (amber); cancelled from POST FG (closed); re-punched with the old
+ * code waiting for its Uniware cancel (COPT ticks "Cancelled in Uniware"); else Cancel / Re-punch for editors, with a
+ * red "Cancelled in Uniware" when Uniware says so.
+ */
+function RepunchCell({ row, canEdit, canDecide, onOpen, onDone, onFail }: {
+  row: ProcessedRow; canEdit: boolean; canDecide: boolean; onOpen: () => void; onDone: (text: string) => void; onFail: (text: string) => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const label = soButtonLabel(useSoSettings().data)
+  const so = row.soAction
+  // One chip per state, the same height as the Check column's (2026-12-16 polish: blend with the table).
+  if (row.repunchPending) {
+    return (
+      <button type="button" onClick={onOpen} title={`${REPUNCH_TEXT.WAITING_HINT} · ${VERIFY_TEXT.VIEW}`} className={`${SO_CHIP_BTN} bg-warn-soft text-warn`}>
+        <RotateCcw className="size-3" />{REPUNCH_TEXT.WAITING}
+      </button>
+    )
+  }
+  if (so?.action === 'cancel') return <span title={SO_TEXT.CLOSED_HINT(so.code)} className={`${SO_CHIP} bg-slate-100 text-slate-600`}>{SO_TEXT.CLOSED}</span>
+  if (soWaiting(so)) {
+    const handDone = () => {
+      if (!window.confirm(SO_TEXT.HAND_DONE_CONFIRM(so.code))) return
+      setBusy(true)
+      soCancelledByHand(so.id).then(() => onDone(SO_TEXT.HAND_DONE_OK(so.code)), (e: unknown) => onFail(e instanceof Error ? e.message : String(e))).finally(() => setBusy(false))
+    }
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        <span title={so.error ?? SO_TEXT.WAITING_CANCEL_HINT(so.code, so.newCode)} className={`${SO_CHIP} bg-warn-soft text-warn`}>{SO_TEXT.WAITING_CANCEL}</span>
+        {canDecide && (
+          <button type="button" onClick={handDone} disabled={busy} title={SO_TEXT.HAND_DONE} aria-label={SO_TEXT.HAND_DONE} className={SO_TICK_BTN}><CheckCheck className="size-3.5" /></button>
+        )}
+      </span>
+    )
+  }
+  // Settings > Sale orders: both switched off = no button (the states above still show)
+  const may = canEdit && !!row.saleOrder && !!label
+  if (row.uniwareCancelled) {
+    const hint = SO_TEXT.UNIWARE_CANCELLED_HINT(row.uniwareCancelled.code)
+    return may
+      ? <button type="button" onClick={onOpen} title={hint} className={`${SO_CHIP_BTN} bg-crit-soft text-crit`}>{SO_TEXT.UNIWARE_CANCELLED}<ArrowRight className="size-3" /></button>
+      : <span title={hint} className={`${SO_CHIP} bg-crit-soft text-crit`}>{SO_TEXT.UNIWARE_CANCELLED}</span>
+  }
+  if (!may) return <span className="text-ink-400">—</span>
+  return (
+    <button type="button" onClick={onOpen} title={SO_TEXT.BUTTON_HINT} className={`${SO_CHIP_BTN} bg-alt text-ink-600 hover:text-primary`}>
+      <RotateCcw className="size-3" />{label}
     </button>
   )
 }
