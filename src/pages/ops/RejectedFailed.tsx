@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useReviewList } from '../../lib/useReviewList'
-import { AlertTriangle, ArrowRight, Ban, Check, RotateCcw, X } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Ban, RotateCcw } from 'lucide-react'
 import { Badge, Button, Drawer, PillToggle } from '../../components/ui'
 import { DataGrid, FilterChips, FilterPanel, SectionToolbar, exportRows, useSection, type FilterDef } from '../../components/kit'
 import { Reveal } from '../../components/shell'
+import { ActionBar, BarWarn, FloatingNote } from '../../components/ActionBar'
 import { bulkDismissFailed, bulkReopenRejected, bulkRereadUploads, bulkRetryFailed, getRejection, reopenPo, type BulkEndedResult, type PoReviewItem } from '../../api/poReview'
 import { BULK_ENDED_TEXT as B, ENDED_TEXT, FAIL_STEP_HINT, FAIL_STEP_LABEL, FIX_FIELD_LABEL, ISSUE_LABELS, PO_REVIEW_REMARK_MAX, PO_STATUS, REJECTED_FROM_LABEL, SOURCE_LABELS } from '../../constants/poReview'
 import { inputCls } from '../../components/kit'
@@ -129,12 +130,7 @@ export function RejectedFailed({ liveTick, canEdit }: { liveTick: number; canEdi
         ]} />
         <span className="text-[12.5px] text-ink-600">{view === 'rejected' ? `${ENDED_TEXT.REJECTED_SUB} ${ENDED_TEXT.OPEN_HINT}` : ENDED_TEXT.FAILED_SUB}</span>
       </div>
-      {notice && (
-        <div className="pf-tab-in flex items-start gap-2 rounded-[var(--radius)] bg-ok-soft px-3 py-2 text-[12.5px] text-ok">
-          <Check className="mt-0.5 size-4 shrink-0" /><span className="flex-1">{notice}</span>
-          <button onClick={() => setNotice('')}><X className="size-4" /></button>
-        </div>
-      )}
+      <FloatingNote text={notice} onClose={() => setNotice('')} />
       {view === 'failed' && tags.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {tags.map(([tag, n]) => {
@@ -152,37 +148,35 @@ export function RejectedFailed({ liveTick, canEdit }: { liveTick: number; canEdi
         activeFilters={s.active} entity={view === 'rejected' ? 'rejected POs' : 'failed POs'} onExport={(ext) => exportRows(`${view}-pos`, ext, COLS[view], s.filtered)} />
       <Reveal open={s.open}><FilterPanel defs={filters} value={s.filters} onApply={s.setFilters} onClose={() => s.setOpen(false)} /></Reveal>
       {view === 'rejected' && <OutsideStrip kind="rejected" filters={s.filters} setFilters={s.setFilters} canEdit={canEdit} liveTick={liveTick} />}
-      {view === 'rejected' && (
-        <OutsideBulkBar findings={rows.filter((r) => selected.has(r.id)).flatMap((r) => (r.item.uniwareOutside ? [r.item.uniwareOutside] : []))} canEdit={canEdit}
-          onDone={(m) => { setNotice(m); setSelected(new Set()); refresh() }} />
-      )}
       <FilterChips defs={filters} value={s.filters} onChange={s.setFilters} />
-      {canEdit && picked.length > 0 && (
-        <div className="pf-tab-in space-y-2 rounded-[var(--radius)] border border-primary/25 bg-primary-soft/30 px-3 py-2 text-[12.5px]">
-          <div className="flex flex-wrap items-center gap-2">
-            {view === 'failed' ? (
+      {canEdit && (
+        <ActionBar count={picked.length} onClear={() => { setSelected(new Set()); setAsk(null); setRemark('') }}>
+          {ask ? (
+            <>
+              <input value={remark} onChange={(e) => setRemark(e.target.value.slice(0, PO_REVIEW_REMARK_MAX))} placeholder={B.REMARK} className={`${inputCls} max-w-md`} />
+              <Button variant="primary" disabled={bulkBusy || !remark.trim()} onClick={() => void bulk(ask)}>{B.GO}</Button>
+              <Button disabled={bulkBusy} onClick={() => { setAsk(null); setRemark('') }}>{B.CANCEL}</Button>
+            
+            </>
+          ) : (
+            <>
+              {view === 'failed' ? (
               <>
                 <span title={B.RETRY_HINT}><Button variant="primary" disabled={bulkBusy} onClick={() => void bulk('retry')} icon={<RotateCcw className="size-3.5" />}>{B.RETRY(picked.length)}</Button></span>
                 <span title={B.REREAD_HINT}><Button disabled={bulkBusy} onClick={() => void bulk('reread')} icon={<RotateCcw className="size-3.5" />}>{B.REREAD(picked.length)}</Button></span>
                 <span title={B.DISMISS_HINT}><Button disabled={bulkBusy} onClick={() => setAsk('dismiss')} icon={<Ban className="size-3.5" />}>{B.DISMISS(picked.length)}</Button></span>
-                <span className="text-ink-600">{B.RETRY_HINT}</span>
               </>
             ) : (
               <>
                 <span title={B.REOPEN_HINT}><Button variant="primary" disabled={bulkBusy} onClick={() => setAsk('reopen')} icon={<RotateCcw className="size-3.5" />}>{B.REOPEN(picked.length)}</Button></span>
-                <span className="text-ink-600">{B.REOPEN_HINT}</span>
               </>
             )}
-          </div>
-          {ask && (
-            <div className="flex flex-wrap items-center gap-2">
-              <input value={remark} onChange={(e) => setRemark(e.target.value.slice(0, PO_REVIEW_REMARK_MAX))} placeholder={B.REMARK} className={`${inputCls} max-w-md`} />
-              <Button variant="primary" disabled={bulkBusy || !remark.trim()} onClick={() => void bulk(ask)}>{B.GO}</Button>
-              <Button disabled={bulkBusy} onClick={() => { setAsk(null); setRemark('') }}>{B.CANCEL}</Button>
-            </div>
+            </>
           )}
-          {bulkError && <p className="text-crit">{bulkError}</p>}
-        </div>
+          {bulkError && <BarWarn>{bulkError}</BarWarn>}
+          {view === 'rejected' && <OutsideBulkBar findings={rows.filter((r) => selected.has(r.id)).flatMap((r) => (r.item.uniwareOutside ? [r.item.uniwareOutside] : []))} canEdit={canEdit}
+          onDone={(m) => { setNotice(m); setSelected(new Set()); refresh() }} />}
+        </ActionBar>
       )}
       {q.isError ? (
         <div className="rounded-[var(--radius)] bg-crit-soft px-3 py-2 text-[12.5px] text-crit">
