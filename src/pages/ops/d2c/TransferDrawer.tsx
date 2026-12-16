@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ArrowRight, CalendarClock, Check, Circle, MessageSquarePlus, Pencil, Scissors, Send, XCircle } from 'lucide-react'
+import { ArrowRight, CalendarClock, Check, Circle, MessageSquarePlus, Pencil, RotateCcw, Scissors, Send, XCircle } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { Badge, Button, Drawer } from '../../../components/ui'
 import { getTransfer, type D2cDetail, type D2cInvoice, type D2cTimelineItem } from '../../../api/d2cTransfers'
@@ -57,9 +57,10 @@ function SoState({ d }: { d: D2cDetail }) {
   return <span className={d.soState === D2C_SO_STATE.CREATED ? 'text-ok' : 'text-warn'} title={d.soError ?? undefined}>{label}</span>
 }
 
-export function TransferDrawer({ uid, editor, onClose, onEdit, onCancel, onExpiry, onCreateSo, onCloseShort, onVariance }: {
+export function TransferDrawer({ uid, editor, onClose, onEdit, onCancel, onExpiry, onCreateSo, onCloseShort, onVariance, onRepunch }: {
   uid: string; editor: boolean; onClose: () => void; onEdit: (d: D2cDetail) => void; onCancel: (d: D2cDetail) => void; onExpiry: (d: D2cDetail) => void
   onCreateSo: (d: D2cDetail) => void; onCloseShort: (d: D2cDetail) => void; onVariance: (d: D2cDetail, i: D2cInvoice) => void
+  onRepunch: (d: D2cDetail) => void
 }) {
   const q = useQuery({ queryKey: [D2C_KEY, 'detail', uid], queryFn: ({ signal }) => getTransfer(uid, signal) })
   const d = q.data
@@ -72,6 +73,7 @@ export function TransferDrawer({ uid, editor, onClose, onEdit, onCancel, onExpir
         {d && editor && d.can.closeShort && <Button icon={<Scissors className="size-3.5" />} onClick={() => onCloseShort(d)}>Close short</Button>}
         {d && editor && d.can.edit && <Button icon={<Pencil className="size-3.5" />} onClick={() => onEdit(d)}>Edit</Button>}
         {d && editor && d.can.createSo && <Button variant="primary" icon={<Send className="size-3.5" />} onClick={() => onCreateSo(d)}>Create SO in Uniware</Button>}
+        {d && editor && d.can.repunchSo && <Button variant="primary" icon={<RotateCcw className="size-3.5" />} onClick={() => onRepunch(d)}>Punch again</Button>}
       </>}>
       {q.isPending && <div className="text-[13px] text-ink-400">Loading…</div>}
       {q.error && <div className="text-[13px] text-crit">Could not load the transfer: {q.error.message}</div>}
@@ -110,6 +112,8 @@ function Body({ d, editor, onExpiry, onVariance }: { d: D2cDetail; editor: boole
         </div>
       )}
       {d.editBlockedBecause && d.stage === D2C_STAGE.DRAFT && <div className="text-[12px] text-ink-600">Not editable now: {d.editBlockedBecause}</div>}
+      {d.can.repunchSo && <div className="rounded-[var(--radius)] border border-warn/30 bg-warn-soft px-3 py-2 text-[12.5px] text-warn">Sale order {d.soCode ?? ''} was cancelled in Uniware. Use <b>Punch again</b> to create a new sale order (same reference ID).</div>}
+      {d.repunchBlockedBecause && <div className="text-[12px] text-ink-600">Sale order cancelled in Uniware; cannot punch again: {d.repunchBlockedBecause}</div>}
 
       <div className="flex flex-wrap items-center gap-2 rounded-[var(--radius-card)] border border-line bg-canvas px-4 py-3 text-[14px]">
         <span className="font-mono font-semibold">{d.sender.code ?? '—'}</span>

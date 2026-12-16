@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { CheckCircle2, CircleAlert, Info, Loader2, XCircle } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Badge, Button, Modal } from '../../../components/ui'
-import { createSo, gateAllows, getSoJob, stockCheck, type D2cGate, type D2cSoJob, type D2cStockCheck } from '../../../api/d2cTransfers'
+import { createSo, gateAllows, getSoJob, repunchSo, stockCheck, type D2cGate, type D2cSoJob, type D2cStockCheck } from '../../../api/d2cTransfers'
 import { D2C_ERROR, D2C_SO_JOB_POLL_MS, D2C_SO_OUTCOME_LABEL, D2C_TEXT } from '../../../constants/d2cTransfers'
 import { D2C_KEY } from '../../../lib/liveTransfers'
 import { ErrorBox } from './bits'
@@ -24,7 +24,8 @@ type StockRow = D2cStockCheck['transfers'][number]
 const shortText = (t: StockRow) =>
   t.lines.filter((l) => l.short || l.shortOverall).map((l) => `${l.skuCode}: needs ${l.needed}, available ${l.available}${l.short ? '' : ' (short together)'}`).join('; ')
 
-export function CreateSoDialog({ targets, gate, onClose }: { targets: SoTarget[]; gate: D2cGate | undefined; onClose: () => void }) {
+/** repunch (2026-12-16): one transfer whose SO Uniware cancelled, sent again with a new SO code (no stock check). */
+export function CreateSoDialog({ targets, gate, onClose, repunch = false }: { targets: SoTarget[]; gate: D2cGate | undefined; onClose: () => void; repunch?: boolean }) {
   const qc = useQueryClient()
   const allowed = useMemo(() => targets.filter((t) => soAllowed(gate, t)), [targets, gate])
   const blocked = targets.filter((t) => !soAllowed(gate, t))
@@ -36,13 +37,13 @@ export function CreateSoDialog({ targets, gate, onClose }: { targets: SoTarget[]
 
   // 1. stock (read only), only of what may be sent
   useEffect(() => {
-    if (!allowed.length) return
+    if (!allowed.length || repunch) return
     let live = true
     stockCheck(allowed.map((t) => t.uid))
       .then((s) => { if (live) setStock(s) })
       .catch((e: unknown) => { if (live) setStockError(errorOf(e).message) })
     return () => { live = false }
-  }, [allowed])
+  }, [allowed, repunch])
 
   // 3. follow the job until it is done, then reload the lists
   useEffect(() => {
@@ -63,7 +64,7 @@ export function CreateSoDialog({ targets, gate, onClose }: { targets: SoTarget[]
     setError(null)
     try {
       const warnings = Object.fromEntries((stock?.transfers ?? []).filter((t) => t.short).map((t) => [t.uid, `Stock short at ${t.facility ?? '-'}: ${shortText(t)}`]))
-      setJob(await createSo(allowed.map((t) => t.uid), warnings))
+      setJob(repunch ? await repunchSo(allowed[0].uid) : await createSo(allowed.map((t) => t.uid), warnings))
     } catch (e) {
       setError(errorOf(e))
     } finally {
@@ -71,20 +72,21 @@ export function CreateSoDialog({ targets, gate, onClose }: { targets: SoTarget[]
     }
   }
 
-  const checking = allowed.length > 0 && !stock && !stockError
+  const checking = !repunch && allowed.length > 0 && !stock && !stockError
   const byUid = new Map((stock?.transfers ?? []).map((t) => [t.uid, t]))
   const results = new Map((job?.results ?? []).map((r) => [r.uid, r]))
   const shortCount = (stock?.transfers ?? []).filter((t) => t.short).length
   const running = !!job && !finished
-  const title = targets.length === 1 ? `Create SO in Uniware · ${targets[0].transferCode}` : `Create SO in Uniware · ${targets.length} transfers`
+  const title = repunch ? `Punch again in Uniware · ${targets[0].transferCode}`
+    : targets.length === 1 ? `Create SO in Uniware · ${targets[0].transferCode}` : `Create SO in Uniware · ${targets.length} transfers`
   return (
-    <Modal open wide onClose={onClose} title={title} sub={D2C_TEXT.CREATE_SO_HELP}
+    <Modal open wide onClose={onClose} title={title} sub={repunch ? D2C_TEXT.REPUNCH_HELP : D2C_TEXT.CREATE_SO_HELP}
       footer={job
         ? <Button variant="primary" disabled={running} onClick={onClose}>{running ? `Sending… ${job.done}/${job.total}` : 'Done'}</Button>
         : <>
           <Button onClick={onClose}>Close</Button>
           <Button variant="primary" disabled={!allowed.length || checking || sending} onClick={() => void send()}>
-            {sending ? 'Sending…' : shortCount ? `Create SO anyway (${allowed.length})` : `Create SO in Uniware (${allowed.length})`}
+            {sending ? 'Sending…' : repunch ? 'Punch again (new SO)' : shortCount ? `Create SO anyway (${allowed.length})` : `Create SO in Uniware (${allowed.length})`}
           </Button>
         </>}>
       <div className="space-y-3">
