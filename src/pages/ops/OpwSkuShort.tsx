@@ -145,7 +145,7 @@ function ShortList({ canEdit, onChanged }: { canEdit: boolean; onChanged: (virtu
       <OpwChipRow label={ST.WAREHOUSE} items={d.warehouses.map((w) => ({ key: w.code, label: w.code, count: w.count }))} value={scope.warehouses} onChange={scope.setWarehouses} allCount={all.length} />
       <div className="flex flex-wrap items-center gap-2">
         {pivot && <span className="text-[12px] text-ink-600">{PV.ONE_PER_ROW}</span>}
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={T.SEARCH} className={`${inputCls} ml-auto w-56`} />
+        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={T.SEARCH} className={`${inputCls} ml-auto max-w-[14rem]`} />
         <Button icon={<Download className="size-3.5" />} onClick={() => void exportRowsExcel(`open_po_working_sku_short_${win}_${d.today}`, exportCols, rows)}>Excel</Button>
       </div>
       {note && <OpwNote>{note}</OpwNote>}

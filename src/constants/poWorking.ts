@@ -329,6 +329,8 @@ export const OPW_DATE_TEXT = {
   EDITED: 'Edited',
   RESET: 'Reset to calculated',
   EDIT_HINT: 'Click to change the date',
+  SAVING: 'Saving…',
+  PICK_TODAY_OR_LATER: 'Enter a whole date, today or later (Enter saves, Esc cancels)',
   CALC: (d: string, by: string | null, at: string) => `Calculated: ${d}
 Edited by ${by ?? 'someone'} · ${new Date(at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
 Kept until the appointment changes`,

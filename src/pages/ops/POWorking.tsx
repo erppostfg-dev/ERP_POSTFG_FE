@@ -609,6 +609,7 @@ function DateCell({ r, field, today }: { r: Row; field: OpwDateField; today: str
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [draft, setDraft] = useState('')
   const d = field === 'working' ? r.dates.workingDate : r.dates.dispatchDate
   const edit = field === 'working' ? r.dates.workingEdit : r.dates.dispatchEdit
   const calc = field === 'working' ? r.dates.calcWorking : r.dates.calcDispatch
@@ -619,19 +620,29 @@ function DateCell({ r, field, today }: { r: Row; field: OpwDateField; today: str
   const crit = field === 'dispatch' && r.dates.critical.length ? r.dates.critical.map((c) => DT.CRITICAL[c] ?? c).join(' · ') : ''
   const n = d ? daysTo(d, today) : null
   const stop = (e: { stopPropagation: () => void }) => e.stopPropagation()
+  // tester 2026-12-16: a date typed digit by digit passes through partial dates (year 0002, 0020 ...): never save on
+  // change. Enter or leaving the box saves a whole date from today on; Escape cancels; a problem shows under the box.
+  const commit = () => {
+    if (busy) return
+    if (!draft || draft === d) { setEditing(false); setErr(''); return }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(draft) || draft < today) { setErr(DT.PICK_TODAY_OR_LATER); return }
+    void save(draft)
+  }
   if (editing) {
     return (
-      <div className="flex items-center gap-1" onClick={stop} onDoubleClick={stop}>
-        <input type="date" autoFocus min={today} defaultValue={d ?? ''} disabled={busy} className={`${inputCls} h-7 w-[8.5rem] px-1.5 text-[12px]`}
-          onKeyDown={(e) => { if (e.key === 'Escape') setEditing(false) }}
-          onChange={(e) => { if (e.target.value && e.target.value !== d) void save(e.target.value) }}
-          onBlur={() => { if (!busy) setEditing(false) }} />
+      <div className="leading-tight" onClick={stop} onDoubleClick={stop}>
+        <input type="date" autoFocus min={today} value={draft} readOnly={busy} className={`${inputCls} h-7 w-[8.5rem] px-1.5 text-[12px]`}
+          onKeyDown={(e) => { if (e.key === 'Escape') { setEditing(false); setErr('') } else if (e.key === 'Enter') commit() }}
+          onChange={(e) => { setDraft(e.target.value); setErr('') }}
+          onBlur={commit} />
+        {busy && <div className="mt-0.5 text-[11px] text-ink-400">{DT.SAVING}</div>}
+        {err && <div className="mt-0.5 max-w-[10rem] whitespace-normal text-[11px] text-crit">{err}</div>}
       </div>
     )
   }
   return (
     <div className="group/date leading-tight" title={edit && calc ? DT.CALC(fmtShort(calc), edit.by, edit.at) : canEdit ? DT.EDIT_HINT : undefined}
-      onClick={canEdit ? (e) => { stop(e); setEditing(true) } : undefined} onDoubleClick={canEdit ? stop : undefined}>
+      onClick={canEdit ? (e) => { stop(e); setDraft(d ?? ''); setErr(''); setEditing(true) } : undefined} onDoubleClick={canEdit ? stop : undefined}>
       <div className={`flex items-center gap-1 ${canEdit ? 'cursor-pointer' : ''}`}>
         <span className={`tnum text-[12.5px] font-semibold ${n !== null && n <= 0 ? 'text-crit' : 'text-ink-900'}`}>{d ? fmtShort(d) : '—'}</span>
         {edit && <span className="inline-flex items-center gap-0.5 rounded bg-primary-soft px-1 text-[10.5px] font-medium text-primary"><PencilLine className="size-2.5" />{DT.EDITED}</span>}
@@ -642,7 +653,8 @@ function DateCell({ r, field, today }: { r: Row; field: OpwDateField; today: str
           </button>
         )}
       </div>
-      {crit ? <div className="text-[11px] font-medium text-crit">{DT.CRITICAL_PREFIX}{crit}</div>
+      {busy && <div className="text-[11px] text-ink-400">{DT.SAVING}</div>}
+      {crit ? <div className="max-w-[11rem] truncate text-[11px] font-medium text-crit" title={`${DT.CRITICAL_PREFIX}${crit}`}>{DT.CRITICAL_PREFIX}{crit}</div>
         : n !== null && <div className="text-[11px] text-ink-400">{n < 0 ? `Overdue ${-n}d` : n === 0 ? 'Today' : `in ${n}d`}</div>}
       {err && <div className="max-w-[12rem] text-[11px] text-crit">{err}</div>}
     </div>
