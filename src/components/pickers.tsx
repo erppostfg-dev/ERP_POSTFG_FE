@@ -200,15 +200,110 @@ function MonthGrid({ title, value, lo, hi, min, max, onPick, startIso }: {
 }
 
 /**
+ * Quick picks of the two-click range (2026-12-16, Open PO Working rollout 4): relative to today, Monday-first weeks.
+ * Overdue = every day before today (open start).
+ */
+const RANGE_PRESETS: { key: string; label: string; range: (today: string) => [string, string] }[] = [
+  { key: 'overdue', label: 'Overdue', range: (t) => ['', addDaysIso(t, -1)] },
+  { key: 'today', label: 'Today', range: (t) => [t, t] },
+  { key: 'tomorrow', label: 'Tomorrow', range: (t) => [addDaysIso(t, 1), addDaysIso(t, 1)] },
+  { key: 'next7', label: 'Next 7 days', range: (t) => [t, addDaysIso(t, 6)] },
+  { key: 'week', label: 'This week', range: (t) => { const wd = (new Date(`${t}T00:00:00`).getDay() + 6) % 7; return [addDaysIso(t, -wd), addDaysIso(t, 6 - wd)] } },
+  { key: 'month', label: 'This month', range: (t) => { const y = Number(t.slice(0, 4)); const m = Number(t.slice(5, 7)) - 1; return [iso(y, m, 1), iso(y, m, new Date(y, m + 1, 0).getDate())] } },
+]
+function addDaysIso(v: string, n: number) { const d = new Date(`${v}T00:00:00`); d.setDate(d.getDate() + n); return iso(d.getFullYear(), d.getMonth(), d.getDate()) }
+const shortDay = (v: string) => new Date(`${v}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+/** '12 Dec – 18 Dec', one day = '12 Dec', open ends '… – 18 Dec' (rollout 4). */
+const rangeText = (from: string, to: string) => (from && from === to ? shortDay(from) : `${from ? shortDay(from) : '…'} – ${to ? shortDay(to) : '…'}`)
+
+/**
+ * The two-click range (Open PO Working rollout 4): one calendar of two months side by side; the first click sets the
+ * start, the second the end (an earlier second click swaps them; the same day twice = that one day); quick picks on the
+ * left. Days between are shaded while choosing.
+ */
+function TwoClickRange({ from, to, onChange, onDone }: { from: string; to: string; onChange: (from: string, to: string) => void; onDone: () => void }) {
+  const today = todayIso()
+  const start = from || to || today
+  const [view, setView] = useState({ y: Number(start.slice(0, 4)), m: Number(start.slice(5, 7)) - 1 })
+  const [pending, setPending] = useState<string | null>(null)
+  const [hover, setHover] = useState('')
+  const move = (n: number) => setView((v) => { const d = new Date(v.y, v.m + n, 1); return { y: d.getFullYear(), m: d.getMonth() } })
+  const pick = (v: string) => {
+    if (pending === null) { setPending(v); onChange(v, '') ; return }
+    const [a, b] = v < pending ? [v, pending] : [pending, v]
+    setPending(null); onChange(a, b)
+  }
+  const lo = pending !== null ? (hover && hover < pending ? hover : pending) : from
+  const hi = pending !== null ? (hover && hover > pending ? hover : pending) : to
+  const month = (y: number, m: number) => {
+    const lead = (new Date(y, m, 1).getDay() + 6) % 7
+    const days = new Date(y, m + 1, 0).getDate()
+    const cells = [...Array(lead).fill(null), ...Array.from({ length: days }, (_, i) => i + 1)] as (number | null)[]
+    return (
+      <div className="w-[232px]">
+        <div className="mb-1 text-center text-[13px] font-semibold text-ink-900">{MONTHS[m]} {y}</div>
+        <div className="grid grid-cols-7 gap-0.5 text-center text-[11px] text-ink-400">{WEEKDAYS.map((w) => <div key={w} className="py-1">{w}</div>)}</div>
+        <div className="grid grid-cols-7 gap-y-0.5 text-center text-[12.5px]" onMouseLeave={() => setHover('')}>
+          {cells.map((d, i) => {
+            if (d === null) return <div key={`e${i}`} />
+            const v = iso(y, m, d)
+            const end = v === lo || v === hi
+            const inside = !!lo && !!hi && v > lo && v < hi
+            return (
+              <button type="button" key={v} onClick={() => pick(v)} onMouseEnter={() => setHover(v)}
+                className={`h-8 transition-colors ${end ? 'rounded bg-primary font-semibold text-white' : inside ? 'bg-primary-soft text-primary' : v === today ? 'rounded font-semibold text-primary hover:bg-alt' : 'rounded text-ink-900 hover:bg-alt'}`}>{d}</button>
+            )
+          })}
+        </div>
+      </div>
+    )
+  }
+  const next = new Date(view.y, view.m + 1, 1)
+  return (
+    <div className="flex flex-col gap-3 sm:flex-row">
+      <div className="flex flex-row flex-wrap gap-1 sm:w-[118px] sm:flex-col sm:border-r sm:border-line sm:pr-3">
+        {RANGE_PRESETS.map((q) => {
+          const [a, b] = q.range(today)
+          const on = a === from && b === to && pending === null
+          return (
+            <button type="button" key={q.key} onClick={() => { setPending(null); onChange(a, b) }}
+              className={`rounded-md px-2 py-1.5 text-left text-[12.5px] transition-colors ${on ? 'bg-primary-soft font-semibold text-primary' : 'text-ink-600 hover:bg-alt hover:text-ink-900'}`}>{q.label}</button>
+          )
+        })}
+      </div>
+      <div>
+        <div className="relative flex gap-4">
+          <button type="button" onClick={() => move(-1)} className="absolute -top-0.5 left-0 rounded p-1 text-ink-600 hover:bg-alt" aria-label="Previous month"><ChevronLeft className="size-4" /></button>
+          <button type="button" onClick={() => move(1)} className="absolute -top-0.5 right-0 rounded p-1 text-ink-600 hover:bg-alt" aria-label="Next month"><ChevronRight className="size-4" /></button>
+          <div key={`${view.y}-${view.m}`} className="pf-tab-in flex flex-col gap-4 sm:flex-row">
+            {month(view.y, view.m)}
+            <div className="hidden sm:block">{month(next.getFullYear(), next.getMonth())}</div>
+          </div>
+        </div>
+        <div className="mt-2 flex items-center justify-between border-t border-line pt-2 text-[12px]">
+          <span className="text-ink-400">{pending !== null ? 'Now pick the end day' : from || to ? rangeText(from, to) : 'Pick the start day'}</span>
+          <span className="flex gap-1">
+            <button type="button" onClick={() => { setPending(null); onChange('', '') }} className="rounded px-2 py-1 text-ink-600 hover:bg-alt">Clear</button>
+            <button type="button" onClick={() => { if (pending !== null) { setPending(null); onChange(pending, pending) } onDone() }} className="rounded bg-primary px-3 py-1 font-semibold text-white hover:opacity-90">Done</button>
+          </span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/**
  * A from - to date range in ONE field (2026-11-03, user: "when I click one, two come side by side"): the field opens
  * two calendars next to each other, From on the left and To on the right, each with its own month; the days between
  * are shaded, To cannot be before From. Values YYYY-MM-DD ('' = open end). Done closes it; Clear empties both.
  */
-export function DateRangePicker({ from, to, onChange, placeholder = 'From → To', className = '' }: {
+export function DateRangePicker({ from, to, onChange, placeholder = 'From → To', className = '', presets = false }: {
   from: string; to: string; onChange: (from: string, to: string) => void; placeholder?: string; className?: string
+  /** 2026-12-16 (Open PO Working rollout 4): one two-month calendar, two clicks, quick picks; off = From and To calendars as before. */
+  presets?: boolean
 }) {
   const p = usePopover()
-  const text = from || to ? `${from ? shown(from) : '…'} → ${to ? shown(to) : '…'}` : placeholder
+  const text = from || to ? (presets ? rangeText(from, to) : `${from ? shown(from) : '…'} → ${to ? shown(to) : '…'}`) : placeholder
   const today = todayIso()
   return (
     <div ref={p.ref} className="relative">
@@ -219,6 +314,7 @@ export function DateRangePicker({ from, to, onChange, placeholder = 'From → To
       </button>
       {p.open && (
         <Pop leaving={p.leaving} className="w-max p-3">
+          {presets ? <TwoClickRange from={from} to={to} onChange={onChange} onDone={p.close} /> : <>
           <div className="flex flex-col gap-4 sm:flex-row">
             <MonthGrid title="From" value={from} lo={from} hi={to} max={to || undefined} startIso={from || today} onPick={(v) => onChange(v, to)} />
             <div className="hidden w-px bg-line sm:block" />
@@ -228,6 +324,7 @@ export function DateRangePicker({ from, to, onChange, placeholder = 'From → To
             <button type="button" onClick={() => onChange('', '')} className="rounded px-2 py-1 text-ink-600 hover:bg-alt">Clear</button>
             <button type="button" onClick={p.close} className="rounded bg-primary px-3 py-1 font-semibold text-white hover:opacity-90">Done</button>
           </div>
+          </>}
         </Pop>
       )}
     </div>

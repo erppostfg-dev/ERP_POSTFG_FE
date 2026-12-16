@@ -4,13 +4,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, CheckCheck, Clock, Flag, PencilLine, RotateCcw, Gavel, Inbox, Boxes, IndianRupee, Info, Plane, RefreshCw, Sparkles, TrainFront, Truck, Warehouse } from 'lucide-react'
 import { acceptOpwRecommended, escalateOpwPo, getOpwEnginePo, getOpwEngineStatus, listOpwOpenPos, runOpwEngine, setOpwDate, type OpwDateField, type OpwEngineStatus, type OpwOpenPo, type OpwOpenPos } from '../../api/poWorking'
 import { Button, Card, Drawer, PageTitle } from '../../components/ui'
-import { DataGrid, FilterPanel, SectionToolbar, exportRows, exportRowsExcel, inputCls, useSection, type FilterDef } from '../../components/kit'
+import { DataGrid, FilterPanel, SectionToolbar, applyFilters, exportRows, exportRowsExcel, inputCls, useSection, type FilterDef } from '../../components/kit'
 import { Reveal } from '../../components/shell'
-import { OPW_CLASS, OPW_CLASS_TEXT as CT, OPW_DATE_TEXT as DT, OPW_DEADLINE_LABEL, OPW_FINAL_TEXT as F, OPW_OPTION_LABEL, OPW_PACK_STAGE, OPW_PACK_TEXT as PK, OPW_PO_TEXT as T, OPW_RECO_TEXT as RT, OPW_TAG, opwOptionText } from '../../constants/poWorking'
+import { OPW_CLASS, OPW_CLASS_TEXT as CT, OPW_DATE_TEXT as DT, OPW_DEADLINE_LABEL, OPW_SCOPE_TEXT as ST, OPW_FINAL_TEXT as F, OPW_OPTION_LABEL, OPW_PACK_STAGE, OPW_PACK_TEXT as PK, OPW_PO_TEXT as T, OPW_RECO_TEXT as RT, OPW_TAG, opwOptionText } from '../../constants/poWorking'
 import { PATHS, PO_WORKING_TAB_LABEL, PO_WORKING_TAB_PARAM, PO_WORKING_TABS, type PoWorkingTab } from '../../constants/pages'
 import { errorText } from '../../lib/friendlyError'
 import { finalState, OPW_KEYS, useCanEditOpw } from '../../lib/opwFinal'
 import { fmtDate, statusTone, type ColKind } from '../../lib/ops'
+import { inScope, useOpwScope } from '../../lib/opwScope'
 import { useUrlParam } from '../../lib/urlState'
 import { AccuracyCard, ActivityLog, FinalCell, FinalFact, TakeActionModal } from './OpwFinalAction'
 import OpwCapacity from './OpwCapacity'
@@ -18,7 +19,7 @@ import OpwMasters from './OpwMasters'
 import { PackagesPanel, StageBadge } from './OpwPackages'
 import OpwSkuShort from './OpwSkuShort'
 import OpwStock from './OpwStock'
-import { OpwAttention, OpwBadge as Badge, OpwChip, OpwEmpty, OpwHeading, OpwHelp, OpwLabel, OpwLoading, OpwNote, OpwSummary, OpwFade, OpwTabs, type OpwTone } from './OpwUi'
+import { OpwAttention, OpwBadge as Badge, OpwChipRow, OpwEmpty, OpwHeading, OpwHelp, OpwLoading, OpwNote, OpwSummary, OpwFade, OpwTabs, type OpwTone } from './OpwUi'
 
 /*
  * Step 4 (2026-12-07): each row carries the engine's latest answer (tag, recommended option, what can go, loss); the
@@ -49,6 +50,8 @@ const NOT_RUN = 'Not run'
 /** ?po=<uid> opens that PO's drawer (from Table capacity). */
 const PO_PARAM = 'po'
 const DAY_MS = 86_400_000
+/** What the search box looks through. */
+const SEARCH_KEYS: (keyof Row)[] = ['poNumber', 'channel', 'location', 'city', 'saleOrderCode']
 const WORKING_STATUSES = ['Picking', 'Packed', 'RTS', 'Label Pending']
 const fmtShort = (d: string | null) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: 'UTC' }) : '—')
 const num = (v: number) => v.toLocaleString('en-IN')
@@ -92,7 +95,7 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
   const today = data.today
   const qc = useQueryClient()
   const canEdit = useCanEditOpw()
-  const [whF, setWhF] = useState('All')
+  const scope = useOpwScope()
   const [sel, setSel] = useState<Row | null>(null)
   const [acting, setActing] = useState<Row | null>(null)
   const [ticked, setTicked] = useState<Set<string>>(new Set())
@@ -128,10 +131,41 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
     modeText: r.dates.pickup ? 'Pickup' : r.dates.mode ?? (r.dates.noMode ? DT.NO_MODE : DT.NO_LANE),
     escalatedText: r.escalation ? r.escalation.note : '',
   })), [data])
-  const rows = useMemo(() => (whF === 'All' ? all : all.filter((r) => (r.warehouse ?? '') === whF)), [all, whF])
+  // rollout step B: warehouse + channel picks (in the address, shared with the other tabs); several per row, rows AND
+  const whKey = scope.warehouses.join('~')
+  const chKey = scope.channels.join('~')
+  const rows = useMemo(() => all.filter((r) => inScope(scope.warehouses, r.warehouse) && inScope(scope.channels, r.channel)), [all, whKey, chKey]) // eslint-disable-line react-hooks/exhaustive-deps
   const shown = sel ?? (openUid ? all.find((x) => String(x.uid) === openUid) ?? null : null)
-  const sec = useSection<Row>(rows, ['poNumber', 'channel', 'location', 'city', 'saleOrderCode'])
-  const opts = (k: 'channel' | 'group' | 'poTypeText' | 'status' | 'laneText' | 'modeText') => [...new Set(all.map((r) => r[k]).filter(Boolean))].sort()
+  const sec = useSection<Row>(rows, SEARCH_KEYS)
+  // counts on each chip row = the rows the OTHER rows, the search and the filter panel leave
+  const recPick = Array.isArray(sec.filters.recText) ? sec.filters.recText : []
+  const chipCounts = useMemo(() => {
+    const needle = sec.q.trim().toLowerCase()
+    const others = Object.fromEntries(Object.entries(sec.filters).filter(([k]) => k !== 'recText'))
+    const base = applyFilters(needle ? all.filter((r) => SEARCH_KEYS.some((k) => String((r[k] as string | number | null) ?? '').toLowerCase().includes(needle))) : all, others)
+    const recOk = (r: Row) => !recPick.length || recPick.includes(r.recText)
+    const tally = (list: Row[], key: (r: Row) => string) => { const m = new Map<string, number>(); for (const r of list) m.set(key(r), (m.get(key(r)) ?? 0) + 1); return m }
+    const byWh = base.filter((r) => inScope(scope.channels, r.channel) && recOk(r))
+    const byCh = base.filter((r) => inScope(scope.warehouses, r.warehouse) && recOk(r))
+    const byRec = base.filter((r) => inScope(scope.warehouses, r.warehouse) && inScope(scope.channels, r.channel))
+    return { wh: tally(byWh, (r) => r.warehouse ?? ''), whAll: byWh.length, ch: tally(byCh, (r) => r.channel ?? ''), chAll: byCh.length, rec: tally(byRec, (r) => r.recText), recAll: byRec.length }
+  }, [all, sec.q, sec.filters, whKey, chKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  // chip order = open POs overall, highest first (stays put while picking); live counts beside them
+  const whItems = useMemo(() => [...data.warehouses].sort((a, b) => b.count - a.count).map((w) => ({
+    key: w.code, label: w.code || ST.NO_WAREHOUSE, count: chipCounts.wh.get(w.code) ?? 0, dashed: !w.isMother, title: w.isMother ? undefined : ST.NOT_MOTHER,
+  })).filter((w) => w.count > 0 || scope.warehouses.includes(w.key)), [data.warehouses, chipCounts, whKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const chItems = useMemo(() => {
+    const overall = new Map<string, number>()
+    for (const r of all) overall.set(r.channel ?? '', (overall.get(r.channel ?? '') ?? 0) + 1)
+    return [...overall].sort((a, b) => b[1] - a[1]).map(([c]) => ({ key: c, label: c || ST.NO_CHANNEL, count: chipCounts.ch.get(c) ?? 0, dashed: !c }))
+      .filter((c) => c.count > 0 || scope.channels.includes(c.key))
+  }, [all, chipCounts, chKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const recItems = useMemo(() => {
+    const order = [...Object.values(OPW_OPTION_LABEL), 'None', RT.AWAITING, NOT_RUN]
+    const rank = (x: string) => (order.indexOf(x) < 0 ? 99 : order.indexOf(x))
+    return [...chipCounts.rec].sort(([a], [b]) => rank(a) - rank(b)).map(([label, n]) => ({ key: label, label, count: n, title: label === RT.AWAITING ? RT.AWAITING_HELP : undefined }))
+  }, [chipCounts])
+  const opts = (k: 'group' | 'poTypeText' | 'status' | 'laneText' | 'modeText') => [...new Set(all.map((r) => r[k]).filter(Boolean))].sort()
   const defs: FilterDef[] = [
     { key: 'classText', label: CT.COLUMN, type: 'multi', options: [...Object.values(OPW_CLASS).map((c) => c.label), CT.NONE] },
     { key: 'tagText', label: 'Tag', type: 'multi', options: [...new Set(all.map((r) => r.tagText))].sort() },
@@ -139,14 +173,16 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
     { key: 'finalText', label: F.FILTER_FINAL, type: 'multi', options: [...new Set(all.map((r) => r.finalText))].sort() },
     { key: 'finalState', label: F.FILTER_STATE, type: 'multi', options: Object.values(F.STATE) },
     { key: 'stageText', label: PK.FILTER, type: 'multi', options: Object.values(OPW_PACK_STAGE).map((x) => x.label) },
-    { key: 'channel', label: 'Channel', type: 'multi', options: opts('channel') },
     { key: 'group', label: 'Group', type: 'multi', options: opts('group') },
     { key: 'poTypeText', label: 'PO type', type: 'multi', options: opts('poTypeText') },
     { key: 'status', label: 'Status', type: 'multi', options: opts('status') },
-    { key: 'deadlineText', label: 'Date from', type: 'multi', options: Object.values(OPW_DEADLINE_LABEL) },
+    { key: 'deadlineText', label: ST.DEADLINE_FROM, type: 'multi', options: Object.values(OPW_DEADLINE_LABEL) },
     { key: 'modeText', label: 'Recommended mode', type: 'multi', options: opts('modeText') },
-    { key: 'dispatchDateFrom', label: DT.FILTER_FROM, type: 'date' }, { key: 'dispatchDateTo', label: DT.FILTER_TO, type: 'date' },
-    { key: 'poDateFrom', label: 'PO date from', type: 'date' }, { key: 'poDateTo', label: 'PO date to', type: 'date' },
+    // rollout step B: one from - to field per date (two clicks, quick picks)
+    { key: 'workingDate', label: DT.WORKING, type: 'dateRange', fromKey: 'workingDateFrom', toKey: 'workingDateTo', presets: true },
+    { key: 'dispatchDate', label: DT.DISPATCH, type: 'dateRange', fromKey: 'dispatchDateFrom', toKey: 'dispatchDateTo', presets: true },
+    { key: 'poDate', label: DT.PO_DATE, type: 'dateRange', fromKey: 'poDateFrom', toKey: 'poDateTo', presets: true },
+    { key: 'currentAppointment', label: DT.APPOINTMENT, type: 'dateRange', fromKey: 'currentAppointmentFrom', toKey: 'currentAppointmentTo', presets: true },
   ]
   const f = sec.filtered
   const due = f.filter((r) => r.dispatchDate && r.dispatchDate <= today).length
@@ -208,16 +244,13 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
         extra={<InfoTip label={T.RULES_LABEL}><Rules maxAge={data.maxAgeDays} /></InfoTip>} />
       <Reveal open={sec.open}><FilterPanel defs={defs} value={sec.filters} onApply={sec.setFilters} onClose={() => sec.setOpen(false)} /></Reveal>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <OpwLabel className="mr-1">Warehouse</OpwLabel>
-        {[{ code: 'All', count: all.length, isMother: true }, ...data.warehouses].map((w) => (
-          <OpwChip key={w.code || '-'} on={whF === w.code} onClick={() => setWhF(w.code)} count={w.count} dashed={!w.isMother} title={w.isMother ? undefined : 'Not a mother warehouse'}>
-            {w.code || 'No warehouse'}
-          </OpwChip>
-        ))}
-        <span className="ml-auto text-[12px] text-ink-600">{data.stock?.dataDay ? T.STOCK_AS_OF(data.stock.dataDay) : T.NO_STOCK}</span>
+      <div className="space-y-2">
+        <OpwChipRow label={ST.WAREHOUSE} items={whItems} value={scope.warehouses} onChange={scope.setWarehouses} allCount={chipCounts.whAll} />
+        <OpwChipRow label={ST.CHANNEL} items={chItems} value={scope.channels} onChange={scope.setChannels} allCount={chipCounts.chAll} />
+        {ran && <OpwChipRow label={RT.BY_ACTION} items={recItems} value={recPick} allCount={chipCounts.recAll}
+          onChange={(v) => { const { recText: _old, ...rest } = sec.filters; sec.setFilters(v.length ? { ...rest, recText: v } : rest) }} />}
       </div>
-      {ran && <ActionPills rows={rows} value={sec.filters.recText} onPick={(v) => { const { recText: _old, ...rest } = sec.filters; sec.setFilters(v ? { ...rest, recText: v } : rest) }} />}
+      <div className="text-[12px] text-ink-600">{data.stock?.dataDay ? T.STOCK_AS_OF(data.stock.dataDay) : T.NO_STOCK}</div>
       {data.truncated && <OpwNote tone="warn" icon={<AlertTriangle />}>{T.TRUNCATED(data.rows.length)}</OpwNote>}
       {!!data.doneInUniware && <OpwNote icon={<Info />}>{T.DONE_IN_UNIWARE(data.doneInUniware)}</OpwNote>}
       {canEdit && (ticked.size > 0 || bulkNote) && (
@@ -234,7 +267,7 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
       )}
 
       {all.length === 0 ? <OpwEmpty icon={<Inbox className="size-5" />} title={T.EMPTY_TITLE} sub={T.EMPTY_SUB} /> : (
-        <OpwFade dep={`${whF}|${JSON.stringify(sec.filters)}`}><DataGrid<Row>
+        <OpwFade dep={`${whKey}|${chKey}|${JSON.stringify(sec.filters)}`}><DataGrid<Row>
           pageSizeKey="opw-open-pos" cols={cols} rows={f} rowKey={(r) => String(r.uid)} sticky={3} onRowClick={setSel}
           selected={canEdit && data.engineRunId ? ticked : undefined} onSelectedChange={canEdit && data.engineRunId ? setTicked : undefined}
           renderCell={{
@@ -397,24 +430,6 @@ function TagBadge({ r }: { r: Row }) {
 }
 
 /** Step 6: one pill per recommended action with its count (in this warehouse); click = filter, click again = all. */
-function ActionPills({ rows, value, onPick }: { rows: Row[]; value: string | string[] | undefined; onPick: (v: string[] | undefined) => void }) {
-  const counts = new Map<string, number>()
-  for (const r of rows) counts.set(r.recText, (counts.get(r.recText) ?? 0) + 1)
-  const order = [...Object.values(OPW_OPTION_LABEL), 'None', RT.AWAITING, NOT_RUN]
-  const list = [...counts].sort(([a], [b]) => (order.indexOf(a) < 0 ? 99 : order.indexOf(a)) - (order.indexOf(b) < 0 ? 99 : order.indexOf(b)))
-  const on = Array.isArray(value) && value.length === 1 ? value[0] : null
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <OpwLabel className="mr-1">{RT.BY_ACTION}</OpwLabel>
-      {list.map(([label, n]) => (
-        <OpwChip key={label} on={on === label} onClick={() => onPick(on === label ? undefined : [label])} count={n} title={label === RT.AWAITING ? RT.AWAITING_HELP : undefined}>
-          {label}
-        </OpwChip>
-      ))}
-    </div>
-  )
-}
-
 function RecCell({ r }: { r: Row }) {
   const e = r.engine
   if (!e && r.recText === RT.AWAITING) return <span className="text-[12px] text-warn" title={RT.AWAITING_HELP}>{RT.AWAITING}</span>

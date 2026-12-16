@@ -342,8 +342,8 @@ Kept until the appointment changes`,
   NO_LANE_HELP: 'No lane for this warehouse x rate city (Masters & settings > Lanes)',
   PICKUP_HELP: 'Pickup: the channel collects. Ready by = appointment - 1 day, working = appointment - 2 days.',
   SAVED: 'Saved. The plan runs again in a minute.',
-  FILTER_FROM: 'Dispatch date from',
-  FILTER_TO: 'Dispatch date to',
+  APPOINTMENT: 'Appointment date',
+  PO_DATE: 'PO date',
   CRITICAL_PREFIX: 'Critical · ',
 } as const
 export const OPW_CLASS_TEXT = {
@@ -544,4 +544,14 @@ export const OPW_PACK_TEXT = {
   READY: 'Ready for Logistics',
   NOT_READY: 'Not ready for Logistics yet',
   FILTER: 'Stage',
+} as const
+
+/** Rollout step B (2026-12-16): the chip rows over the PO list. */
+export const OPW_SCOPE_TEXT = {
+  WAREHOUSE: 'Warehouse',
+  CHANNEL: 'Channel',
+  NO_WAREHOUSE: 'No warehouse',
+  NO_CHANNEL: 'No channel',
+  NOT_MOTHER: 'Not a mother warehouse',
+  DEADLINE_FROM: 'Deadline from',
 } as const
