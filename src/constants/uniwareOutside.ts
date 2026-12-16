@@ -32,6 +32,8 @@ export const OUTSIDE_TEXT = {
   STRIP: (n: number, where: string) => `${n} PO${n === 1 ? '' : 's'} ${where} ${n === 1 ? 'is' : 'are'} already in Uniware under another code (punched outside POST_FG).`,
   WHERE: { review: 'in review', rejected: 'rejected here', processed: 'processed here and not uploaded' } as Record<OutsideKind, string>,
   CHIP: (n: number) => `${n} in Uniware under another code`,
+  CARD_TITLE: (n: number) => `${n} PO${n === 1 ? '' : 's'} already in Uniware`,
+  CARD_WHAT: (where: string) => `${where[0].toUpperCase()}${where.slice(1)}, but already punched in Uniware under another code (outside POST_FG). Don't download or create them again.`,
   SHOW_ONLY: 'Show only these',
   SHOW_ALL: 'Show all',
   CHECK_NOW: 'Check Uniware now',

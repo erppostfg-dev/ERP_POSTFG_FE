@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Ban, Check, CheckCircle2, ChevronDown, Link2, RefreshCw, XCircle, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, Ban, Check, CheckCircle2, ChevronDown, Clock, Filter, Link2, RefreshCw, XCircle, type LucideIcon } from 'lucide-react'
 import { Badge, Button, Modal } from '../../components/ui'
 import { inputCls, type FilterValues } from '../../components/kit'
 import { Pop, usePopover } from '../../components/pickers'
@@ -19,6 +19,9 @@ const STATUS_KEY = ['uniware-outside']
 
 /** The icon of each choice tile. */
 const CHOICE_ICON: Record<OutsideAction, LucideIcon> = { use_code: Link2, reject: XCircle, acknowledge: Check, dismiss: Ban }
+/** Soft tint per choice in the bulk menu (2026-12-16). */
+const BULK_TONE: Record<OutsideAction, string> = { use_code: 'bg-primary-soft text-primary', reject: 'bg-crit-soft text-crit', acknowledge: 'bg-ok-soft text-ok', dismiss: 'bg-alt text-ink-600' }
+function Icon({ a }: { a: OutsideAction }) { const I = CHOICE_ICON[a]; return <I className="size-3.5" /> }
 
 const ago = (iso: string | null) => {
   if (!iso) return null
@@ -50,7 +53,7 @@ export function OutsideStrip({ kind, filters, setFilters, canEdit, liveTick = 0,
   if (compact) {
     const running = check.isPending || !!st.data?.running
     return (
-      <div ref={pop.ref} className="relative z-[42]">
+      <div ref={pop.ref} className={`relative ${pop.open ? 'z-[44]' : 'z-[42]'}`}>
         <button type="button" onClick={pop.toggle} title={n ? T.STRIP(n, T.WHERE[kind]) : undefined}
           className={`pf-press inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium transition-colors ${n
             ? (only ? 'border-crit bg-crit text-white' : 'border-crit/30 bg-crit-soft/60 text-crit hover:bg-crit-soft')
@@ -60,25 +63,37 @@ export function OutsideStrip({ kind, filters, setFilters, canEdit, liveTick = 0,
           <ChevronDown className={`size-3.5 transition-transform duration-200 ${pop.open ? 'rotate-180' : ''}`} />
         </button>
         {pop.open && (
-          <Pop leaving={pop.leaving} className="!left-auto right-0 w-80 p-3 text-[12.5px]">
-            {n > 0 && <p className="text-ink-900">{T.STRIP(n, T.WHERE[kind])}</p>}
+          <Pop leaving={pop.leaving} className="w-[380px] !p-0 text-[12.5px]">
             {n > 0 && (
-              <button type="button" onClick={() => { toggleOnly(); pop.close() }}
-                className="mt-2 w-full rounded-md border border-crit/30 px-2 py-1.5 text-left font-medium text-crit transition-colors hover:bg-crit-soft">
-                {only ? T.SHOW_ALL : T.SHOW_ONLY}
-              </button>
+              <div className="flex gap-3 p-3.5">
+                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-crit-soft text-crit"><AlertTriangle className="size-4" /></span>
+                <div className="min-w-0 space-y-1">
+                  <div className="font-semibold text-ink-900">{T.CARD_TITLE(n)}</div>
+                  <p className="leading-relaxed text-ink-600">{T.CARD_WHAT(T.WHERE[kind])}</p>
+                  <button type="button" onClick={() => { toggleOnly(); pop.close() }}
+                    className="pf-press !mt-2.5 inline-flex h-8 items-center gap-1.5 rounded-[var(--radius)] border border-line px-3 font-medium text-ink-900 transition-colors hover:bg-alt">
+                    <Filter className="size-3.5 text-ink-600" />{only ? T.SHOW_ALL : T.SHOW_ONLY}
+                  </button>
+                </div>
+              </div>
             )}
-            <div className={`${n ? 'mt-3 border-t border-line pt-2' : ''} flex items-center justify-between gap-2 text-ink-400`}>
-              <span>{last ? T.LAST(last) : T.NEVER}{st.data?.lastRun.error ? ` · ${st.data.lastRun.error}` : ''}{blocked && st.data?.button.nextAt ? ` · ${T.NEXT_AT(istDateTime(st.data.button.nextAt))}` : ''}</span>
+            <div className={`flex items-center justify-between gap-3 bg-alt/60 px-3.5 py-2.5 ${n ? 'border-t border-line' : ''}`}>
+              <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-ink-600">
+                <Clock className="size-3.5 shrink-0 text-ink-400" />
+                <span className="truncate" title={st.data?.lastRun.error ?? undefined}>
+                  {last ? T.LAST(last) : T.NEVER}{blocked && st.data?.button.nextAt ? ` · ${T.NEXT_AT(istDateTime(st.data.button.nextAt))}` : ''}
+                </span>
+              </span>
               {canEdit && (
-                <span title={T.CHECK_HINT}>
+                <span title={T.CHECK_HINT} className="shrink-0">
                   <Button disabled={running || blocked} onClick={() => check.mutate()} icon={<RefreshCw className={`size-3.5 ${running ? 'animate-spin' : ''}`} />}>
                     {running ? T.CHECKING : T.CHECK_NOW}
                   </Button>
                 </span>
               )}
             </div>
-            {note && <p className="mt-2 text-ink-600">{note}</p>}
+            {st.data?.lastRun.error && <p className="border-t border-line px-3.5 py-2 text-[12px] text-crit">{st.data.lastRun.error}</p>}
+            {note && <p className="border-t border-line px-3.5 py-2 text-[12px] text-ink-600">{note}</p>}
           </Pop>
         )}
       </div>
@@ -257,15 +272,15 @@ export function OutsideBulkBar({ findings, canEdit, onDone, compact = false }: {
   const n = Math.min(findings.length, T.BULK_MAX)
   if (compact) {
     return (
-      <div ref={pop.ref} className="relative z-[42]">
+      <div ref={pop.ref} className={`relative ${pop.open ? 'z-[44]' : 'z-[42]'}`}>
         <button type="button" onClick={pop.toggle}
           className="pf-press inline-flex h-8 items-center gap-1.5 rounded-full border border-crit/30 bg-crit-soft/60 px-3 text-[12px] font-medium text-crit transition-colors hover:bg-crit-soft">
           <AlertTriangle className="size-3.5" />{T.BULK_CHIP(findings.length)}
           <ChevronDown className={`size-3.5 transition-transform duration-200 ${pop.open ? 'rotate-180' : ''}`} />
         </button>
         {pop.open && (
-          <Pop leaving={pop.leaving} className="w-80 p-1.5">
-            <div className="px-2 pb-1.5 pt-1 text-[12px] text-ink-600">{T.BULK_INFO(findings.length)}</div>
+          <Pop leaving={pop.leaving} className="w-[340px] p-1.5">
+            <div className="mb-1 border-b border-line px-2 pb-2 pt-1 text-[12px] font-medium text-ink-900">{T.BULK_INFO(findings.length)}</div>
             {asking ? (
               // 'Not the same' needs a reason: asked here, then confirmed (no greyed-out choice).
               <div className="space-y-2 p-2">
@@ -281,9 +296,12 @@ export function OutsideBulkBar({ findings, canEdit, onDone, compact = false }: {
                 {actions.map((a) => (
                   <button key={a} type="button" disabled={go.isPending}
                     onClick={() => { if (a === 'dismiss') { setAsking(true); return } go.mutate(a); pop.close() }}
-                    className="rounded-md px-2 py-1.5 text-left transition-colors hover:bg-alt disabled:opacity-50">
-                    <div className="text-[12.5px] font-medium text-ink-900">{T.BULK_LABEL[a]} <span className="tnum font-normal text-ink-400">({n})</span></div>
-                    <div className="text-[11.5px] text-ink-400">{T.CHOICE_HINT[a](T.BULK_CODES)}</div>
+                    className="flex items-start gap-2.5 rounded-md px-2 py-2 text-left transition-colors hover:bg-alt disabled:opacity-50">
+                    <span className={`mt-0.5 grid size-7 shrink-0 place-items-center rounded-md ${BULK_TONE[a]}`}><Icon a={a} /></span>
+                    <span className="min-w-0">
+                      <span className="block text-[12.5px] font-medium text-ink-900">{T.BULK_LABEL[a]} <span className="tnum font-normal text-ink-400">({n})</span></span>
+                      <span className="block text-[11.5px] leading-snug text-ink-600">{T.CHOICE_HINT[a](T.BULK_CODES)}</span>
+                    </span>
                   </button>
                 ))}
               </div>
