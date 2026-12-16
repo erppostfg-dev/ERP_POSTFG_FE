@@ -1,9 +1,9 @@
-// Section-level toolkit: toolbar (search · filters · CSV/Excel/Upload), filter panel, data grid
+// Section-level toolkit: toolbar (search · filters · CSV/Excel · the page's real upload), filter panel, data grid
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowDown, ArrowUp, ArrowUpDown, Calendar, ChevronDown, ChevronLeft, ChevronRight, Download, Eye, Filter, History, MoreHorizontal, Pencil, Search, Upload, X } from 'lucide-react'
-import { Badge, BulkUpload, downloadCsv } from './ui'
+import { Badge, downloadCsv } from './ui'
 import { DatePicker, DateRangePicker, Pop, SelectBox, usePopover } from './pickers'
 import { fmtDate, statusTone, type ColKind } from '../lib/ops'
 import { NOT_IN_DB } from '../constants/masters'
@@ -15,16 +15,19 @@ import { DATE_SORT_KEY, dateSortOf, isOrderKey, type DateSortDir } from '../lib/
 
 // ---- Toolbar -----------------------------------------------------------
 export function SectionToolbar({
-  q, setQ, placeholder = 'Search…', filtersOpen, onToggleFilters, activeFilters = 0, entity, onExport, primary, extra, onUpload, uploadLabel = 'Upload CSV', hideUpload = false, selectedCount = 0, onClearSelection, exportMenu,
+  q, setQ, placeholder = 'Search…', filtersOpen, onToggleFilters, activeFilters = 0, onExport, primary, extra, onUpload, uploadLabel = 'Upload CSV', hideUpload = false, selectedCount = 0, onClearSelection, exportMenu,
 }: {
   q: string; setQ: (v: string) => void; placeholder?: string
   filtersOpen?: boolean; onToggleFilters?: () => void; activeFilters?: number
-  entity: string; onExport: (ext: 'csv' | 'xls') => void; primary?: ReactNode; extra?: ReactNode
-  /** What Upload CSV does on a live page (e.g. open the page that takes the files); default: the sample upload modal. */
+  onExport: (ext: 'csv' | 'xls') => void; primary?: ReactNode; extra?: ReactNode
+  /** Which rows the toolbar is for (kept for the pages; the old sample upload window used it). */
+  entity: string
+  /** The page's REAL upload (its own window: template, check, import). No onUpload = no Upload button (2026-12-16: the
+   *  Figma sample window downloaded the page's data as its 'template' and imported nothing; removed). */
   onUpload?: () => void
   /** The upload button's words (Masters: "Bulk upload"). */
   uploadLabel?: string
-  /** No upload button (Masters without a real upload: the sample window imports nothing, 2026-11-27). */
+  /** Hide the page's real upload (e.g. the person may not upload). */
   hideUpload?: boolean
   /** Rows ticked in the table: CSV / Excel then download only those (the page's onExport decides). */
   selectedCount?: number
@@ -32,7 +35,6 @@ export function SectionToolbar({
   /** One Download button (DownloadMenu) in place of the separate CSV and Excel buttons (PO review, 2026-10-26). */
   exportMenu?: ReactNode
 }) {
-  const [upload, setUpload] = useState(false)
   return (
     <div className="flex flex-wrap items-center gap-2">
       <label className="relative flex min-w-[220px] flex-1 items-center sm:max-w-sm">
@@ -75,14 +77,13 @@ export function SectionToolbar({
             <Download className="size-4" /> Excel
           </button>
         </>)}
-        {!hideUpload && (
-          <button onClick={() => (onUpload ? onUpload() : setUpload(true))} className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-line bg-surface px-3 text-[13px] font-medium text-ink-900 hover:bg-canvas">
+        {onUpload && !hideUpload && (
+          <button onClick={onUpload} className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-line bg-surface px-3 text-[13px] font-medium text-ink-900 hover:bg-canvas">
             <Upload className="size-4" /> {uploadLabel}
           </button>
         )}
         {primary}
       </div>
-      <BulkUpload open={upload} onClose={() => setUpload(false)} entity={entity} onDownloadTemplate={() => onExport('csv')} />
     </div>
   )
 }
