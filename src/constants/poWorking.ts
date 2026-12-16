@@ -364,7 +364,9 @@ export const OPW_CLASS_TEXT = {
   SAVING: 'Saving...',
   HELP: 'An escalated PO becomes Priority: stock goes to it before Normal POs. The plan runs again in a minute.',
   BY: (by: string | null, at: string) => `${by ?? 'Someone'} · ${new Date(at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}`,
-  SUMMARY: 'critical / priority',
+  SUMMARY: 'priority',
+  /** Tester 2026-12-16: Uniware has every unit allocated: no class, out of 'due' / critical counts, dispatch date kept. */
+  IN_UNIWARE: 'In Uniware', SHIP_BY: 'In Uniware: ship by this date',
   PROJECTED_CELL: (days: number | null) => `Projected · PO date + ${days ?? '?'}d`,
   PICKUP_HELP: 'Pickup: the channel collects from our warehouse, so the PO must be ready on the deadline itself (no transit days).',
 } as const
@@ -561,7 +563,7 @@ export const OPW_SCOPE_TEXT = {
 /** Rollout step C (2026-12-16): the outcome columns (PRD 6), in this order; help = how each is worked out. */
 export const OPW_OUTCOME_TEXT = {
   PO_QTY: 'PO qty', PO_VALUE: 'PO value', GMV: 'GMV value', AVAILABLE: 'Available qty', LOSS: 'Loss',
-  FILL_NOW: 'Current fill rate', FILL_HOLD: 'Fill rate if hold', HOLD_DAYS: 'Hold for days', WHY_HOLD: 'Why hold', CANCEL: 'Cancel',
+  FILL_NOW: 'Current fill rate', FILL_HOLD: 'Fill if hold', HOLD_DAYS: 'Hold days', WHY_HOLD: 'Why hold', CANCEL: 'Cancel',
   HELP: {
     PO_QTY: 'Open qty on the PO: ordered minus what is already sent or cancelled in Uniware',
     PO_VALUE: 'PO qty x PO price',

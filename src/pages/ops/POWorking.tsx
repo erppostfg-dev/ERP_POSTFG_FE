@@ -44,6 +44,8 @@ const ACTION_TAGS = ['ready', 'hold', 'transfer', 'short', 'at_risk', 'late'] as
 const DECIDE_STATES = [F.STATE.NONE, F.STATE.STALE, F.STATE.HOLD_PASSED] as const
 const needsDecision = (r: Row) => !!r.engine && !NO_ACTION_TAGS.includes(r.engine.tag) && (DECIDE_STATES as readonly string[]).includes(r.finalState)
 /** Nothing to do on this row (done in Uniware, not a mother warehouse, or decided): it steps back in the table. */
+/** Tester 2026-12-16: Uniware already has every unit allocated / in process / complete: nothing left to plan or decide. */
+const inUniware = (r: { engine?: { tag: string } | null }) => r.engine?.tag === 'done'
 const isQuiet = (r: Row) => (!!r.engine && NO_ACTION_TAGS.includes(r.engine.tag)) || r.finalState === F.STATE.ACCEPTED || r.finalState === F.STATE.OVERRIDDEN
 
 const OPEN_KEY = OPW_KEYS.OPEN
@@ -127,8 +129,8 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
     stageText: OPW_PACK_STAGE[r.pack.stage]?.label ?? r.pack.stage,
     // board 2026-12-15: Critical / Priority / Normal from the engine run
     // rollout step A: class, dates and mode worked out live by the backend (an edit / new appointment shows at once)
-    classText: OPW_CLASS[r.dates.poClass]?.label ?? r.dates.poClass,
-    classRank: OPW_CLASS[r.dates.poClass]?.rank ?? 9,
+    classText: inUniware(r) ? CT.IN_UNIWARE : OPW_CLASS[r.dates.poClass]?.label ?? r.dates.poClass,
+    classRank: inUniware(r) ? 8 : OPW_CLASS[r.dates.poClass]?.rank ?? 9,
     workingDate: r.dates.workingDate, dispatchDate: r.dates.dispatchDate,
     // rollout step C: the ten outcome numbers of the engine run (flat, so the export and the filters can use them)
     ...outcomeFields(r.engine?.outcome ?? null),
@@ -171,7 +173,7 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
   }, [chipCounts])
   const opts = (k: 'group' | 'poTypeText' | 'status' | 'laneText' | 'modeText') => [...new Set(all.map((r) => r[k]).filter(Boolean))].sort()
   const defs: FilterDef[] = [
-    { key: 'classText', label: CT.COLUMN, type: 'multi', options: [...Object.values(OPW_CLASS).map((c) => c.label), CT.NONE] },
+    { key: 'classText', label: CT.COLUMN, type: 'multi', options: [...Object.values(OPW_CLASS).map((c) => c.label), CT.IN_UNIWARE, CT.NONE] },
     { key: 'tagText', label: 'Tag', type: 'multi', options: [...new Set(all.map((r) => r.tagText))].sort() },
     { key: 'recText', label: 'Recommended', type: 'multi', options: [...new Set(all.map((r) => r.recText))].sort() },
     { key: 'finalText', label: F.FILTER_FINAL, type: 'multi', options: [...new Set(all.map((r) => r.finalText))].sort() },
@@ -189,7 +191,8 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
     { key: 'currentAppointment', label: DT.APPOINTMENT, type: 'dateRange', fromKey: 'currentAppointmentFrom', toKey: 'currentAppointmentTo', presets: true },
   ]
   const f = sec.filtered
-  const due = f.filter((r) => r.dispatchDate && r.dispatchDate <= today).length
+  // POs Uniware already has fully allocated are left out: nothing to send or decide (they keep their dispatch date)
+  const due = f.filter((r) => !inUniware(r) && r.dispatchDate && r.dispatchDate <= today).length
   const working = f.filter((r) => WORKING_STATUSES.includes(r.status)).length
   const ran = f.some((r) => r.engine)
   const ready = f.filter((r) => r.engine?.tag === 'ready')
@@ -198,15 +201,15 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
   const atRisk = f.filter((r) => r.engine && ['at_risk', 'late'].includes(r.engine.tag)).length
   const lossPos = f.filter((r) => (r.engine?.lossValue ?? 0) > 0).length
   const toDecide = f.filter(needsDecision).length
-  const critical = f.filter((r) => r.dates.poClass === 'critical').length
-  const priority = f.filter((r) => r.dates.poClass === 'priority').length
+  const critical = f.filter((r) => !inUniware(r) && r.dates.poClass === 'critical').length
+  const priority = f.filter((r) => !inUniware(r) && r.dates.poClass === 'priority').length
   // a tile of the attention strip filters the list to its rows; pressed again = those filters off
   const isOn = (patch: Record<string, unknown>) => Object.entries(patch).every(([k, v]) => JSON.stringify(sec.filters[k]) === JSON.stringify(v))
   const toggle = (patch: Record<string, unknown>) => {
     const rest = Object.fromEntries(Object.entries(sec.filters).filter(([k]) => !(k in patch)))
     sec.setFilters((isOn(patch) ? rest : { ...rest, ...patch }) as typeof sec.filters)
   }
-  const DUE = { dispatchDateTo: today }
+  const DUE = { dispatchDateTo: today, tagText: [...Object.entries(OPW_TAG).filter(([k]) => k !== 'done').map(([, t]) => t.label), RT.AWAITING, NOT_RUN] }
   const DECIDE = { finalState: [...DECIDE_STATES], tagText: ACTION_TAGS.map((k) => OPW_TAG[k].label) }
   const RISK = { tagText: [OPW_TAG.at_risk.label, OPW_TAG.late.label] }
   const notRun = { value: 'Not run yet', count: 1, hint: T.RECO_BUTTON }
@@ -220,7 +223,7 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
     [OT.LOSS, 'oLossPo', 'money'], [OT.EXPORT_LOSS_GMV, 'oLossGmv', 'money'], [OT.FILL_NOW, 'oFillNow', 'num'], [OT.FILL_HOLD, 'oFillHold', 'num'],
     [OT.HOLD_DAYS, 'oHoldDays', 'num'], [OT.WHY_HOLD, 'oWhyHold', 'text'], [OT.EXPORT_HOLD_QTY, 'oHoldQty', 'num'], [OT.CANCEL, 'oCancelQty', 'num'], [OT.EXPORT_CANCEL_LOSS, 'oCancelLoss', 'money'],
     ['PO date', 'poDate', 'date'], ['Location', 'location', 'text'], ['Warehouse', 'warehouse', 'mono'],
-    ['Recommended mode', 'modeText', 'text'], ['Critical dispatch (fastest mode)', 'criticalDispatch', 'date'], ['Class', 'classText', 'text'], ['Status', 'status', 'text'], ['Group', 'group', 'text'], ['PO type', 'poTypeText', 'text'], ['City', 'city', 'text'], ['Rate city', 'rateCity', 'text'],
+    ['Recommended mode', 'modeText', 'text'], ['Critical dispatch (fastest mode)', 'criticalDispatch', 'date'], ['Class', 'classText', 'text'], ['Status', 'status', 'text'], ['Group', 'group', 'text'], ['PO type', 'poTypeText', 'text'], ['City', 'city', 'text'], ['Rate city', 'rateCity', 'text'], ['Rate city from', 'rateCityFrom', 'text'],
     ['Deadline', 'deadline', 'date'], ['Deadline from', 'deadlineText', 'text'], ['Why projected', 'projectedNote', 'text'], ['Escalated (note)', 'escalatedText', 'text'], ['Current appointment', 'currentAppointment', 'date'],
     ['First appointment (COPT)', 'firstAppointment', 'date'], ['PO expiry', 'expiry', 'date'], ['Closing TAT (days)', 'closingTatDays', 'num'],
     ['Lane mode', 'laneText', 'text'], ['Lane days', 'laneDays', 'num'], ['Ordered qty', 'orderedQty', 'num'], ['Ordered value', 'orderedValue', 'money'],
@@ -239,7 +242,7 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
       ]} />
       <OpwSummary items={[
         { label: 'open POs', value: num(f.length) },
-        { label: CT.SUMMARY, value: ran ? `${num(critical)} · ${num(priority)}` : '—' },
+        { label: CT.SUMMARY, value: ran ? `${num(critical)} critical · ${num(priority)}` : '—' },
         { label: OT.FILL_SUMMARY, value: fillOf(f), title: OT.HELP.FILL_NOW },
         { label: 'open value', value: inrShort(f.reduce((a, r) => a + r.orderedValue, 0)), title: `${num(f.reduce((a, r) => a + r.orderedQty, 0))} units` },
         { label: 'ready to send', value: ran ? `${num(ready.length)} · ${inrShort(ready.reduce((a, r) => a + (r.engine?.sendValue ?? 0), 0))}` : '—' },
@@ -283,7 +286,7 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
             workingDate: (r) => <DateCell r={r} field="working" today={today} />,
             dispatchDate: (r) => <DateCell r={r} field="dispatch" today={today} />,
           }}
-          rowClass={(r) => [r.dates.poClass === 'critical' && !isQuiet(r) ? '[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-crit)]' : '', isQuiet(r) ? 'opw-row-quiet' : ''].join(' ')}
+          rowClass={(r) => [r.dates.poClass === 'critical' && !isQuiet(r) && !inUniware(r) ? '[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-crit)]' : '', isQuiet(r) ? 'opw-row-quiet' : ''].join(' ')}
           trailing={[
             // rollout step C: the outcome, left to right (each sorts by its top line)
             ...outcomeColumns(),
@@ -337,7 +340,7 @@ function PODrawer({ r, today, onClose, onAct }: { r: Row; today: string; onClose
       <DecisionHero r={r} today={today} />
       <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 rounded-[var(--radius-card)] border border-line p-4 sm:grid-cols-4">
         <Fact label="Location">{r.location ?? '—'} <span className="text-ink-400">← {r.warehouse ?? '—'}</span></Fact>
-        <Fact label="City / rate city">{r.city ?? '—'} <span className="text-ink-400">· {r.rateCity ?? 'no rate city'}</span></Fact>
+        <Fact label="City / rate city">{r.city ?? '—'} <span className="text-ink-400">· {r.rateCity ?? 'no rate city'}{r.rateCity && r.rateCityFrom ? ` (from ${r.rateCityFrom.toLowerCase()})` : ''}</span></Fact>
         <Fact label={DT.WORKING}><DateCell r={r} field="working" today={today} /></Fact>
         <Fact label={r.dates.pickup ? DT.READY : DT.DISPATCH}><DateCell r={r} field="dispatch" today={today} /></Fact>
         <Fact label="Recommended mode"><ModeCell r={r} /></Fact>
@@ -547,6 +550,7 @@ function Deadline({ r }: { r: Row }) {
 
 /** Board 2026-12-15: Critical / Priority / Normal (+ a flag when a planner escalated it). */
 function ClassBadge({ r }: { r: Row }) {
+  if (inUniware(r)) return <span title={OPW_TAG.done.help}><Badge tone="neutral">{CT.IN_UNIWARE}</Badge></span>
   const c = OPW_CLASS[r.dates.poClass]
   if (!c) return <span className="text-[12px] text-ink-400">{CT.NONE}</span>
   return (
@@ -617,7 +621,7 @@ function DateCell({ r, field, today }: { r: Row; field: OpwDateField; today: str
     setBusy(true); setErr('')
     try { await setOpwDate({ uid: r.uid, field, date }); setEditing(false); void qc.invalidateQueries({ queryKey: OPEN_KEY }) } catch (e) { setErr(errorText(e)) } finally { setBusy(false) }
   }
-  const crit = field === 'dispatch' && r.dates.critical.length ? r.dates.critical.map((c) => DT.CRITICAL[c] ?? c).join(' · ') : ''
+  const crit = field === 'dispatch' && !inUniware(r) && r.dates.critical.length ? r.dates.critical.map((c) => DT.CRITICAL[c] ?? c).join(' · ') : ''
   const n = d ? daysTo(d, today) : null
   const stop = (e: { stopPropagation: () => void }) => e.stopPropagation()
   // tester 2026-12-16: a date typed digit by digit passes through partial dates (year 0002, 0020 ...): never save on
@@ -654,7 +658,8 @@ function DateCell({ r, field, today }: { r: Row; field: OpwDateField; today: str
         )}
       </div>
       {busy && <div className="text-[11px] text-ink-400">{DT.SAVING}</div>}
-      {crit ? <div className="max-w-[11rem] truncate text-[11px] font-medium text-crit" title={`${DT.CRITICAL_PREFIX}${crit}`}>{DT.CRITICAL_PREFIX}{crit}</div>
+      {field === 'dispatch' && inUniware(r) ? <div className="text-[11px] text-ink-400" title={OPW_TAG.done.help}>{CT.SHIP_BY}</div>
+        : crit ? <div className="max-w-[11rem] truncate text-[11px] font-medium text-crit" title={`${DT.CRITICAL_PREFIX}${crit}`}>{DT.CRITICAL_PREFIX}{crit}</div>
         : n !== null && <div className="text-[11px] text-ink-400">{n < 0 ? `Overdue ${-n}d` : n === 0 ? 'Today' : `in ${n}d`}</div>}
       {err && <div className="max-w-[12rem] text-[11px] text-crit">{err}</div>}
     </div>
@@ -802,7 +807,7 @@ const Pct = ({ v }: { v: number | null }) => (v === null ? dash : <span classNam
 function outcomeColumns(): { label: string; render: (r: Row) => ReactNode; sortValue: (r: Row) => number | string; sortHint: string }[] {
   const H = OT.HELP
   return [
-    { label: OT.PO_QTY, sortHint: H.PO_QTY, render: (r) => <Num v={r.oPoQty} />, sortValue: (r) => n0(r.oPoQty) },
+    { label: OT.PO_QTY, sortHint: H.PO_QTY, render: (r) => (r.o || !r.engine ? <Num v={r.oPoQty} /> : <span className="whitespace-nowrap text-[12px] text-ink-400" title={OPW_TAG[r.engine.tag]?.help}>{OPW_TAG[r.engine.tag]?.label ?? r.engine.tag}</span>), sortValue: (r) => n0(r.oPoQty) },
     { label: OT.PO_VALUE, sortHint: H.PO_VALUE, render: (r) => <Inr v={r.oPoValue} />, sortValue: (r) => n0(r.oPoValue) },
     { label: OT.GMV, sortHint: H.GMV, render: (r) => (r.o?.missingMrp ? <span title={OT.NO_MRP(r.o.missingMrp)} className="inline-flex items-center gap-1"><Inr v={r.oGmv} /><AlertTriangle className="size-3 text-warn" /></span> : <Inr v={r.oGmv} />), sortValue: (r) => n0(r.oGmv) },
     { label: OT.AVAILABLE, sortHint: H.AVAILABLE, render: (r) => <Num v={r.oAvail} />, sortValue: (r) => n0(r.oAvail) },

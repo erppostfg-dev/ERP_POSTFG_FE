@@ -84,6 +84,8 @@ export interface OpwOpenPo {
   uid: number; poNumber: string; poDate: string | null; ageDays: number | null
   channel: string; group: string; poType: string | null; priority: number | null
   location: string | null; city: string | null; pincode: string | null; rateCity: string | null
+  /** Where the rate city came from: location pincode / city, the bulk order's own address, or the D2C location's name. */
+  rateCityFrom?: string | null
   warehouse: string | null; isMother: boolean; status: string; statusPlanning: string | null; statusWarehouse: string | null
   currentAppointment: string | null; firstAppointment: string | null; expiry: string | null
   deadline: string | null; deadlineSource: string; closingTatDays: number | null
