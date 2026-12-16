@@ -30,6 +30,7 @@ export const PO_WORKING_ENDPOINT = {
   CAPACITY_POS: `${BASE}/capacity/pos`,
   PACKAGES_PO: (uid: number) => `${BASE}/packages/pos/${uid}`,
   ESCALATIONS: `${BASE}/escalations`,
+  DATES: `${BASE}/dates`,
 } as const
 
 /** Admin / developer may always edit (the backend checks the same); anyone else needs Editor on the page. */
@@ -313,12 +314,38 @@ export const OPW_DEADLINE_LABEL: Record<string, string> = {
   appointment: 'Appointment', first_appointment: 'First appt (COPT)', projected: 'Projected (no appointment)', expiry: 'PO expiry', closing_tat: 'PO date + closing TAT', none: 'No date',
 }
 
-/** Board 2026-12-15: Critical / Priority / Normal (backend OPW_CLASS / classOf). */
+/** Board 2026-12-15, rollout step A 2026-12-16: Critical / Priority / Normal (backend opw-dates.ts planDates). */
 export const OPW_CLASS: Record<string, { label: string; tone: 'crit' | 'warn' | 'neutral'; rank: number; help: string }> = {
-  critical: { label: 'Critical', tone: 'crit', rank: 0, help: 'Last dispatch day is today (or has passed): if it does not go today, the appointment is missed' },
-  priority: { label: 'Priority', tone: 'warn', rank: 1, help: 'Last dispatch day is tomorrow or the day after, or a planner escalated it' },
+  critical: { label: 'Critical', tone: 'crit', rank: 0, help: 'Must leave today, only Air still reaches the appointment, or no mode reaches it' },
+  priority: { label: 'Priority', tone: 'warn', rank: 1, help: 'Escalated, no spare day before dispatch, or work starts today for a dispatch in 1-2 days' },
   normal: { label: 'Normal', tone: 'neutral', rank: 2, help: 'Everything else' },
 }
+
+/** Rollout step A (2026-12-16): working / dispatch dates and the recommended mode. */
+export const OPW_DATE_TEXT = {
+  WORKING: 'Working date',
+  DISPATCH: 'Dispatch date',
+  READY: 'Ready by',
+  EDITED: 'Edited',
+  RESET: 'Reset to calculated',
+  EDIT_HINT: 'Click to change the date',
+  CALC: (d: string, by: string | null, at: string) => `Calculated: ${d}
+Edited by ${by ?? 'someone'} · ${new Date(at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+Kept until the appointment changes`,
+  CRITICAL: { dispatch_today: 'Dispatch today', air_only: 'Air only', appointment_at_risk: 'Appointment at risk' } as Record<string, string>,
+  NO_MODE: 'No mode meets the date',
+  NO_MODE_HELP: 'No transport mode reaches the appointment from the dispatch date: ask for an appointment change',
+  APPROVAL: 'needs approval',
+  APPROVAL_HELP: 'Air is the only mode that still reaches the appointment: logistics must approve the cost',
+  WAS: (from: string, why: string) => `was ${from}: ${why}`,
+  NO_LANE: 'No lane',
+  NO_LANE_HELP: 'No lane for this warehouse x rate city (Masters & settings > Lanes)',
+  PICKUP_HELP: 'Pickup: the channel collects. Ready by = appointment - 1 day, working = appointment - 2 days.',
+  SAVED: 'Saved. The plan runs again in a minute.',
+  FILTER_FROM: 'Dispatch date from',
+  FILTER_TO: 'Dispatch date to',
+  CRITICAL_PREFIX: 'Critical · ',
+} as const
 export const OPW_CLASS_TEXT = {
   COLUMN: 'Class',
   NONE: '—',

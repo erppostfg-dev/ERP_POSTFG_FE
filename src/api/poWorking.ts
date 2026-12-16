@@ -102,7 +102,21 @@ export interface OpwOpenPo {
   final: OpwFinal | null
   /** Step 9: stage + packages from Uniware (read only). */
   pack: OpwPack
+  /** Rollout step A (2026-12-16): working / dispatch dates, mode, class worked out live (backend opw-dates.ts). */
+  dates: OpwDatePlan
+  /** The mode the last engine run had, when it differs now ('was PTL: appointment moved'). */
+  modeChange: { from: string; why: string } | null
 }
+export interface OpwDateEdit { date: string; by: string | null; at: string }
+export interface OpwDatePlan {
+  workingDate: string | null; dispatchDate: string | null; calcWorking: string | null; calcDispatch: string | null
+  workingEdit: OpwDateEdit | null; dispatchEdit: OpwDateEdit | null
+  pickup: boolean; mode: string | null; modeDays: number | null; needsApproval: boolean; noMode: boolean; noLane: boolean
+  /** Why Critical: dispatch_today / air_only / appointment_at_risk (empty = not critical). */
+  critical: string[]
+  poClass: 'critical' | 'priority' | 'normal'; classReason: string
+}
+export type OpwDateField = 'working' | 'dispatch'
 export interface OpwOpenPos {
   today: string; maxAgeDays: number; stock: { loadId: number; dataDay: string | null } | null; truncated: boolean
   /** POs left out because Uniware already finished them (dispatched / complete / cancelled; 2026-12-09). */
@@ -202,6 +216,9 @@ export interface OpwAccuracy {
   byAction: { recommended: string; label: string; total: number; accepted: number; acceptedPct: number | null }[]
 }
 /** Board 2026-12-15: escalate a PO (= Priority on the next run) or take it back; a note both ways. */
+/** Rollout step A: set a PO's working / dispatch date (date null = back to the calculated one). Editors. */
+export const setOpwDate = (body: { uid: number; field: OpwDateField; date: string | null }) =>
+  send<{ uid: number; poNumber: string; field: OpwDateField; date: string | null; changed: boolean; plan: OpwDatePlan }>(E.DATES, 'POST', body)
 export const escalateOpwPo = (body: { uid: number; escalated: boolean; note: string }) =>
   send<{ uid: number; poNumber: string; escalated: boolean; changed: boolean }>(E.ESCALATIONS, 'POST', body)
 export const takeOpwFinalAction = (body: OpwFinalBody) => send<{ final: OpwFinalBrief | null }>(E.FINAL_ACTIONS, 'POST', body)
