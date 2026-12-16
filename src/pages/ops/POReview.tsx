@@ -151,7 +151,7 @@ export function InReview({ srcIcon, onCount, liveTick = 0 }: { srcIcon: Record<s
 
   // Downloads (2026-11-03): the ticked POs, else every PO shown; the table with its issues, or their line items.
   const forDownload = picked.length ? picked : shown
-  const tooManyLines = forDownload.length > LINE_ITEMS.MAX
+  const tooManyLines = forDownload.length > LINE_ITEMS.ALL_MAX
   const [linesBusy, setLinesBusy] = useState(false)
   const downloadPosExcel = () =>
     downloadExcel(LINE_ITEMS.REVIEW_POS_FILE, [{
@@ -187,8 +187,8 @@ export function InReview({ srcIcon, onCount, liveTick = 0 }: { srcIcon: Record<s
           <DownloadMenu busy={linesBusy} label={LINE_ITEMS_TEXT.POS_BUTTON(forDownload.length)} title={LINE_ITEMS_TEXT.POS_HINT} items={[
             { group: LINE_ITEMS_TEXT.GROUP_TABLE(forDownload.length, picked.length > 0), label: LINE_ITEMS_TEXT.EXCEL, onClick: () => void downloadPosExcel(), disabled: !forDownload.length },
             { group: LINE_ITEMS_TEXT.GROUP_TABLE(forDownload.length, picked.length > 0), label: LINE_ITEMS_TEXT.CSV, onClick: () => exportRows(LINE_ITEMS.REVIEW_POS_FILE, 'csv', REXPORT, forDownload), disabled: !forDownload.length },
-            { group: LINE_ITEMS_TEXT.GROUP_LINES(forDownload.length, picked.length > 0), label: LINE_ITEMS_TEXT.EXCEL, onClick: () => void downloadLines('excel'), disabled: !forDownload.length || tooManyLines, hint: tooManyLines ? LINE_ITEMS_TEXT.TOO_MANY(LINE_ITEMS.MAX, forDownload.length, picked.length > 0) : undefined },
-            { group: LINE_ITEMS_TEXT.GROUP_LINES(forDownload.length, picked.length > 0), label: LINE_ITEMS_TEXT.CSV, onClick: () => void downloadLines('csv'), disabled: !forDownload.length || tooManyLines, hint: tooManyLines ? LINE_ITEMS_TEXT.TOO_MANY(LINE_ITEMS.MAX, forDownload.length, picked.length > 0) : undefined },
+            { group: LINE_ITEMS_TEXT.GROUP_LINES(forDownload.length, picked.length > 0), label: LINE_ITEMS_TEXT.EXCEL, onClick: () => void downloadLines('excel'), disabled: !forDownload.length || tooManyLines, hint: tooManyLines ? LINE_ITEMS_TEXT.TOO_MANY(LINE_ITEMS.ALL_MAX, forDownload.length, picked.length > 0) : undefined },
+            { group: LINE_ITEMS_TEXT.GROUP_LINES(forDownload.length, picked.length > 0), label: LINE_ITEMS_TEXT.CSV, onClick: () => void downloadLines('csv'), disabled: !forDownload.length || tooManyLines, hint: tooManyLines ? LINE_ITEMS_TEXT.TOO_MANY(LINE_ITEMS.ALL_MAX, forDownload.length, picked.length > 0) : undefined },
           ]} />
         }
         primary={canEditList && rows.length > 0 ? (
@@ -197,8 +197,8 @@ export function InReview({ srcIcon, onCount, liveTick = 0 }: { srcIcon: Record<s
             <RefreshCw className={`size-4 ${rechecking ? 'animate-spin' : ''}`} />{rechecking ? RECHECK_TEXT.BUSY : RECHECK_TEXT.BUTTON}
           </button>
         ) : undefined} />
-      <OutsideStrip kind="review" filters={s.filters} setFilters={s.setFilters} canEdit={canEditList} liveTick={liveTick} />
-      <ActionBar count={picked.length} onClear={() => setSelected(new Set())} hint={LINE_ITEMS_TEXT.POS_HINT}>
+      <ActionBar count={picked.length} onClear={() => setSelected(new Set())} hint={LINE_ITEMS_TEXT.POS_HINT}
+        aside={<OutsideStrip compact kind="review" filters={s.filters} setFilters={s.setFilters} canEdit={canEditList} liveTick={liveTick} />}>
         <span className="text-ink-600">{LINE_ITEMS_TEXT.POS_HINT}</span>
         <OutsideBulkBar compact findings={picked.flatMap((r) => (r.outside ? [r.outside] : []))} canEdit={canEditList} onDone={(m) => { setNotice(m); setSelected(new Set()); setReload((n) => n + 1) }} />
       </ActionBar>

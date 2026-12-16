@@ -323,8 +323,15 @@ export interface LineItemRow {
   s3Missing: boolean
 }
 
+/** The server takes LINE_ITEMS.MAX POs per call: more are asked in parts, one after another (no burst), joined in order. */
+async function inParts<T>(uploadIds: string[], ask: (ids: string[]) => Promise<T[]>): Promise<T[]> {
+  const out: T[] = []
+  for (let i = 0; i < uploadIds.length; i += LINE_ITEMS.MAX) out.push(...await ask(uploadIds.slice(i, i + LINE_ITEMS.MAX)))
+  return out
+}
+
 export function getLineItems(uploadIds: string[]) {
-  return api<LineItemRow[]>(LINE_ITEMS.ENDPOINT, { method: 'POST', body: JSON.stringify({ uploadIds }) })
+  return inParts(uploadIds, (ids) => api<LineItemRow[]>(LINE_ITEMS.ENDPOINT, { method: 'POST', body: JSON.stringify({ uploadIds: ids }) }))
 }
 
 
@@ -361,7 +368,7 @@ export type ReviewLineItemRow = {
   issues: ReviewIssueText[]; poIssues: ReviewIssueText[]; s3Missing: boolean
 }
 export function getReviewLineItems(uploadIds: string[]) {
-  return api<ReviewLineItemRow[]>(LINE_ITEMS.REVIEW_ENDPOINT, { method: 'POST', body: JSON.stringify({ uploadIds }) })
+  return inParts(uploadIds, (ids) => api<ReviewLineItemRow[]>(LINE_ITEMS.REVIEW_ENDPOINT, { method: 'POST', body: JSON.stringify({ uploadIds: ids }) }))
 }
 
 /* Failed + Rejected, many at once (2026-11-04): Try again / Dismiss failed POs, Reopen rejected POs (1-50 per call). */

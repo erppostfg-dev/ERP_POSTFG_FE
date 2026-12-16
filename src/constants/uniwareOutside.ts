@@ -31,6 +31,7 @@ export const OUTSIDE_TEXT = {
   BADGE_HINT: 'Uniware already has a sale order for this PO under another code (punched outside POST_FG). Click to check and decide.',
   STRIP: (n: number, where: string) => `${n} PO${n === 1 ? '' : 's'} ${where} ${n === 1 ? 'is' : 'are'} already in Uniware under another code (punched outside POST_FG).`,
   WHERE: { review: 'in review', rejected: 'rejected here', processed: 'processed here and not uploaded' } as Record<OutsideKind, string>,
+  CHIP: (n: number) => `${n} in Uniware under another code`,
   SHOW_ONLY: 'Show only these',
   SHOW_ALL: 'Show all',
   CHECK_NOW: 'Check Uniware now',

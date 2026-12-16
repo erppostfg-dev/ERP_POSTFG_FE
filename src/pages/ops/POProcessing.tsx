@@ -351,7 +351,7 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
   // Header Newest / Oldest + Sort by channel (Filters panel): the table, the downloads and the line items follow this order.
   const ordered = useMemo(() => orderRows(s.filtered, s.filters, { poDate: (r) => r.poDate, processedAt: (r) => r.processedIso }), [s.filtered, s.filters])
   const linePos = picked.length ? picked : ordered
-  const tooManyLines = linePos.length > LINE_ITEMS.MAX
+  const tooManyLines = linePos.length > LINE_ITEMS.ALL_MAX
   const downloadLines = async (kind: 'csv' | 'excel') => {
     setBulkBusy(true)
     try {
@@ -365,7 +365,7 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
       setBulkBusy(false)
     }
   }
-  const linesHint = tooManyLines ? T.TOO_MANY(LINE_ITEMS.MAX, linePos.length, picked.length > 0) : T.HINT
+  const linesHint = tooManyLines ? T.TOO_MANY(LINE_ITEMS.ALL_MAX, linePos.length, picked.length > 0) : T.HINT
   const linesGroup = T.GROUP_LINES(linePos.length, picked.length > 0)
   const tableRows = linePos
   const downloadItems: DownloadItem[] = [
@@ -404,7 +404,7 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
         ) : undefined}
       />
       <Reveal open={s.open}><FilterPanel defs={defs} value={s.filters} onApply={s.setFilters} onClose={() => s.setOpen(false)} /></Reveal>
-      <OutsideStrip kind="processed" filters={s.filters} setFilters={s.setFilters} canEdit={canEdit} liveTick={liveTick} />
+      {!canEdit && <OutsideStrip compact kind="processed" filters={s.filters} setFilters={s.setFilters} canEdit={canEdit} liveTick={liveTick} />}
       {outsideGuard.dialog}
       {!s.open && <FilterChips defs={defs} value={s.filters} onChange={s.setFilters} />}
       {/* What still has to go to Uniware: click to show only those. */}
@@ -436,7 +436,8 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
       )}
       <FloatingNote text={note?.text} tone={note?.tone === 'ok' ? 'ok' : 'crit'} onClose={() => setNote(null)} />
       {canEdit && (
-        <ActionBar count={picked.length} onClear={() => { setSelected(new Set()); setConfirmCreate(false) }}>
+        <ActionBar count={picked.length} onClear={() => { setSelected(new Set()); setConfirmCreate(false) }}
+          aside={<OutsideStrip compact kind="processed" filters={s.filters} setFilters={s.setFilters} canEdit={canEdit} liveTick={liveTick} />}>
           {confirmCreate && creatable.length > 0 ? (
             <>
               <span className="font-semibold text-ink-900">{UNIWARE_CREATE_TEXT.CONFIRM_TITLE(creatable.length)}</span>
@@ -468,7 +469,6 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
                 <UploadIcon className="size-4" />{UNIWARE_TEXT.BULK_MARK(markable.length)}
               </button>
             )}
-              {picked.length > LINE_ITEMS.MAX && <BarWarn>{T.TOO_MANY(LINE_ITEMS.MAX, picked.length, true)}</BarWarn>}
               {unverifiedPicked > 0 && <BarWarn>{VERIFY_TEXT.BLOCKED(unverifiedPicked)}</BarWarn>}
               <OutsideBulkBar compact findings={picked.flatMap((r) => (r.outside ? [r.outside] : []))} canEdit={canEdit} onDone={(m) => { setSelected(new Set()); done(m) }} />
             </>

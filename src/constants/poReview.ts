@@ -472,7 +472,9 @@ export const UNIWARE_PREVIEW_TEXT = {
 /* ---- Line items download on the Processed tab (2026-10-26): every line of the ticked POs as CSV or Excel ---- */
 /** POST_FG LINE_ITEMS: route + most POs per download (keeps it under ~2 s). */
 export const LINE_ITEMS = {
-  ENDPOINT: `${PO_REVIEW_ENDPOINT}/line-items`, MAX: 100, FILE: 'po_line_items', SHEET: 'Line items',
+  ENDPOINT: `${PO_REVIEW_ENDPOINT}/line-items`, MAX: 100,
+  /** Line items for up to this many POs in one download (asked MAX per call, one call after another; 2026-12-16). */
+  ALL_MAX: 2000, FILE: 'po_line_items', SHEET: 'Line items',
   /** In Review (2026-11-03): lines as read + their open issues. */
   REVIEW_ENDPOINT: `${PO_REVIEW_ENDPOINT}/review-line-items`, REVIEW_FILE: 'in_review_line_items', REVIEW_POS_FILE: 'in_review_pos',
 } as const
@@ -490,7 +492,7 @@ export const LINE_ITEMS_TEXT = {
   GROUP_TABLE: (n: number, ticked: boolean) => `This table: ${n} ${ticked ? 'ticked' : 'shown'} row${n === 1 ? '' : 's'}`,
   TOO_MANY: (max: number, n: number, ticked: boolean) =>
     ticked
-      ? `At most ${max} POs per line items download: ${n} ticked, untick ${n - max}.`
+      ? `Line items go up to ${max} POs at a time: ${n} ticked, untick ${n - max}.`
       : `${n} POs shown: line items go up to ${max} at a time. Filter (e.g. Processed from / to) or tick up to ${max} POs. The table itself is under the arrow.`,
   DONE: (pos: number, lines: number) => `${lines} line${lines === 1 ? '' : 's'} of ${pos} PO${pos === 1 ? '' : 's'} downloaded.`,
   S3_MISSING: (n: number) => ` ${n} PO${n === 1 ? '' : 's'}: the PO file could not be read, so EAN / MRP / rate / HSN / GST are empty there.`,
