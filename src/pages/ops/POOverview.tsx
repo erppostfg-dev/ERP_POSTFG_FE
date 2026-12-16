@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Boxes, Database, Maximize2, Minimize2, Pencil, PencilLine, Upload } from 'lucide-react'
+import { AlertTriangle, Boxes, Database, Maximize2, Minimize2, Pencil } from 'lucide-react'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Drawer, Button, PageTitle } from '../../components/ui'
 import { DataGrid, Field, FilterPanel, SectionToolbar, countActive, Cell, type FilterDef, type FilterValues } from '../../components/kit'
@@ -357,7 +357,6 @@ function ShipmentTab({ options, columns, onTotal, tableHeight, flash, active }: 
       <SectionToolbar
         q={s.q} setQ={s.setQ} placeholder="Search by PO Number or UID…" filtersOpen={s.open} onToggleFilters={() => s.setOpen(!s.open)} activeFilters={s.active}
         entity="Shipment Status" onExport={(e) => void dl.run('shipments', { ...s.filters, q: s.search }, cols.map(([label, field, kind]) => ({ field: String(field), kind, label })), e, `shipment_status_${tab}`)}
-        primary={disabled('Bulk Edit', <PencilLine className="size-4" />)}
       />
       <DownloadNote note={dl.note} />
       {/* Uniware sale order status (2026-11-06): synced every 30 min; Sync now for people who edit a team's columns */}
@@ -399,7 +398,6 @@ function LinesTab({ options, columns, onTotal, tableHeight, active }: { options:
       <SectionToolbar
         q={s.q} setQ={s.setQ} placeholder="Search by PO Number or Shipment UID…" filtersOpen={s.open} onToggleFilters={() => s.setOpen(!s.open)} activeFilters={s.active}
         entity="PO Format Data" onExport={(e) => void dl.run('lines', { ...s.filters, q: s.search }, LINE_EXPORT_COLS, e, 'po_format_data')}
-        primary={disabled('Bulk SKU Update', <Upload className="size-4" />)}
       />
       <DownloadNote note={dl.note} />
       <Reveal open={s.open}><FilterPanel defs={defs} value={s.filters} onApply={(f) => { s.setFilters(f); s.setOpen(false) }} onClose={() => s.setOpen(false)} /></Reveal>
