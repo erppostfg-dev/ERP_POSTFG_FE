@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { AlertTriangle, Check, ChevronDown, FileSpreadsheet, FileText, Loader2, Play, RotateCcw, UploadCloud, X } from 'lucide-react'
 import { Badge } from '../../components/ui'
-import { SelectionBar } from '../../components/Floating'
 import { GroupedSelect } from '../../components/pickers'
 import { ApiError } from '../../api/client'
 import {
@@ -222,19 +221,17 @@ export function ManualUpload({ canEdit, liveTick }: { canEdit: boolean; liveTick
         <div className="rounded-[var(--radius)] bg-alt px-3 py-2 text-[12.5px] text-ink-600">{T.VIEW_ONLY}</div>
       )}
 
-      {canEdit && (
-        <SelectionBar count={pickedIds.length} onClear={() => setSelected(new Set())}>
-            <button onClick={() => void process(pickedIds)} disabled={!!busy}
-              className="pf-press inline-flex h-8 items-center gap-1.5 rounded-[var(--radius)] bg-primary px-3 text-[12.5px] font-semibold text-white hover:opacity-90 disabled:opacity-50">
-              <Play className="size-3.5" />{T.PROCESS_SELECTED(pickedIds.length)}
-            </button>
-        </SelectionBar>
-      )}
       {/* Queue */}
       <div className="overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface">
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
           <span className="text-[13px] font-semibold text-ink-900">{T.QUEUE}</span>
           <span className="flex-1" />
+          {canEdit && pickedIds.length > 0 && (
+            <button onClick={() => void process(pickedIds)} disabled={!!busy}
+              className="pf-press inline-flex h-8 items-center gap-1.5 rounded-[var(--radius)] bg-primary px-3 text-[12.5px] font-semibold text-white hover:opacity-90 disabled:opacity-50">
+              <Play className="size-3.5" />{T.PROCESS_SELECTED(pickedIds.length)}
+            </button>
+          )}
           {canEdit && waiting.length > 0 && (
             <button onClick={() => void process(waiting.map((w) => w.id))} disabled={!!busy}
               className="pf-press inline-flex h-8 items-center gap-1.5 rounded-[var(--radius)] border border-primary/40 px-3 text-[12.5px] font-semibold text-primary hover:bg-primary-soft disabled:opacity-50">
