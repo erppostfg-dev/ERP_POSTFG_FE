@@ -12,13 +12,15 @@ import { AlertTriangle, Check, X } from 'lucide-react'
  *    closed), instead of a line pushed into the page.
  */
 
-export function ActionBar({ count, onClear, children, hint = 'Tick rows to act on several at once' }: {
+export function ActionBar({ count, onClear, children, aside, hint = 'Tick rows to act on several at once' }: {
   count: number
   onClear: () => void
   /** The page's buttons for the ticked rows (or its confirm / remark step). */
   children?: ReactNode
   /** Shown while nothing is ticked. */
   hint?: ReactNode
+  /** Always at the right end, ticked or not (e.g. the 'already in Uniware' chip). */
+  aside?: ReactNode
 }) {
   const on = count > 0
   return (
@@ -33,6 +35,7 @@ export function ActionBar({ count, onClear, children, hint = 'Tick rows to act o
       ) : (
         <span key="off" className="pf-fade-in text-ink-400">{hint}</span>
       )}
+      {aside && <div className="ml-auto">{aside}</div>}
     </div>
   )
 }

@@ -147,10 +147,11 @@ export function RejectedFailed({ liveTick, canEdit }: { liveTick: number; canEdi
       <SectionToolbar q={s.q} setQ={s.setQ} placeholder="Search PO number, channel, reason, file…" filtersOpen={s.open} onToggleFilters={() => s.setOpen(!s.open)}
         activeFilters={s.active} entity={view === 'rejected' ? 'rejected POs' : 'failed POs'} onExport={(ext) => exportRows(`${view}-pos`, ext, COLS[view], s.filtered)} />
       <Reveal open={s.open}><FilterPanel defs={filters} value={s.filters} onApply={s.setFilters} onClose={() => s.setOpen(false)} /></Reveal>
-      {view === 'rejected' && <OutsideStrip kind="rejected" filters={s.filters} setFilters={s.setFilters} canEdit={canEdit} liveTick={liveTick} />}
+      {view === 'rejected' && !canEdit && <OutsideStrip compact kind="rejected" filters={s.filters} setFilters={s.setFilters} canEdit={canEdit} liveTick={liveTick} />}
       <FilterChips defs={filters} value={s.filters} onChange={s.setFilters} />
       {canEdit && (
-        <ActionBar count={picked.length} onClear={() => { setSelected(new Set()); setAsk(null); setRemark('') }}>
+        <ActionBar count={picked.length} onClear={() => { setSelected(new Set()); setAsk(null); setRemark('') }}
+          aside={view === 'rejected' ? <OutsideStrip compact kind="rejected" filters={s.filters} setFilters={s.setFilters} canEdit={canEdit} liveTick={liveTick} /> : undefined}>
           {ask ? (
             <>
               <input value={remark} onChange={(e) => setRemark(e.target.value.slice(0, PO_REVIEW_REMARK_MAX))} placeholder={B.REMARK} className={`${inputCls} max-w-md`} />

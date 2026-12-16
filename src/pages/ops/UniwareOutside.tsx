@@ -27,10 +27,13 @@ const ago = (iso: string | null) => {
 }
 
 /** Above a tab: "n POs ... already in Uniware", Show only these / Show all, Check Uniware now, when it was checked. */
-export function OutsideStrip({ kind, filters, setFilters, canEdit, liveTick = 0 }: {
+export function OutsideStrip({ kind, filters, setFilters, canEdit, liveTick = 0, compact = false }: {
   kind: OutsideKind; filters: FilterValues; setFilters: (f: FilterValues) => void; canEdit: boolean; liveTick?: number
+  /** 2026-12-16 (user: the banner is always there, not looking good): one chip with a menu instead of the full-width banner. */
+  compact?: boolean
 }) {
   const qc = useQueryClient()
+  const pop = usePopover()
   const st = useQuery({ queryKey: [...STATUS_KEY, liveTick], queryFn: ({ signal }) => getOutsideStatus(signal), staleTime: 30_000 })
   const [note, setNote] = useState('')
   const check = useMutation({
@@ -43,6 +46,44 @@ export function OutsideStrip({ kind, filters, setFilters, canEdit, liveTick = 0 
   const only = Array.isArray(cur) && cur.join() === OUTSIDE_YES
   const last = ago(st.data?.lastRun.at ?? null)
   const blocked = !!st.data?.button.nextAt
+  const toggleOnly = () => { const next: FilterValues = { ...filters }; if (only) delete next[OUTSIDE_FILTER_KEY]; else next[OUTSIDE_FILTER_KEY] = [OUTSIDE_YES]; setFilters(next) }
+  if (compact) {
+    const running = check.isPending || !!st.data?.running
+    return (
+      <div ref={pop.ref} className="relative">
+        <button type="button" onClick={pop.toggle} title={n ? T.STRIP(n, T.WHERE[kind]) : undefined}
+          className={`pf-press inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium transition-colors ${n
+            ? (only ? 'border-crit bg-crit text-white' : 'border-crit/30 bg-crit-soft/60 text-crit hover:bg-crit-soft')
+            : 'border-line text-ink-400 hover:bg-alt hover:text-ink-600'}`}>
+          {n ? <AlertTriangle className="size-3.5" /> : <CheckCircle2 className="size-3.5" />}
+          {n ? T.CHIP(n) : (last ? T.LAST(last) : T.NEVER)}
+          <ChevronDown className={`size-3.5 transition-transform duration-200 ${pop.open ? 'rotate-180' : ''}`} />
+        </button>
+        {pop.open && (
+          <Pop leaving={pop.leaving} className="!left-auto right-0 w-80 p-3 text-[12.5px]">
+            {n > 0 && <p className="text-ink-900">{T.STRIP(n, T.WHERE[kind])}</p>}
+            {n > 0 && (
+              <button type="button" onClick={() => { toggleOnly(); pop.close() }}
+                className="mt-2 w-full rounded-md border border-crit/30 px-2 py-1.5 text-left font-medium text-crit transition-colors hover:bg-crit-soft">
+                {only ? T.SHOW_ALL : T.SHOW_ONLY}
+              </button>
+            )}
+            <div className={`${n ? 'mt-3 border-t border-line pt-2' : ''} flex items-center justify-between gap-2 text-ink-400`}>
+              <span>{last ? T.LAST(last) : T.NEVER}{st.data?.lastRun.error ? ` · ${st.data.lastRun.error}` : ''}{blocked && st.data?.button.nextAt ? ` · ${T.NEXT_AT(istDateTime(st.data.button.nextAt))}` : ''}</span>
+              {canEdit && (
+                <span title={T.CHECK_HINT}>
+                  <Button disabled={running || blocked} onClick={() => check.mutate()} icon={<RefreshCw className={`size-3.5 ${running ? 'animate-spin' : ''}`} />}>
+                    {running ? T.CHECKING : T.CHECK_NOW}
+                  </Button>
+                </span>
+              )}
+            </div>
+            {note && <p className="mt-2 text-ink-600">{note}</p>}
+          </Pop>
+        )}
+      </div>
+    )
+  }
   return (
     <div className={`flex flex-wrap items-center gap-2 rounded-[var(--radius)] border px-3 py-2 text-[12.5px] ${n ? 'border-crit/30 bg-crit-soft text-ink-900' : 'border-line bg-surface text-ink-600'}`}>
       {n > 0 && <AlertTriangle className="size-4 shrink-0 text-crit" />}
