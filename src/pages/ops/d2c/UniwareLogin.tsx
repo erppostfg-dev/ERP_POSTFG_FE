@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button, Modal } from '../../../components/ui'
-import { connectUniwareSession } from '../../../api/d2cTransfers'
+import { connectUniwareSession, type D2cUniwareSession } from '../../../api/d2cTransfers'
 import { portalLogin, RobotLoginError } from '../../../lib/robotLogin'
 import { errorOf, fmtDateTime } from './format'
 import { SESSION_KEY, useDocs, useSession } from './jobSummary'
@@ -15,6 +15,16 @@ import { SESSION_KEY, useDocs, useSession } from './jobSummary'
 
 
 const EXTENSION_MISSING = 'The ERP Robot Login extension (version 1.1.0 or later) is not installed in this Chrome: install it from extensions/erp-robot-login, then try again.'
+
+/** How long each earlier login lasted (death or last OK use minus connect), newest first: "9 h 40 min". */
+const livesText = (lives: D2cUniwareSession['lives']): string[] =>
+  lives.flatMap((l) => {
+    const end = l.staleSince ?? l.lastOkAt
+    const ms = end ? Date.parse(end) - Date.parse(l.obtainedAt) : NaN
+    if (!Number.isFinite(ms) || ms < 0) return []
+    const min = Math.round(ms / 60_000)
+    return [min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`]
+  }).reverse()
 
 /** The dialog; opened from the Automation menu. */
 export function UniwareLogin({ editor, open, onClose }: { editor: boolean; open: boolean; onClose: () => void }) {
@@ -43,6 +53,7 @@ export function UniwareLogin({ editor, open, onClose }: { editor: boolean; open:
   }
 
   const expired = !!s?.connected && s.stale
+  const lasted = livesText(s?.lives ?? [])
   const dry = d?.mode === 'dry_run'
   return (
     <>
@@ -63,6 +74,10 @@ export function UniwareLogin({ editor, open, onClose }: { editor: boolean; open:
                 {expired ? `Expired (since ${fmtDateTime(s.staleSince)}): press Connect Uniware.` : `Connected ${fmtDateTime(s.obtainedAt)} by ${s.obtainedBy ?? '-'}; last used ${fmtDateTime(s.lastOkAt)}.`}
               </div>
             )}
+            {s?.lastPingAt && (
+              <div className={s.lastPingError ? 'text-warn' : 'text-ink-500'}>Last check {fmtDateTime(s.lastPingAt)}{s.lastPingError ? ` · ${s.lastPingError}` : ''}</div>
+            )}
+            {!!lasted.length && <div className="text-ink-500">Recent logins lasted: {lasted.join(', ')}</div>}
             {editor && (
               <ol className="mt-1 list-decimal pl-5 text-ink-500">
                 <li>In this Chrome, sign in at https://{s?.host ?? 'pep.unicommerce.com'} with the ERP's Uniware user.</li>

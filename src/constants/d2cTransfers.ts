@@ -40,6 +40,10 @@ export const D2C_ENDPOINT = {
   /** Put PDF now (2026-12-11): { invoiceIds } -> 202 job, read at JOB(id). */
   INVOICE_PDFS: '/d2c-transfers/invoice-pdfs',
   AUTO_REPORT: '/d2c-transfers/auto-report',
+  /** Two live inward POs for one package + the setup check (2026-12-14): GET, viewer. */
+  ALERTS: '/d2c-transfers/alerts',
+  /** Fix now (2026-12-15): POST { vendor, facility, dryRun? } -> 202 { state: 'started' }, editor; 409 when a run is going on. */
+  VENDOR_ITEMS_RUN: '/d2c-transfers/vendor-items/run',
   /* Phase 7: inward POs (one per dispatched invoice), GRN, variance reason. */
   INVOICES: '/d2c-transfers/invoices',
   CREATE_INWARD_PO: '/d2c-transfers/create-inward-po',
@@ -49,6 +53,9 @@ export const D2C_ENDPOINT = {
 /** Sync status: how often the header re-reads it (faster while a run is going on). */
 export const D2C_SYNC_POLL_MS = 60_000
 export const D2C_SYNC_POLL_RUNNING_MS = 3_000
+/** The alerts are re-read this often while a Fix now waits for its result (at most D2C_VENDOR_FIX_WAIT_MS). */
+export const D2C_ALERTS_FIX_POLL_MS = 10_000
+export const D2C_VENDOR_FIX_WAIT_MS = 180_000
 
 /** Raw Uniware package statuses (invoice list badge tone). */
 export const D2C_PACKAGE_TONE: Record<string, 'ok' | 'warn' | 'crit' | 'info' | 'neutral' | 'primary'> = {

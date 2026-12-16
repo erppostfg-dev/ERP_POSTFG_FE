@@ -213,6 +213,10 @@ export type D2cSyncCounts = {
   autoInward?: {
     mode: 'live' | 'dry_run'; reason: string | null; candidates: number; created: number; failed: number; unknown: number; blocked: number; wouldCreate: number; notes: string[]
   }
+  /** Two live inward POs for one package (2026-12-14): open cases, new, resolved, mailed this sync; error = the step stopped. */
+  poDuplicates?: { open: number; new: number; resolved: number; mailed: number; error: string | null }
+  /** Products added to vendors' lists in Uniware + failed inward POs tried again (2026-12-15); error = the step stopped. */
+  vendorItems?: { pairs: number; calls: number; mapped: number; wouldMap: number; retried: number; created: number; error: string | null }
 }
 export type D2cSyncStatus = {
   lastStartedAt: string | null; lastEndedAt: string | null; lastOkAt: string | null; lastError: string | null; counts: D2cSyncCounts | null
@@ -428,6 +432,12 @@ export const runOpenSaleMail = (dryRun: boolean) =>
 export type D2cUniwareSession = {
   connected: boolean; stale: boolean; obtainedAt: string | null; obtainedBy: string | null; expiresHint: string | null; lastOkAt: string | null
   staleSince: string | null; unavailable: string | null; host: string | null
+  /** Keep-alive (2026-12-14): the last 15-min check and its problem (null = fine). */
+  lastPingAt: string | null; lastPingError: string | null
+  /** Earlier logins, newest last: how long each lasted. */
+  lives: { obtainedAt: string; lastOkAt: string | null; staleSince: string | null }[]
+  /** Invoice PDFs are put on live here; needsConnect = live and the login is missing / expired; waitingPdfs counted only then. */
+  attachLive: boolean; needsConnect: boolean; waitingPdfs: number
 }
 export type D2cInvoiceDocsRun = {
   at: string; mode: 'live' | 'dry_run'; reason: string | null; candidates: number; attached: number; alreadyThere: number; errors: number
@@ -437,7 +447,10 @@ export type D2cInvoiceDocs = {
   mode: 'live' | 'dry_run'; reason: string | null; lastRun: D2cInvoiceDocsRun | null
   failing: { invoiceId: string; tries: number; nextAt: string | null; error: string | null; gaveUp: boolean }[]
 }
-const NO_SESSION: D2cUniwareSession = { connected: false, stale: false, obtainedAt: null, obtainedBy: null, expiresHint: null, lastOkAt: null, staleSince: null, unavailable: 'offline preview', host: null }
+const NO_SESSION: D2cUniwareSession = {
+  connected: false, stale: false, obtainedAt: null, obtainedBy: null, expiresHint: null, lastOkAt: null, staleSince: null, unavailable: 'offline preview', host: null,
+  lastPingAt: null, lastPingError: null, lives: [], attachLive: false, needsConnect: false, waitingPdfs: 0,
+}
 export const getUniwareSession = (signal?: AbortSignal) =>
   (offline() ? Promise.resolve(NO_SESSION) : api<D2cUniwareSession>(D2C_ENDPOINT.UNIWARE_SESSION, { signal }))
 /** Connect Uniware (editor): this browser's Uniware cookies, from the ERP Robot Login extension. */
@@ -455,7 +468,7 @@ export type D2cPdfRow = {
 }
 export type D2cAutoRow = {
   invoiceId: string; uid: string; transferCode: string; packageCode: string; packageStatus: string | null; sender: string | null; receiving: string | null
-  invoiceNo?: string | null; units: number; seenAt: string | null; inwardPoCode: string | null; inwardPoState: string | null; status: 'auto' | 'hand' | 'missed' | 'waiting'; why: string | null
+  invoiceNo?: string | null; units: number; seenAt: string | null; inwardPoCode: string | null; inwardPoState: string | null; status: 'auto' | 'hand' | 'missed' | 'waiting' | 'blocked'; why: string | null
 }
 export type D2cAutoReport = {
   days: number; capped: boolean; pdfMode: { live: boolean; reason: string | null }; autoMode: { live: boolean; reason: string | null }
@@ -480,6 +493,62 @@ export const getAutoReport = (days: number, signal?: AbortSignal) =>
   (offline()
     ? Promise.resolve<D2cAutoReport>({ days, capped: false, pdfMode: { live: false, reason: 'offline preview' }, autoMode: { live: false, reason: 'offline preview' }, pdfCounts: {}, autoCounts: {}, pdfs: [], auto: [] })
     : api<D2cAutoReport>(`${D2C_ENDPOINT.AUTO_REPORT}?days=${days}`, { signal }))
+
+/** GET /alerts (2026-12-14): a package with two live inward POs in Uniware (one made by the tool, one by hand). */
+export type D2cDupCase = {
+  key: string; invoiceId: string; uid: string; transferCode: string; invoiceNo: string | null; packageCode: string; receiving: string
+  /** Made by the tool / made by hand in Uniware (and its Uniware status). */
+  ownCode: string; handCode: string; handStatus: string | null
+  /** How the hand PO was matched: it names the invoice, or only the reference / SO. ambiguous = several packages, unclear which. */
+  by: 'invoice' | 'reference'; ambiguous: boolean
+  firstSeenAt: string; checkedAt: string | null; mailedAt: string | null; resolvedAt: string | null; resolvedHow: string | null
+}
+/** One setup-check list: up to 50 lines, total = all of them. */
+export type D2cSetupList<T> = { items: T[]; total: number }
+export type D2cSetupCheck = {
+  /** The channel location has no receiving warehouse (Masters > Channel locations). */
+  noReceiving: D2cSetupList<{ channel: string | null; location: string | null; packages: number; transfers: number; oldest: string | null }>
+  /** A warehouse with no city (Masters > Warehouses). */
+  missingCity: D2cSetupList<{ code: string; role: 'sender' | 'receiving'; packages: number }>
+  /** No vendor code on the route (Masters > Transfer routes): the auto inward PO is blocked. */
+  missingVendor: D2cSetupList<{ sender: string | null; receiving: string; routeId: number | null; packages: number; transfers: number; oldest: string | null; why: string }>
+  /** Uniware refused the vendor code at the warehouse (2026-12-15: vendor-code refusals only; hint = "did you mean"). */
+  vendorRefused: D2cSetupList<{
+    sender: string | null; receiving: string; vendor: string | null; facility: string | null; packages: number; error: string | null; hint: string | null
+  }>
+  /** Products not in the vendor's list at the receiving warehouse in Uniware (2026-12-15); the tool adds them. Older servers leave it out. */
+  skuNotInCatalog?: D2cSetupList<D2cSkuNotInCatalog>
+}
+export type D2cSkuNotInCatalog = { vendor: string; facility: string; packages: number; transfers: number; skus: string[]; oldest: string | null }
+/** One (vendor, warehouse) pair of the supplier-list step (BE app_state d2c:vendor-items). */
+export type D2cVendorItemsPair = {
+  key: string; vendor: string; facility: string
+  state: 'mapped' | 'would_map' | 'nothing_missing' | 'disabled_rows' | 'capped' | 'catalog_unreadable' | 'not_allowed' | 'stuck' | 'error'
+  reason: string | null; checkedAt: string | null; missing: string[]; mapped: string[]; mappedTotal: number; disabled: string[]
+  errors: { sku: string; error: string }[]; retried: number; created: number; stillFailed: number; at: string | null
+}
+export type D2cVendorItemsRun = {
+  at: string; mode: 'live' | 'dry_run'; reason: string | null; pairs: number; calls: number; mapped: number; wouldMap: number; retried: number; created: number; error: string | null
+}
+/** The supplier-list step: products added to a vendor's list in Uniware (max cap a day) and the failed inward POs tried again. */
+export type D2cVendorItems = {
+  live: boolean; reason: string | null; daily: { day: string; calls: number; cap: number }; lastRun: D2cVendorItemsRun | null; pairs: D2cVendorItemsPair[]
+}
+export type D2cAlerts = { duplicates: D2cDupCase[]; setup: D2cSetupCheck; checkedAt: string; capped?: boolean; vendorItems?: D2cVendorItems }
+const NO_SETUP_LIST = { items: [], total: 0 }
+export const getD2cAlerts = (signal?: AbortSignal) =>
+  (offline()
+    ? Promise.resolve<D2cAlerts>({
+      duplicates: [],
+      setup: { noReceiving: NO_SETUP_LIST, missingCity: NO_SETUP_LIST, missingVendor: NO_SETUP_LIST, vendorRefused: NO_SETUP_LIST, skuNotInCatalog: NO_SETUP_LIST },
+      checkedAt: new Date().toISOString(),
+    })
+    : api<D2cAlerts>(D2C_ENDPOINT.ALERTS, { signal }))
+/** Fix now (editor): add the missing products of one pair and try its failed inward POs again; 202, runs in the background. */
+export const postVendorItemsRun = (vendor: string, facility: string, dryRun?: boolean) =>
+  (offline()
+    ? Promise.resolve({ state: 'started' as const })
+    : api<{ state: 'started' }>(D2C_ENDPOINT.VENDOR_ITEMS_RUN, { method: 'POST', body: JSON.stringify({ vendor, facility, dryRun: dryRun || undefined }) }))
 
 export const previewUpload = (file: File) => offline()?.preview(file) ?? sendFile<D2cUploadPreview>(D2C_ENDPOINT.UPLOAD_PREVIEW, file)
 export const importUpload = (file: File) => offline()?.importFile(file) ?? sendFile<D2cUploadImport>(D2C_ENDPOINT.UPLOAD_IMPORT, file)
