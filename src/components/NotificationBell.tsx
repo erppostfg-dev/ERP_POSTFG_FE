@@ -6,11 +6,12 @@ import {
   feedbackNotifications, feedbackNotificationsKey, readFeedbackNotifications, type FeedbackNotification, type FeedbackNotifications,
 } from '../api/feedback'
 import { FEEDBACK_BELL_REFRESH_MS, FEEDBACK_BELL_TEXT as T } from '../constants/feedback'
-import { markNoticesSeen, myNotices, noticesKey, type MyNotices } from '../api/notices'
+import { markNoticesSeen, myNotices, noticePushKey, noticesKey, pushConfig, testPush, type MyNotices } from '../api/notices'
 import { NOTICE_BELL_OUT_MS, NOTICE_INDENT, NOTICE_CARD_OUT_MS, NOTICE_POPUP_MAX, NOTICE_REVEAL_OUT_MS, NOTICES_REFRESH_MS, NOTICES_TEXT as NT } from '../constants/notices'
 import { NoticeHead, NoticeRow, NoticeSendForm, NoticeText } from './NoticesPanel'
 import { armNoticeSound, noticeSoundOn, playNoticeSound, setNoticeSoundOn } from '../lib/noticeSound'
 import { askLaterActive, askNotifyPermission, notifyState, personIcon, popupText, setAskLater, showSystemNotice, type NotifyState } from '../lib/browserNotify'
+import { pushState, syncPush, turnOffPush, turnOnPush, type PushState } from '../lib/webPush'
 import { useLeaving } from '../lib/useLeaving'
 import { PATHS, URL_PARAM } from '../constants/pages'
 import { istDateTime } from '../lib/time'
@@ -77,7 +78,7 @@ export function NotificationBell() {
     const visible = document.visibilityState === 'visible'
     const active = visible && document.hasFocus()
     const important = fresh.some((n) => n.important)
-    if (!active && notifyState() === 'granted') {
+    if (!active && notifyState() === 'granted' && pushRef.current !== 'on') {
       const silent = visible
       const popups = fresh.length > NOTICE_POPUP_MAX
         ? [showSystemNotice({ id: `many-${fresh[0].id}`, title: NT.POPUP_MANY(fresh.length), body: NT.POPUP_MANY_BODY, important, silent, icon: personIcon({ id: 0, name: 'POST FG' }), onClick: () => setOpenRef.current(true) })]
@@ -88,9 +89,52 @@ export function NotificationBell() {
         }))
       if (!visible && popups.every(Boolean)) return
     }
+    // Web Push on + hidden: the service worker's pop-up already rang (computer's sound)
+    if (pushRef.current === 'on' && !visible) return
     playNoticeSound(fresh.some((n) => n.important))
   }, [nb])
   const [notify, setNotify] = useState<NotifyState>(notifyState)
+  // Web Push (2026-12-16): pop-ups with POST FG closed, per browser (lib/webPush, public/notice-sw.js)
+  const pushCfg = useQuery({ queryKey: noticePushKey, queryFn: ({ signal }) => pushConfig(signal), staleTime: 5 * 60_000, enabled: nb?.enabled === true })
+  const [push, setPush] = useState<PushState>('off')
+  const pushRef = useRef<PushState>('off')
+  pushRef.current = push
+  const [pushBusy, setPushBusy] = useState(false)
+  const [pushMsg, setPushMsg] = useState<string | null>(null)
+  const publicKey = pushCfg.data?.publicKey ?? null
+  useEffect(() => {
+    if (!publicKey) return
+    syncPush(publicKey).then(setPush).catch(() => void pushState().then(setPush))
+  }, [publicKey])
+  useEffect(() => {
+    if (!pushMsg) return
+    const t = setTimeout(() => setPushMsg(null), 6000)
+    return () => clearTimeout(t)
+  }, [pushMsg])
+  // a click on the service worker's pop-up while POST FG is open: its link here (or the bell)
+  useEffect(() => {
+    const sw = 'serviceWorker' in navigator ? navigator.serviceWorker : null
+    if (!sw) return
+    const onMsg = (e: MessageEvent<{ type?: string; link?: string | null }>) => {
+      if (e.data?.type !== 'postfg-notice-open') return
+      if (e.data.link) void navigateRef.current(e.data.link)
+      else setOpenRef.current(true)
+    }
+    sw.addEventListener('message', onMsg)
+    return () => sw.removeEventListener('message', onMsg)
+  }, [])
+  const pushAct = (fn: () => Promise<unknown>) => {
+    setPushBusy(true)
+    fn().catch(() => setPushMsg(NT.PUSH_FAILED)).finally(() => setPushBusy(false))
+  }
+  const pushOn = () => pushAct(async () => {
+    const s = await turnOnPush(publicKey ?? '')
+    setPush(s)
+    setNotify(notifyState())
+    if (s === 'on') setPushMsg(NT.PUSH_TEST_SENT((await testPush()).sent))
+  })
+  const pushOff = () => pushAct(async () => setPush(await turnOffPush()))
+  const pushTestNow = () => pushAct(async () => setPushMsg(NT.PUSH_TEST_SENT((await testPush()).sent)))
   const [askHidden, setAskHidden] = useState(askLaterActive)
   const turnOnPopups = async () => {
     const s = await askNotifyPermission()
@@ -244,6 +288,25 @@ export function NotificationBell() {
               )}
             </span>
           </div>
+          {nb?.enabled && pushCfg.data?.enabled && push !== 'unsupported' && (
+            <div className="flex items-center gap-2 border-b border-line bg-alt/50 px-3 py-1.5 text-[12px]">
+              <BellRing className={`size-3.5 shrink-0 ${push === 'on' ? 'text-ok' : push === 'denied' ? 'text-crit' : 'text-ink-400'}`} />
+              <span className="min-w-0 flex-1 text-ink-600">
+                {push === 'on' ? NT.PUSH_ON : push === 'denied' ? NT.PUSH_BLOCKED : NT.PUSH_OFF}
+                {pushMsg && <span className="pf-tab-in ml-1.5 font-semibold text-ink-900">· {pushMsg}</span>}
+              </span>
+              {push === 'on' && (
+                <button type="button" disabled={pushBusy} onClick={pushTestNow}
+                  className="rounded-md px-1.5 py-0.5 font-semibold text-ink-600 transition-colors hover:bg-alt hover:text-ink-900 disabled:opacity-50">{NT.PUSH_TEST}</button>
+              )}
+              {push !== 'denied' && (
+                <button type="button" disabled={pushBusy || (push !== 'on' && !publicKey)} onClick={push === 'on' ? pushOff : pushOn}
+                  className={`pf-press rounded-md px-2 py-0.5 font-semibold transition-colors disabled:opacity-50 ${push === 'on' ? 'border border-line text-ink-600 hover:bg-alt' : 'bg-primary text-white hover:opacity-90'}`}>
+                  {push === 'on' ? NT.PUSH_TURN_OFF : NT.PUSH_TURN_ON}
+                </button>
+              )}
+            </div>
+          )}
           {sendNote && <div className="pf-tab-in border-b border-line bg-warn-soft px-4 py-1.5 text-[12px] text-ink-900">{sendNote}</div>}
           {sendBox.shown && nb && (
             <div className={sendBox.leaving ? 'pf-reveal-out' : 'pf-reveal'}>
