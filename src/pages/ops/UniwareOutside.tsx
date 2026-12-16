@@ -50,7 +50,7 @@ export function OutsideStrip({ kind, filters, setFilters, canEdit, liveTick = 0,
   if (compact) {
     const running = check.isPending || !!st.data?.running
     return (
-      <div ref={pop.ref} className="relative">
+      <div ref={pop.ref} className="relative z-[42]">
         <button type="button" onClick={pop.toggle} title={n ? T.STRIP(n, T.WHERE[kind]) : undefined}
           className={`pf-press inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium transition-colors ${n
             ? (only ? 'border-crit bg-crit text-white' : 'border-crit/30 bg-crit-soft/60 text-crit hover:bg-crit-soft')
@@ -237,6 +237,7 @@ export function OutsideBulkBar({ findings, canEdit, onDone, compact = false }: {
 }) {
   const pop = usePopover()
   const qc = useQueryClient()
+  const [asking, setAsking] = useState(false)
   const [remark, setRemark] = useState('')
   const [error, setError] = useState('')
   const actions = (['use_code', 'reject', 'acknowledge', 'dismiss'] as OutsideAction[]).filter((a) => findings.length > 0 && findings.every((f) => f.actions.includes(a)))
@@ -256,28 +257,38 @@ export function OutsideBulkBar({ findings, canEdit, onDone, compact = false }: {
   const n = Math.min(findings.length, T.BULK_MAX)
   if (compact) {
     return (
-      <div ref={pop.ref} className="relative">
+      <div ref={pop.ref} className="relative z-[42]">
         <button type="button" onClick={pop.toggle}
           className="pf-press inline-flex h-8 items-center gap-1.5 rounded-full border border-crit/30 bg-crit-soft/60 px-3 text-[12px] font-medium text-crit transition-colors hover:bg-crit-soft">
           <AlertTriangle className="size-3.5" />{T.BULK_CHIP(findings.length)}
           <ChevronDown className={`size-3.5 transition-transform duration-200 ${pop.open ? 'rotate-180' : ''}`} />
         </button>
         {pop.open && (
-          <Pop leaving={pop.leaving} className="w-80 p-2">
-            <div className="px-1 pb-2 text-[12px] text-ink-600">{T.BULK_INFO(findings.length)}</div>
-            <div className="flex flex-col gap-1">
-              {actions.map((a) => (
-                <button key={a} type="button" title={T.CHOICE_HINT[a](T.BULK_CODES)} disabled={go.isPending || (a === 'dismiss' && !remark.trim())}
-                  onClick={() => { go.mutate(a); pop.close() }}
-                  className="flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-[12.5px] text-ink-900 transition-colors hover:bg-alt disabled:opacity-50">
-                  <span>{T.BULK_LABEL[a]}</span><span className="tnum rounded-full bg-alt px-1.5 text-[11px] font-semibold text-ink-600">{n}</span>
-                </button>
-              ))}
-            </div>
-            {actions.includes('dismiss') && (
-              <input value={remark} onChange={(e) => setRemark(e.target.value.slice(0, OUTSIDE_REMARK_MAX))} placeholder={T.BULK_REMARK} className={`${inputCls} mt-2 w-full`} />
+          <Pop leaving={pop.leaving} className="w-80 p-1.5">
+            <div className="px-2 pb-1.5 pt-1 text-[12px] text-ink-600">{T.BULK_INFO(findings.length)}</div>
+            {asking ? (
+              // 'Not the same' needs a reason: asked here, then confirmed (no greyed-out choice).
+              <div className="space-y-2 p-2">
+                <div className="text-[12.5px] font-medium text-ink-900">{T.WHY}</div>
+                <input autoFocus value={remark} onChange={(e) => setRemark(e.target.value.slice(0, OUTSIDE_REMARK_MAX))} className={`${inputCls} w-full`} />
+                <div className="flex justify-end gap-2">
+                  <Button onClick={() => setAsking(false)}>{T.BACK}</Button>
+                  <Button variant="primary" disabled={go.isPending || !remark.trim()} onClick={() => { go.mutate('dismiss'); setAsking(false); pop.close() }}>{T.CONFIRM.dismiss} ({n})</Button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col">
+                {actions.map((a) => (
+                  <button key={a} type="button" disabled={go.isPending}
+                    onClick={() => { if (a === 'dismiss') { setAsking(true); return } go.mutate(a); pop.close() }}
+                    className="rounded-md px-2 py-1.5 text-left transition-colors hover:bg-alt disabled:opacity-50">
+                    <div className="text-[12.5px] font-medium text-ink-900">{T.BULK_LABEL[a]} <span className="tnum font-normal text-ink-400">({n})</span></div>
+                    <div className="text-[11.5px] text-ink-400">{T.CHOICE_HINT[a](T.BULK_CODES)}</div>
+                  </button>
+                ))}
+              </div>
             )}
-            {error && <div className="mt-2 text-[12px] text-crit">{error}</div>}
+            {error && <div className="px-2 pb-1 text-[12px] text-crit">{error}</div>}
           </Pop>
         )}
       </div>

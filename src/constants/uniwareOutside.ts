@@ -72,6 +72,7 @@ export const OUTSIDE_TEXT = {
   } as Record<OutsideAction, (code: string) => string>,
   CONFIRM: { use_code: 'Use code', reject: 'Reject PO', acknowledge: 'Mark noted', dismiss: 'Close warning' } as Record<OutsideAction, string>,
   WHY: 'Why is it not the same order?',
+  BACK: 'Back',
   BULK_LABEL: { use_code: 'Use Uniware codes', reject: 'Reject POs', acknowledge: 'Mark noted', dismiss: 'Not the same' } as Record<OutsideAction, string>,
   // many at once (2026-11-25)
   BULK_CHIP: (n: number) => `${n} already in Uniware`,
