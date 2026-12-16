@@ -5,6 +5,7 @@ import { AlertTriangle, Check, ExternalLink, Link2, Mail, RefreshCw, X } from 'l
 import { Badge, Button } from '../../components/ui'
 import { DataGrid, DownloadMenu, FilterChips, FilterPanel, ColumnSort, SectionToolbar, applyFilters, exportRows, inputCls, useSection, type FilterDef } from '../../components/kit'
 import { Reveal } from '../../components/shell'
+import { FloatingNote, SelectionBar } from '../../components/Floating'
 import type { ColKind } from '../../lib/ops'
 import {
   getPoFile, getPoReview, recheckReview, rejectPo, submitPo,
@@ -177,12 +178,7 @@ export function InReview({ srcIcon, onCount, liveTick = 0 }: { srcIcon: Record<s
 
   return (
     <div className="space-y-3">
-      {notice && (
-        <div className="flex items-center gap-2 rounded-[var(--radius)] border border-ok/30 bg-ok-soft px-4 py-2.5 text-[13px] text-ok">
-          <Check className="size-4" />{notice}
-          <button onClick={() => setNotice(undefined)} className="ml-auto text-ok/70 hover:text-ok"><X className="size-4" /></button>
-        </div>
-      )}
+      <FloatingNote text={notice} onClose={() => setNotice(undefined)} />
       <SectionToolbar q={s.q} setQ={s.setQ} placeholder="Search PO number, ingest ID, channel, file…" filtersOpen={s.open} onToggleFilters={() => s.setOpen(!s.open)} activeFilters={s.active}
         entity="In-review POs" onExport={(e) => exportRows('in_review', e, RCOLS, picked.length ? picked : shown)}
         // One Download button like Processed (2026-11-03): the POs (with an Issues column) by default; under the arrow
@@ -195,7 +191,6 @@ export function InReview({ srcIcon, onCount, liveTick = 0 }: { srcIcon: Record<s
             { group: LINE_ITEMS_TEXT.GROUP_LINES(forDownload.length, picked.length > 0), label: LINE_ITEMS_TEXT.CSV, onClick: () => void downloadLines('csv'), disabled: !forDownload.length || tooManyLines, hint: tooManyLines ? LINE_ITEMS_TEXT.TOO_MANY(LINE_ITEMS.MAX, forDownload.length, picked.length > 0) : undefined },
           ]} />
         }
-        selectedCount={picked.length} onClearSelection={() => setSelected(new Set())}
         primary={canEditList && rows.length > 0 ? (
           <button onClick={recheck} disabled={rechecking} title={RECHECK_TEXT.HINT}
             className="pf-press inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-primary/40 bg-surface px-3 text-[13px] font-semibold text-primary hover:bg-primary-soft disabled:opacity-60">
@@ -203,7 +198,9 @@ export function InReview({ srcIcon, onCount, liveTick = 0 }: { srcIcon: Record<s
           </button>
         ) : undefined} />
       <OutsideStrip kind="review" filters={s.filters} setFilters={s.setFilters} canEdit={canEditList} liveTick={liveTick} />
-      <OutsideBulkBar findings={picked.flatMap((r) => (r.outside ? [r.outside] : []))} canEdit={canEditList} onDone={(m) => { setNotice(m); setSelected(new Set()); setReload((n) => n + 1) }} />
+      <SelectionBar count={picked.length} onClear={() => setSelected(new Set())} note={<OutsideBulkBar findings={picked.flatMap((r) => (r.outside ? [r.outside] : []))} canEdit={canEditList} onDone={(m) => { setNotice(m); setSelected(new Set()); setReload((n) => n + 1) }} />}>
+        <span className="text-ink-600">{LINE_ITEMS_TEXT.POS_HINT}</span>
+      </SelectionBar>
       <Reveal open={s.open}><FilterPanel defs={defs} value={s.filters} onApply={s.setFilters} onClose={() => s.setOpen(false)} /></Reveal>
       {!s.open && <FilterChips defs={defs} value={s.filters} onChange={s.setFilters} />}
       {state.error ? (

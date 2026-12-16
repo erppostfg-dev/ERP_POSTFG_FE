@@ -680,3 +680,6 @@ button.opw-attn-item:hover .opw-attn-go { opacity: 1; transform: translateX(2px)
   .opw-attn-pulse::after { animation: none; }
   .opw-help-body, .opw-help-arrow, .opw-attn-item { transition: none; }
 }
+
+/* Floating selection bar up (components/Floating.tsx): room under the last rows. */
+body.pf-bar-open .pf-main { padding-bottom: 6.5rem; }
