@@ -4,7 +4,7 @@ import { OutsideBadge, OutsideBulkBar, OutsideStrip } from './UniwareOutside'
 import { useOutsideGuard } from './useOutsideGuard'
 import { inUniwareOf, outsideFilterDef } from '../../lib/uniwareOutside'
 import { useChannelOptions } from '../../lib/channels'
-import { AlertTriangle, ArrowRight, Eye, FileUp, Webhook, Zap, Mail } from 'lucide-react'
+import { AlertTriangle, ArrowRight, FileUp, Webhook, Zap, Mail } from 'lucide-react'
 import { Badge, PageTitle, PillToggle, SubTabs } from '../../components/ui'
 import { DataGrid, DownloadMenu, FilterChips, FilterPanel, ColumnSort, SectionToolbar, exportRows, exportRowsExcel, useSection, type DownloadItem, type FilterDef } from '../../components/kit'
 import { Reveal } from '../../components/shell'
@@ -14,10 +14,9 @@ import { DATE_SORT_KEY, SORT_FILTER_KEY, orderRows } from '../../lib/listOrder'
 import { istDateTime, istDay } from '../../lib/time'
 import { InReview } from './POReview'
 import { FileCell, SourceCell } from './SourceCells'
-import { UniwareCreatePreview } from './UniwareCreatePreview'
 import { UniwareCell, ageTone, daysWaiting, downloadCombinedCsv, downloadOneCsv, stateOf, type Handoff } from './UniwareHandoff'
-import { createInUniware, getLineItems, markUniwareUploaded, previewUniwareCreate, uniwareCreateStates, type UniwareCreateState, type UniwarePreviewItem } from '../../api/poReview'
-import { LINE_ITEMS, LINE_ITEMS_TEXT, UNIWARE_CREATE_STATUS, UNIWARE_CREATE_TEXT, UNIWARE_PREVIEW_TEXT, UNIWARE_STATE, UNIWARE_STATE_LABEL, UNIWARE_TEXT } from '../../constants/poReview'
+import { createInUniware, getLineItems, markUniwareUploaded, uniwareCreateStates, type UniwareCreateState } from '../../api/poReview'
+import { LINE_ITEMS, LINE_ITEMS_TEXT, UNIWARE_CREATE_STATUS, UNIWARE_CREATE_TEXT, UNIWARE_STATE, UNIWARE_STATE_LABEL, UNIWARE_TEXT } from '../../constants/poReview'
 import { downloadLineItemsCsv, downloadLineItemsExcel } from '../../lib/lineItemsExport'
 import { useAuth } from '../../auth/AuthContext'
 import { ACCESS } from '../../constants/auth'
@@ -300,19 +299,6 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
     return !!c && (c.status === UNIWARE_CREATE_STATUS.QUEUED || c.status === UNIWARE_CREATE_STATUS.CREATING)
   }
   const creatable = picked.filter((r) => stateOf(r.handoff) !== UNIWARE_STATE.UPLOADED && !toVerify(r) && !isWorking(r))
-  // Preview (2026-11-09): any ticked PO not in Uniware yet; the answer says per PO what would be sent or why not
-  const [preview, setPreview] = useState<{ createEnabled: boolean; items: UniwarePreviewItem[] } | null>(null)
-  const previewable = picked.filter((r) => stateOf(r.handoff) !== UNIWARE_STATE.UPLOADED)
-  const runPreview = async () => {
-    setBulkBusy(true)
-    try {
-      setPreview(await previewUniwareCreate(previewable.map((x) => x.id)))
-    } catch (e) {
-      fail(errorText(e))
-    } finally {
-      setBulkBusy(false)
-    }
-  }
   const runCreate = async () => {
     setConfirmCreate(false)
     setBulkBusy(true)
@@ -389,6 +375,7 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
           <DownloadMenu busy={bulkBusy}
             label={T.POS_BUTTON(tableRows.length)} title={T.POS_HINT} items={downloadItems} />
         }
+        selectedCount={picked.length} onClearSelection={() => { setSelected(new Set()); setConfirmCreate(false) }} selectionAt="left"
         primary={canEdit && verify.required ? (
           <span className="inline-flex flex-wrap gap-2">
             {verify.required && (
@@ -404,19 +391,18 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
         ) : undefined}
       />
       <Reveal open={s.open}><FilterPanel defs={defs} value={s.filters} onApply={s.setFilters} onClose={() => s.setOpen(false)} /></Reveal>
-      {!canEdit && <OutsideStrip compact kind="processed" filters={s.filters} setFilters={s.setFilters} canEdit={canEdit} liveTick={liveTick} />}
       {outsideGuard.dialog}
       {!s.open && <FilterChips defs={defs} value={s.filters} onChange={s.setFilters} />}
       {/* What still has to go to Uniware: click to show only those. */}
-      {(pending > 0 || waiting > 0 || toVerifyCount > 0) && (
+      {(
         <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
           {toVerifyCount > 0 && <button onClick={() => s.setFilters({ ...s.filters, check: [VERIFY_TEXT.TO_VERIFY] })} className="pf-press rounded-full bg-crit-soft px-3 py-1 font-semibold text-crit hover:opacity-90">{VERIFY_TEXT.TO_VERIFY_CHIP(toVerifyCount)}</button>}
           {pending > 0 && <button onClick={() => s.setFilters({ ...s.filters, uniware: [UNIWARE_STATE_LABEL.pending] })} className="pf-press rounded-full bg-warn-soft px-3 py-1 font-semibold text-warn hover:opacity-90">{pending} not downloaded</button>}
           {waiting > 0 && <button onClick={() => s.setFilters({ ...s.filters, uniware: [UNIWARE_STATE_LABEL.downloaded] })} className="pf-press rounded-full bg-info-soft px-3 py-1 font-semibold text-info hover:opacity-90">{waiting} downloaded, not in Uniware</button>}
+          <OutsideStrip compact kind="processed" filters={s.filters} setFilters={s.setFilters} canEdit={canEdit} liveTick={liveTick} />
           <span className="text-ink-400">These stay here until they are marked uploaded; then they show in PO Overview.</span>
         </div>
       )}
-      {preview && <UniwareCreatePreview items={preview.items} createEnabled={preview.createEnabled} onClose={() => setPreview(null)} />}
       {verifying && <div className="pf-tab-in rounded-[var(--radius)] bg-alt px-3 py-2 text-[12.5px] text-ink-600">{verifying}</div>}
       {upload && !verifying && (
         <div className="pf-tab-in space-y-2 rounded-[var(--radius)] border border-ok/40 bg-ok-soft/40 px-3 py-2.5 text-[12.5px] text-ink-900">
@@ -436,8 +422,7 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
       )}
       <FloatingNote text={note?.text} tone={note?.tone === 'ok' ? 'ok' : 'crit'} onClose={() => setNote(null)} />
       {canEdit && (
-        <ActionBar count={picked.length} onClear={() => { setSelected(new Set()); setConfirmCreate(false) }}
-          aside={<OutsideStrip compact kind="processed" filters={s.filters} setFilters={s.setFilters} canEdit={canEdit} liveTick={liveTick} />}>
+        <ActionBar count={picked.length} showCount={false} onClear={() => { setSelected(new Set()); setConfirmCreate(false) }}>
           {confirmCreate && creatable.length > 0 ? (
             <>
               <span className="font-semibold text-ink-900">{UNIWARE_CREATE_TEXT.CONFIRM_TITLE(creatable.length)}</span>
@@ -450,13 +435,6 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
             {<button onClick={() => void bulk('csv')} disabled={bulkBusy || unverifiedPicked > 0} title={unverifiedPicked ? VERIFY_TEXT.BLOCKED(unverifiedPicked) : undefined} className="pf-press inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] bg-primary px-3 text-[13px] font-semibold text-white hover:opacity-90 disabled:opacity-60">
               <DownloadIcon className="size-4" />{UNIWARE_TEXT.BULK_DOWNLOAD(picked.length)}
             </button>}
-            {previewable.length > 0 && (
-              <button onClick={() => void runPreview()} disabled={bulkBusy || previewable.length > UNIWARE_CREATE_TEXT.MAX}
-                title={previewable.length > UNIWARE_CREATE_TEXT.MAX ? UNIWARE_CREATE_TEXT.TOO_MANY(UNIWARE_CREATE_TEXT.MAX) : UNIWARE_PREVIEW_TEXT.BUTTON_HINT}
-                className="pf-press inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-line px-3 text-[13px] font-semibold text-ink-900 hover:bg-alt disabled:opacity-60">
-                <Eye className="size-4" />{UNIWARE_PREVIEW_TEXT.BUTTON(previewable.length)}
-              </button>
-            )}
             {creates.enabled && creatable.length > 0 && (
               <button onClick={() => setConfirmCreate(true)} disabled={bulkBusy || creatable.length > UNIWARE_CREATE_TEXT.MAX}
                 title={creatable.length > UNIWARE_CREATE_TEXT.MAX ? UNIWARE_CREATE_TEXT.TOO_MANY(UNIWARE_CREATE_TEXT.MAX) : UNIWARE_CREATE_TEXT.BUTTON_HINT}
