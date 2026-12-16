@@ -1,3 +1,4 @@
+import type { SoRecord } from './poReview'
 import { api, ApiError, apiForm, apiUrl, apiWithMeta } from './client'
 import { ERROR_CODE } from '../constants/auth'
 import { BULK_ENDPOINT, BULK_LIMIT, type BulkType } from '../constants/bulkOrders'
@@ -19,6 +20,8 @@ export interface BulkRights {
 export interface BulkAddress { line: string; city: string; state: string; pincode: string }
 
 export interface BulkOrder {
+  /** 2026-12-16: a sale order of it was cancelled in Uniware (outside POST FG). */
+  uniwareCancelled?: boolean
   id: string
   poNumber: string
   type: BulkType
@@ -170,6 +173,10 @@ export interface BulkReceiver {
   /** 2026-12-04: the warehouse its sale order ships from (each receiver its own); null until processed. */
   facilityCode?: string | null
   tracking: BulkOrder['tracking']
+  /** 2026-12-16: its upload (cancel / re-punch work on it), Uniware says CANCELLED, the newest cancel / re-punch record. */
+  uploadId?: string | null
+  uniwareCancelled?: boolean
+  soAction?: SoRecord | null
 }
 
 export type BulkOrderFull = BulkOrder & { receivers: BulkReceiver[]; lines: BulkOrderLine[]; events: BulkOrderEvent[]; documents: BulkDocument[]; /** v2 piece 3: when Remind is possible (null = not waiting). */ remindAt: string | null
