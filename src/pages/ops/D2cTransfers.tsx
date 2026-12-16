@@ -154,6 +154,7 @@ export default function D2cTransfers() {
   const [expiryOf, setExpiryOf] = useState<DialogTarget | null>(null)
   const [closeOf, setCloseOf] = useState<DialogTarget | null>(null)
   const [soOf, setSoOf] = useState<SoTarget[] | null>(null)
+  const [repunchOf, setRepunchOf] = useState<SoTarget | null>(null)
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [pickedInvoices, setPickedInvoices] = useState<Set<string>>(new Set())
   const [inwardOf, setInwardOf] = useState<D2cInvoiceRow[] | null>(null)
@@ -307,7 +308,7 @@ export default function D2cTransfers() {
         <TransferDrawer uid={detailOf} editor={editor} onClose={() => setDetailOf(null)}
           onEdit={(d) => { setDetailOf(null); setForm({ detail: d }) }}
           onCancel={(d) => setCancelOf(target(d))} onExpiry={(d) => setExpiryOf(target(d))}
-          onCreateSo={(d) => setSoOf([soTarget(d)])} onCloseShort={(d) => setCloseOf(target(d))}
+          onCreateSo={(d) => setSoOf([soTarget(d)])} onCloseShort={(d) => setCloseOf(target(d))} onRepunch={(d) => setRepunchOf(soTarget(d))}
           onVariance={(d, i) => setVarianceOf(varianceTarget({ id: i.id, uid: d.uid, transferCode: d.transferCode, invoiceNo: i.invoiceDisplayCode ?? i.invoiceCode, inwardPoCode: i.inwardPoCode, units: i.units, receivedUnits: i.receivedUnits, variance: i.variance, varianceReason: i.varianceReason, varianceNote: i.varianceNote }))} />
       )}
       {form && options.data && (
@@ -318,6 +319,7 @@ export default function D2cTransfers() {
       {cancelOf && <CancelDialog t={cancelOf} testFacilities={testFacilities} onClose={() => setCancelOf(null)} />}
       {closeOf && <CloseShortDialog t={closeOf} testFacilities={testFacilities} onClose={() => setCloseOf(null)} />}
       {soOf && <CreateSoDialog targets={soOf} gate={gate} onClose={() => { setSoOf(null); setPicked(new Set()) }} />}
+      {repunchOf && <CreateSoDialog repunch targets={[repunchOf]} gate={gate} onClose={() => setRepunchOf(null)} />}
       {expiryOf && <ExpiryDialog t={expiryOf} onClose={() => setExpiryOf(null)} />}
       {inwardOf && <InwardPoDialog rows={inwardOf} gate={gate} onClose={() => { setInwardOf(null); setPickedInvoices(new Set()) }} />}
       {varianceOf && <VarianceDialog t={varianceOf} onClose={() => setVarianceOf(null)} />}
