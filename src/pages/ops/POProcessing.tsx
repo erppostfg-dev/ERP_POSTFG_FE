@@ -8,7 +8,6 @@ import { AlertTriangle, ArrowRight, Eye, FileUp, Webhook, Zap, Mail } from 'luci
 import { Badge, PageTitle, PillToggle, SubTabs } from '../../components/ui'
 import { DataGrid, DownloadMenu, FilterChips, FilterPanel, ColumnSort, SectionToolbar, exportRows, exportRowsExcel, useSection, type DownloadItem, type FilterDef } from '../../components/kit'
 import { Reveal } from '../../components/shell'
-import { BarWarn, FloatingNote, SelectionBar } from '../../components/Floating'
 import type { ColKind } from '../../lib/ops'
 import { DATE_SORT_KEY, SORT_FILTER_KEY, orderRows } from '../../lib/listOrder'
 import { istDateTime, istDay } from '../../lib/time'
@@ -23,7 +22,7 @@ import { useAuth } from '../../auth/AuthContext'
 import { ACCESS } from '../../constants/auth'
 import { PATHS, URL_PARAM } from '../../constants/pages'
 import { oneOf, useUrlParam } from '../../lib/urlState'
-import { Check, Download as DownloadIcon, Upload as UploadIcon } from 'lucide-react'
+import { Check, Download as DownloadIcon, Upload as UploadIcon, X as XIcon } from 'lucide-react'
 import { type PoReviewItem } from '../../api/poReview'
 import { useReviewList } from '../../lib/useReviewList'
 import { LIST_FILTER, LIST_PAGE_SIZE, LIST_SORT, PO_STATUS, PROCESSED_FILTER, PROCESSED_WINDOW, type ProcessedWindow, REVIEW_LIVE, SOURCE_LABELS } from '../../constants/poReview'
@@ -389,8 +388,8 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
           <DownloadMenu busy={bulkBusy}
             label={T.POS_BUTTON(tableRows.length)} title={T.POS_HINT} items={downloadItems} />
         }
-        primary={canEdit && verify.required ? (
-          <span className="inline-flex flex-wrap gap-2">
+        primary={canEdit && (picked.length > 0 || verify.required) ? (
+          <span className="pf-tab-in inline-flex flex-wrap gap-2">
             {verify.required && (
               <>
                 <input ref={fileInput} type="file" accept={VERIFY_UPLOAD.ACCEPT} className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void readVerified(f) }} />
@@ -400,59 +399,7 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
                 </button>
               </>
             )}
-          </span>
-        ) : undefined}
-      />
-      <Reveal open={s.open}><FilterPanel defs={defs} value={s.filters} onApply={s.setFilters} onClose={() => s.setOpen(false)} /></Reveal>
-      <OutsideStrip kind="processed" filters={s.filters} setFilters={s.setFilters} canEdit={canEdit} liveTick={liveTick} />
-      {outsideGuard.dialog}
-      {!s.open && <FilterChips defs={defs} value={s.filters} onChange={s.setFilters} />}
-      {/* What still has to go to Uniware: click to show only those. */}
-      {(pending > 0 || waiting > 0 || toVerifyCount > 0) && (
-        <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
-          {toVerifyCount > 0 && <button onClick={() => s.setFilters({ ...s.filters, check: [VERIFY_TEXT.TO_VERIFY] })} className="pf-press rounded-full bg-crit-soft px-3 py-1 font-semibold text-crit hover:opacity-90">{VERIFY_TEXT.TO_VERIFY_CHIP(toVerifyCount)}</button>}
-          {pending > 0 && <button onClick={() => s.setFilters({ ...s.filters, uniware: [UNIWARE_STATE_LABEL.pending] })} className="pf-press rounded-full bg-warn-soft px-3 py-1 font-semibold text-warn hover:opacity-90">{pending} not downloaded</button>}
-          {waiting > 0 && <button onClick={() => s.setFilters({ ...s.filters, uniware: [UNIWARE_STATE_LABEL.downloaded] })} className="pf-press rounded-full bg-info-soft px-3 py-1 font-semibold text-info hover:opacity-90">{waiting} downloaded, not in Uniware</button>}
-          <span className="text-ink-400">These stay here until they are marked uploaded; then they show in PO Overview.</span>
-        </div>
-      )}
-      {preview && <UniwareCreatePreview items={preview.items} createEnabled={preview.createEnabled} onClose={() => setPreview(null)} />}
-      {verifying && <div className="pf-tab-in rounded-[var(--radius)] bg-alt px-3 py-2 text-[12.5px] text-ink-600">{verifying}</div>}
-      {upload && !verifying && (
-        <div className="pf-tab-in space-y-2 rounded-[var(--radius)] border border-ok/40 bg-ok-soft/40 px-3 py-2.5 text-[12.5px] text-ink-900">
-          <div className="font-semibold">{VERIFY_UPLOAD.SUMMARY(upload.file, upload.match.marked)}</div>
-          <ul className="list-disc space-y-0.5 pl-5 text-ink-600">
-            <li className="font-semibold text-ok">{VERIFY_UPLOAD.WILL(upload.match.ids.length)}</li>
-            {upload.match.alreadyVerified > 0 && <li>{VERIFY_UPLOAD.ALREADY(upload.match.alreadyVerified)}</li>}
-            {upload.match.notNeeded > 0 && <li>{VERIFY_UPLOAD.NOT_NEEDED(upload.match.notNeeded)}</li>}
-            {upload.match.notFound.length > 0 && <li className="text-warn">{VERIFY_UPLOAD.NOT_FOUND(upload.match.notFound)}</li>}
-            {upload.match.unclear.length > 0 && <li className="text-warn">{VERIFY_UPLOAD.UNCLEAR(upload.match.unclear)}</li>}
-          </ul>
-          <div className="flex gap-2">
-            <button onClick={() => void verifyUploaded()} disabled={!upload.match.ids.length} className="pf-press inline-flex h-8 items-center gap-1.5 rounded-[var(--radius)] bg-ok px-3 text-[12.5px] font-semibold text-white hover:opacity-90 disabled:opacity-50"><Check className="size-4" />{VERIFY_UPLOAD.CONFIRM(upload.match.ids.length)}</button>
-            <button onClick={() => setUpload(null)} className="rounded-[var(--radius)] px-3 text-[12.5px] text-ink-600 hover:bg-alt">{VERIFY_UPLOAD.CANCEL}</button>
-          </div>
-        </div>
-      )}
-      <FloatingNote text={note?.text} tone={note?.tone === 'ok' ? 'ok' : 'crit'} onClose={() => setNote(null)} />
-      {canEdit && (
-        <SelectionBar count={picked.length} onClear={() => { setSelected(new Set()); setConfirmCreate(false) }}
-          note={<>
-            {picked.length > LINE_ITEMS.MAX && <BarWarn>{T.TOO_MANY(LINE_ITEMS.MAX, picked.length, true)}</BarWarn>}
-            {unverifiedPicked > 0 && <BarWarn>{VERIFY_TEXT.BLOCKED(unverifiedPicked)}</BarWarn>}
-            {confirmCreate && creatable.length > 0 && (
-        <div className="space-y-2 rounded-md border border-warn/50 bg-warn-soft px-2.5 py-2 text-ink-900">
-          <div className="font-semibold">{UNIWARE_CREATE_TEXT.CONFIRM_TITLE(creatable.length)}</div>
-          <div className="text-ink-600">{UNIWARE_CREATE_TEXT.CONFIRM_BODY}</div>
-          <div className="flex gap-2">
-            <button onClick={() => void runCreate()} disabled={bulkBusy} className="pf-press inline-flex h-8 items-center gap-1.5 rounded-[var(--radius)] bg-primary px-3 text-[12.5px] font-semibold text-white hover:opacity-90 disabled:opacity-50"><UploadIcon className="size-4" />{UNIWARE_CREATE_TEXT.CONFIRM}</button>
-            <button onClick={() => setConfirmCreate(false)} className="rounded-[var(--radius)] px-3 text-[12.5px] text-ink-600 hover:bg-alt">{UNIWARE_CREATE_TEXT.CANCEL}</button>
-          </div>
-        </div>
-            )}
-            <OutsideBulkBar findings={picked.flatMap((r) => (r.outside ? [r.outside] : []))} canEdit={canEdit} onDone={(m) => { setSelected(new Set()); done(m) }} />
-          </>}>
-            {<button onClick={() => void bulk('csv')} disabled={bulkBusy || unverifiedPicked > 0} title={unverifiedPicked ? VERIFY_TEXT.BLOCKED(unverifiedPicked) : undefined} className="pf-press inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] bg-primary px-3 text-[13px] font-semibold text-white hover:opacity-90 disabled:opacity-60">
+            {picked.length > 0 && <button onClick={() => void bulk('csv')} disabled={bulkBusy || unverifiedPicked > 0} title={unverifiedPicked ? VERIFY_TEXT.BLOCKED(unverifiedPicked) : undefined} className="pf-press inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] bg-primary px-3 text-[13px] font-semibold text-white hover:opacity-90 disabled:opacity-60">
               <DownloadIcon className="size-4" />{UNIWARE_TEXT.BULK_DOWNLOAD(picked.length)}
             </button>}
             {previewable.length > 0 && (
@@ -474,7 +421,63 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
                 <UploadIcon className="size-4" />{UNIWARE_TEXT.BULK_MARK(markable.length)}
               </button>
             )}
-        </SelectionBar>
+          </span>
+        ) : undefined}
+        selectedCount={picked.length} onClearSelection={() => setSelected(new Set())} />
+      <Reveal open={s.open}><FilterPanel defs={defs} value={s.filters} onApply={s.setFilters} onClose={() => s.setOpen(false)} /></Reveal>
+      <OutsideStrip kind="processed" filters={s.filters} setFilters={s.setFilters} canEdit={canEdit} liveTick={liveTick} />
+      {outsideGuard.dialog}
+      <OutsideBulkBar findings={picked.flatMap((r) => (r.outside ? [r.outside] : []))} canEdit={canEdit} onDone={(m) => { setSelected(new Set()); done(m) }} />
+      {!s.open && <FilterChips defs={defs} value={s.filters} onChange={s.setFilters} />}
+      {/* What still has to go to Uniware: click to show only those. */}
+      {(pending > 0 || waiting > 0 || toVerifyCount > 0) && (
+        <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+          {toVerifyCount > 0 && <button onClick={() => s.setFilters({ ...s.filters, check: [VERIFY_TEXT.TO_VERIFY] })} className="pf-press rounded-full bg-crit-soft px-3 py-1 font-semibold text-crit hover:opacity-90">{VERIFY_TEXT.TO_VERIFY_CHIP(toVerifyCount)}</button>}
+          {pending > 0 && <button onClick={() => s.setFilters({ ...s.filters, uniware: [UNIWARE_STATE_LABEL.pending] })} className="pf-press rounded-full bg-warn-soft px-3 py-1 font-semibold text-warn hover:opacity-90">{pending} not downloaded</button>}
+          {waiting > 0 && <button onClick={() => s.setFilters({ ...s.filters, uniware: [UNIWARE_STATE_LABEL.downloaded] })} className="pf-press rounded-full bg-info-soft px-3 py-1 font-semibold text-info hover:opacity-90">{waiting} downloaded, not in Uniware</button>}
+          <span className="text-ink-400">These stay here until they are marked uploaded; then they show in PO Overview.</span>
+        </div>
+      )}
+      {picked.length > LINE_ITEMS.MAX && (
+        <div className="pf-tab-in flex items-center gap-2 rounded-[var(--radius)] bg-warn-soft px-3 py-2 text-[12.5px] text-warn"><AlertTriangle className="size-4" />{T.TOO_MANY(LINE_ITEMS.MAX, picked.length, true)}</div>
+      )}
+      {canEdit && unverifiedPicked > 0 && (
+        <div className="pf-tab-in flex items-center gap-2 rounded-[var(--radius)] bg-warn-soft px-3 py-2 text-[12.5px] text-warn"><AlertTriangle className="size-4" />{VERIFY_TEXT.BLOCKED(unverifiedPicked)}</div>
+      )}
+      {preview && <UniwareCreatePreview items={preview.items} createEnabled={preview.createEnabled} onClose={() => setPreview(null)} />}
+      {confirmCreate && creatable.length > 0 && (
+        <div className="pf-tab-in space-y-2 rounded-[var(--radius)] border border-warn/50 bg-warn-soft px-3 py-2.5 text-[12.5px] text-ink-900">
+          <div className="font-semibold">{UNIWARE_CREATE_TEXT.CONFIRM_TITLE(creatable.length)}</div>
+          <div className="text-ink-600">{UNIWARE_CREATE_TEXT.CONFIRM_BODY}</div>
+          <div className="flex gap-2">
+            <button onClick={() => void runCreate()} disabled={bulkBusy} className="pf-press inline-flex h-8 items-center gap-1.5 rounded-[var(--radius)] bg-primary px-3 text-[12.5px] font-semibold text-white hover:opacity-90 disabled:opacity-50"><UploadIcon className="size-4" />{UNIWARE_CREATE_TEXT.CONFIRM}</button>
+            <button onClick={() => setConfirmCreate(false)} className="rounded-[var(--radius)] px-3 text-[12.5px] text-ink-600 hover:bg-alt">{UNIWARE_CREATE_TEXT.CANCEL}</button>
+          </div>
+        </div>
+      )}
+      {verifying && <div className="pf-tab-in rounded-[var(--radius)] bg-alt px-3 py-2 text-[12.5px] text-ink-600">{verifying}</div>}
+      {upload && !verifying && (
+        <div className="pf-tab-in space-y-2 rounded-[var(--radius)] border border-ok/40 bg-ok-soft/40 px-3 py-2.5 text-[12.5px] text-ink-900">
+          <div className="font-semibold">{VERIFY_UPLOAD.SUMMARY(upload.file, upload.match.marked)}</div>
+          <ul className="list-disc space-y-0.5 pl-5 text-ink-600">
+            <li className="font-semibold text-ok">{VERIFY_UPLOAD.WILL(upload.match.ids.length)}</li>
+            {upload.match.alreadyVerified > 0 && <li>{VERIFY_UPLOAD.ALREADY(upload.match.alreadyVerified)}</li>}
+            {upload.match.notNeeded > 0 && <li>{VERIFY_UPLOAD.NOT_NEEDED(upload.match.notNeeded)}</li>}
+            {upload.match.notFound.length > 0 && <li className="text-warn">{VERIFY_UPLOAD.NOT_FOUND(upload.match.notFound)}</li>}
+            {upload.match.unclear.length > 0 && <li className="text-warn">{VERIFY_UPLOAD.UNCLEAR(upload.match.unclear)}</li>}
+          </ul>
+          <div className="flex gap-2">
+            <button onClick={() => void verifyUploaded()} disabled={!upload.match.ids.length} className="pf-press inline-flex h-8 items-center gap-1.5 rounded-[var(--radius)] bg-ok px-3 text-[12.5px] font-semibold text-white hover:opacity-90 disabled:opacity-50"><Check className="size-4" />{VERIFY_UPLOAD.CONFIRM(upload.match.ids.length)}</button>
+            <button onClick={() => setUpload(null)} className="rounded-[var(--radius)] px-3 text-[12.5px] text-ink-600 hover:bg-alt">{VERIFY_UPLOAD.CANCEL}</button>
+          </div>
+        </div>
+      )}
+      {note && (
+        <div className={`pf-tab-in flex items-start gap-2 rounded-[var(--radius)] px-3 py-2 text-[12.5px] ${note.tone === 'ok' ? 'bg-ok-soft text-ok' : 'bg-crit-soft text-crit'}`}>
+          {note.tone === 'ok' ? <Check className="mt-0.5 size-4 shrink-0" /> : <AlertTriangle className="mt-0.5 size-4 shrink-0" />}
+          <span className="flex-1">{note.text}</span>
+          <button onClick={() => setNote(null)}><XIcon className="size-4" /></button>
+        </div>
       )}
       {state.error ? (
         <div className="flex items-center gap-3 rounded-[var(--radius)] border border-crit/30 bg-crit-soft px-4 py-3 text-[13px] text-crit">

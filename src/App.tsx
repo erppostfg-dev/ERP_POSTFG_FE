@@ -248,7 +248,7 @@ export default function App() {
           </div>
         </header>
 
-        <main className={`pf-main min-w-0 flex-1 overflow-y-auto p-5 [scrollbar-gutter:stable] lg:p-6 ${dummy ? 'dummy-data bg-canvas' : ''}`}>
+        <main className={`min-w-0 flex-1 overflow-y-auto p-5 lg:p-6 ${dummy ? 'dummy-data bg-canvas' : ''}`}>
           <div className="mx-auto max-w-[1440px]">
             {dummy && <DummyDataStrip />}
             {/* Every page opened so far stays mounted; only the current one is shown. */}

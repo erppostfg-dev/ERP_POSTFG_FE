@@ -6,7 +6,6 @@ import { acceptOpwRecommended, getOpwEnginePo, getOpwEngineStatus, listOpwOpenPo
 import { Button, Card, Drawer, PageTitle } from '../../components/ui'
 import { DataGrid, FilterPanel, SectionToolbar, exportRows, exportRowsExcel, useSection, type FilterDef } from '../../components/kit'
 import { Reveal } from '../../components/shell'
-import { FloatingNote, SelectionBar } from '../../components/Floating'
 import { OPW_DEADLINE_LABEL, OPW_FINAL_TEXT as F, OPW_OPTION_LABEL, OPW_PACK_STAGE, OPW_PACK_TEXT as PK, OPW_PO_TEXT as T, OPW_RECO_TEXT as RT, OPW_TAG, opwOptionText } from '../../constants/poWorking'
 import { PATHS, PO_WORKING_TAB_LABEL, PO_WORKING_TAB_PARAM, PO_WORKING_TABS, type PoWorkingTab } from '../../constants/pages'
 import { errorText } from '../../lib/friendlyError'
@@ -210,13 +209,17 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
       {ran && <ActionPills rows={rows} value={sec.filters.recText} onPick={(v) => { const { recText: _old, ...rest } = sec.filters; sec.setFilters(v ? { ...rest, recText: v } : rest) }} />}
       {data.truncated && <OpwNote tone="warn" icon={<AlertTriangle />}>{T.TRUNCATED(data.rows.length)}</OpwNote>}
       {!!data.doneInUniware && <OpwNote icon={<Info />}>{T.DONE_IN_UNIWARE(data.doneInUniware)}</OpwNote>}
-      <FloatingNote text={bulkNote} onClose={() => setBulkNote('')} />
-      {canEdit && (
-        <SelectionBar count={ticked.size} onClear={() => setTicked(new Set())} note={!data.engineRunId ? <span className="text-warn">{F.NO_RUN}</span> : undefined}>
-          <Button variant="primary" icon={<CheckCheck className="size-3.5" />} disabled={bulkBusy || !data.engineRunId} onClick={() => void acceptTicked()}>
-            {bulkBusy ? F.ACCEPTING : F.ACCEPT(ticked.size)}
-          </Button>
-        </SelectionBar>
+      {canEdit && (ticked.size > 0 || bulkNote) && (
+        <div className="opw-hl-box flex flex-wrap items-center gap-2 rounded-[var(--radius-card)] px-3 py-2.5 text-[12.5px]">
+          {ticked.size > 0 && (
+            <Button variant="primary" icon={<CheckCheck className="size-3.5" />} disabled={bulkBusy || !data.engineRunId} onClick={() => void acceptTicked()}>
+              {bulkBusy ? F.ACCEPTING : F.ACCEPT(ticked.size)}
+            </Button>
+          )}
+          {ticked.size > 0 && <Button onClick={() => setTicked(new Set())}>Clear</Button>}
+          {!data.engineRunId && <span className="text-warn">{F.NO_RUN}</span>}
+          {bulkNote && <span className="text-ink-600">{bulkNote}</span>}
+        </div>
       )}
 
       {all.length === 0 ? <OpwEmpty icon={<Inbox className="size-5" />} title={T.EMPTY_TITLE} sub={T.EMPTY_SUB} /> : (
