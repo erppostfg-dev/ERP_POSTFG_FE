@@ -40,6 +40,8 @@ export type PepSkuItem = {
   category?: string | null
   subcategory?: string | null
   lifecycleStatus?: 'continue' | 'discontinued'
+  /** 2026-12-17: the brand the code implies when Uniware's brand differs (HYP Hyphen, DND DND, else mCaffeine); null = fine. */
+  brandCodeSays?: string | null
 }
 
 export function listPepSkus(signal?: AbortSignal) {

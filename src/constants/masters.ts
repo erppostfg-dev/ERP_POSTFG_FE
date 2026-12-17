@@ -265,4 +265,7 @@ export const LIFECYCLE_TEXT = {
   REPORT_SUB: 'Channel POs (not D2C transfers, not cancelled) of every SKU marked Discontinued, by PO date',
   REPORT_EMPTY: 'No discontinued SKU on a channel PO in these dates.',
   CATEGORY_OWNER: 'Category and sub-category come from Pre-FG (change them there)',
+  BRAND_OK: 'Matches',
+  BRAND_BAD: (says: string) => `Code says ${says}`,
+  BRAND_HINT: 'HYP… = Hyphen, DND… = Drip N Dip, any other code = mCaffeine. Fix the brand in the Uniware Item Master; the nightly sync copies it.',
 }
