@@ -316,6 +316,8 @@ export const OPW_PO_TEXT = {
   DONE_IN_UNIWARE: (n: number) => `${n.toLocaleString('en-IN')} POs already dispatched or cancelled in Uniware are not shown (nothing left to send), even where PO Overview still shows them open.`,
   STOCK_AS_OF: (d: string) => `Uniware open orders as of ${d}`,
   NO_STOCK: 'Uniware open orders: not loaded yet (Daily stock tab)',
+  /** 2026-12-17: newest stock file older than 1 day = the plan uses old stock. */
+  STOCK_STALE: (d: string, days: number) => `Stock is from ${d} (${days} days old): the newest Uniware daily file has not arrived, so these recommendations use old stock. Check the Daily stock tab.`,
   STEP: (n: number) => `Comes with step ${n}`,
 } as const
 /** Where each PO's deadline came from (backend OPW_OPEN.DEADLINE). */

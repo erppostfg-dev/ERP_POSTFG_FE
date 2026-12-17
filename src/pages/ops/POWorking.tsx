@@ -24,6 +24,9 @@ import OpwStock from './OpwStock'
 import { PicklistDialog } from './OpwPicklist'
 import { OpwAttention, OpwBadge as Badge, OpwChipRow, OpwEmpty, OpwHeading, OpwHelp, OpwLoading, OpwNote, OpwSummary, OpwFade, OpwTabs, type OpwTone } from './OpwUi'
 
+/** Days from the stock's data day to today (both YYYY-MM-DD). */
+const stockAgeDays = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
+
 /*
  * Step 4 (2026-12-07): each row carries the engine's latest answer (tag, recommended option, what can go, loss); the
  * Recommendations card shows the run and runs it again (editors); the drawer shows the PO's day-by-day stock, every option
@@ -269,6 +272,7 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
           onChange={(v) => { const { recText: _old, ...rest } = sec.filters; sec.setFilters(v.length ? { ...rest, recText: v } : rest) }} />}
       </div>
       <div className="text-[12px] text-ink-600">{data.stock?.dataDay ? T.STOCK_AS_OF(data.stock.dataDay) : T.NO_STOCK}</div>
+      {data.stock?.dataDay && stockAgeDays(data.stock.dataDay, today) > 1 && <OpwNote tone="crit" icon={<AlertTriangle />}>{T.STOCK_STALE(data.stock.dataDay, stockAgeDays(data.stock.dataDay, today))}</OpwNote>}
       {data.truncated && <OpwNote tone="warn" icon={<AlertTriangle />}>{T.TRUNCATED(data.rows.length)}</OpwNote>}
       {!!data.doneInUniware && <OpwNote icon={<Info />}>{T.DONE_IN_UNIWARE(data.doneInUniware)}</OpwNote>}
       {canEdit && (ticked.size > 0 || bulkNote) && (
