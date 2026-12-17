@@ -19,12 +19,10 @@ import InventoryCalc from './pages/dp/InventoryCalc'
 import DrrAging from './pages/dp/DrrAging'
 import DPAnalytics from './pages/dp/DPAnalytics'
 import IntransitStock from './pages/dp/IntransitStock'
-import RepunchPlaceholder from './pages/repunch/RepunchPlaceholder'
 import RepunchAnalytics from './pages/repunch/RepunchAnalytics'
 import RepunchExplorer from './pages/repunch/RepunchExplorer'
 import RepunchEngine from './pages/repunch/RepunchEngine'
 import RepunchRuns from './pages/repunch/RepunchRuns'
-import { REPUNCH_PAGES, REPUNCH_TEXT } from './constants/d2cRepunch'
 import { countPendingApprovals } from './api/approvals'
 import { APPROVALS_BADGE_REFRESH_MS } from './constants/poReview'
 import { useAuth, type User } from './auth/AuthContext'
@@ -126,7 +124,7 @@ export default function App() {
     [PATHS.REPUNCH_ANALYTICS, <RepunchAnalytics />],
     [PATHS.REPUNCH_EXPLORER, <RepunchExplorer />],
     [PATHS.REPUNCH_ENGINE, <RepunchEngine />],
-    [PATHS.REPUNCH_RAPID, <RepunchPlaceholder page={REPUNCH_PAGES.RAPID} note={`${REPUNCH_TEXT.RAPID_NEEDS} ${REPUNCH_TEXT.NO_REPUNCH_YET}`} />],
+    [PATHS.REPUNCH_RAPID, <RepunchEngine mode="rapid" />],
     [PATHS.REPUNCH_RUNS, <RepunchRuns />],
     [PATHS.APPROVALS, <Approvals />],
     [PATHS.ADMIN, <Admin />],

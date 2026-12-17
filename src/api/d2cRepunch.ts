@@ -66,6 +66,7 @@ export const getRepunchOrder = (code: string, signal?: AbortSignal) => api<Repun
 export interface EngineConfig {
   reasons: string[]; cooldownDays: number; maxSuffix: number; maxCodes: number; routes: { target: string; sources: string[] }[]
   uniwareLoginSet: boolean; createEnabled: boolean; wafWaitSeconds: number; queueDepth: number; ticketMinutes: number
+  rapidAllowed: boolean; rapidCooldownChoices: number[]
 }
 export interface PreflightRow {
   code: string; verdict: string; detail: string | null; willPunch: boolean; settledLocally: boolean
@@ -75,7 +76,7 @@ export interface PreflightAnswer {
   results: PreflightRow[]; eligible: string[]; ticket: string | null; codes: number; dateErrors: string[]
   settledLocally: number; hitApi: number; refundCopyOnly: boolean; createEnabled: boolean
 }
-export interface PunchBody { pairs: string; listDate?: string; reason: string; ticket?: string }
+export interface PunchBody { pairs: string; listDate?: string; reason: string; ticket?: string; cooldownDays?: number }
 export interface RunRow {
   run_id: string; state: string; total: number; done: number; succeeded: number; skipped: number; failed: number
   requested_by: string | null; reason: string | null; kind: string | null; started_at: string | null; finished_at: string | null; note: string | null; origin: string | null
@@ -83,8 +84,8 @@ export interface RunRow {
 export interface RunDetail extends RunRow { codes: string[]; attempts: Record<string, string | null>[]; workerLog: string[] }
 
 export const getEngineConfig = (signal?: AbortSignal) => api<EngineConfig>(EP.CONFIG, { signal })
-export const postPreflight = (body: PunchBody) => api<PreflightAnswer>(EP.PREFLIGHT, { method: 'POST', body: JSON.stringify(body) })
-export const postRun = (body: PunchBody) => api<{ runId: string; queued: number }>(EP.RUN, { method: 'POST', body: JSON.stringify(body) })
+export const postPreflight = (body: PunchBody, rapid = false) => api<PreflightAnswer>(rapid ? EP.RAPID_PREFLIGHT : EP.PREFLIGHT, { method: 'POST', body: JSON.stringify(body) })
+export const postRun = (body: PunchBody, rapid = false) => api<{ runId: string; queued: number }>(rapid ? EP.RAPID_RUN : EP.RUN, { method: 'POST', body: JSON.stringify(body) })
 export const getRuns = (signal?: AbortSignal) => api<RunRow[]>(EP.RUNS, { signal })
 export const getRun = (id: string, signal?: AbortSignal) => api<RunDetail>(EP.RUN_ONE(id), { signal })
 export const stopRun = (id: string) => api<{ stopping: boolean }>(EP.STOP(id), { method: 'POST' })

@@ -7,14 +7,6 @@
 
 export type RepunchPageText = { title: string; sub: string; step: number; will: string[] }
 
-export const REPUNCH_TEXT = {
-  BUILDING: 'Being built',
-  STEP: (n: number) => `Comes in step ${n}`,
-  WILL_DO: 'What this page will do',
-  NO_REPUNCH_YET: 'Nobody repunches from POST FG until the old Repunch Console and the sheet are switched off. Until then this is for checking the look and the flow only.',
-  RAPID_NEEDS: 'Running a Rapid repunch also needs the special permission "D2C Repunching: Rapid repunch".',
-} as const
-
 export const REPUNCH_PAGES = {
   ANALYTICS: {
     title: 'D2C Repunching · Analytics',
@@ -126,6 +118,8 @@ export const REPUNCH_ENGINE_ENDPOINTS = {
   RUNS: '/d2c-repunch/engine/runs',
   RUN_ONE: (id: string) => `/d2c-repunch/engine/runs/${encodeURIComponent(id)}`,
   STOP: (id: string) => `/d2c-repunch/engine/runs/${encodeURIComponent(id)}/stop`,
+  RAPID_PREFLIGHT: '/d2c-repunch/rapid/preflight',
+  RAPID_RUN: '/d2c-repunch/rapid/run',
 } as const
 
 export const REPUNCH_RUN_POLL_MS = 3_000
@@ -161,4 +155,10 @@ export const REPUNCH_ENGINE_UI = {
   REFUND_NOTE: 'Refund check uses last night\'s copy (refunds since then are not seen yet).',
   CONFIRM: (n: number) => `Create ${n} repunch order${n === 1 ? '' : 's'} in Uniware? This cannot be undone.`,
   STARTED: 'Run started: follow it in Run Monitor',
+  RAPID_DATE: 'List date (for every order)',
+  RAPID_HINT: 'One order code per line (a date on a line is ignored: the list date below counts for all)',
+  COOLDOWN: 'Cooldown',
+  COOLDOWN_LABEL: (d: number) => (d === 0 ? 'No cooldown' : `${d} day${d === 1 ? '' : 's'}`),
+  COOLDOWN_NOTE: 'No cooldown only drops "repunched very recently". Delivered, refunded, repunched after the list date, _2 used and unknown channel still skip.',
+  NOT_RAPID: 'Rapid repunch is only for the D2C Logistics: Rapid role (special permission "D2C Repunching: Rapid repunch"). Use the D2C Repunch Engine, which takes a date per order.',
 } as const
