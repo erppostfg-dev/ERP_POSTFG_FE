@@ -320,7 +320,7 @@ export const OPW_PO_TEXT = {
 } as const
 /** Where each PO's deadline came from (backend OPW_OPEN.DEADLINE). */
 export const OPW_DEADLINE_LABEL: Record<string, string> = {
-  appointment: 'Appointment', first_appointment: 'First appt (COPT)', projected: 'Projected (no appointment)', expiry: 'PO expiry', closing_tat: 'PO date + closing TAT', none: 'No date',
+  appointment: 'Appointment', first_appointment: 'First appt (COPT)', needed_by: 'Needed by (bulk order)', projected: 'Projected (no appointment)', expiry: 'PO expiry', closing_tat: 'PO date + closing TAT', none: 'No date',
 }
 
 /** Board 2026-12-15, rollout step A 2026-12-16: Critical / Priority / Normal (backend opw-dates.ts planDates). */

@@ -332,6 +332,7 @@ function PODrawer({ r, today, onClose, onAct }: { r: Row; today: string; onClose
   const dates: [string, string, string | null][] = [
     ['appointment', 'Current appointment date', r.currentAppointment],
     ['first_appointment', 'First appointment date (COPT)', r.firstAppointment],
+    ['needed_by', 'Needed by (bulk order, from the portal)', r.deadlineSource === 'needed_by' ? r.deadline : null],
     ['projected', `Projected: PO date + ${r.assumeDays ?? '?'} days (no appointment)`, r.deadlineSource === 'projected' ? r.deadline : null],
     ['expiry', 'PO expiry date', r.expiry],
     ['closing_tat', `PO date + closing TAT${r.closingTatDays !== null ? ` (${r.closingTatDays} d)` : ' (not set)'}`, r.deadlineSource === 'closing_tat' ? r.deadline : null],
