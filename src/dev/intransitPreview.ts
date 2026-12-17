@@ -22,7 +22,7 @@ export const preview = { on: false }
 setD2cStandIn(d2cStandIn(() => preview.on))
 
 export const PREVIEW_USER = { id: 'preview', name: 'Preview (no login)', email: 'preview@localhost', roles: ['developer'], team: null }
-export const PREVIEW_ACCESS = { [PATHS.PLANNING]: 'editor', [PATHS.INVENTORY]: 'editor', [PATHS.INTRANSIT_STOCK]: 'editor', [PATHS.TRANSFER_ROUTES]: 'viewer', [PATHS.D2C_TRANSFERS]: 'editor' } as const
+export const PREVIEW_ACCESS = { [PATHS.PLANNING]: 'editor', [PATHS.INVENTORY]: 'editor', [PATHS.INTRANSIT_STOCK]: 'editor', [PATHS.PLANNING_ANALYTICS]: 'viewer', [PATHS.TRANSFER_ROUTES]: 'viewer', [PATHS.D2C_TRANSFERS]: 'editor' } as const
 
 const wait = <T>(v: T, ms = 250): Promise<T> => new Promise((r) => setTimeout(() => r(structuredClone(v)), ms))
 const now = () => new Date().toISOString()

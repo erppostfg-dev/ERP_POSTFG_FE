@@ -61,6 +61,7 @@ const LIVE_PAGES: ReadonlySet<string> = new Set<string>([
   PATHS.INTRANSIT_STOCK, // /intransit: input files, API fetches, report builds
   PATHS.FEEDBACK, // GET /feedback (2026-10-29)
   PATHS.OPS_ANALYTICS, // GET /analytics/po-received (2026-12-15)
+  PATHS.PLANNING_ANALYTICS, // GET /intransit/dashboard/* + Sheet35(2) worked out in the browser (2026-12-16)
   PATHS.D2C_TRANSFERS, // GET /d2c-transfers (+ /counts, /options, /:id); Uniware columns empty until phase 4-6
 ])
 

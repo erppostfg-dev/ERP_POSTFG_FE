@@ -17,7 +17,7 @@ import D2cTransfers from './pages/ops/D2cTransfers'
 import AmazonInbound from './pages/ops/AmazonInbound'
 import InventoryCalc from './pages/dp/InventoryCalc'
 import DrrAging from './pages/dp/DrrAging'
-import DPAnalytics from './pages/dp/DPAnalytics'
+import PlanningAnalytics from './pages/dp/analytics/PlanningAnalytics'
 import IntransitStock from './pages/dp/IntransitStock'
 import { countPendingApprovals } from './api/approvals'
 import { APPROVALS_BADGE_REFRESH_MS } from './constants/poReview'
@@ -115,7 +115,7 @@ export default function App() {
     [PATHS.INVENTORY, <InventoryCalc />],
     [PATHS.INTRANSIT_STOCK, <IntransitStock />],
     [PATHS.DRR_AGING, <DrrAging />],
-    [PATHS.PLANNING_ANALYTICS, <DPAnalytics />],
+    [PATHS.PLANNING_ANALYTICS, <PlanningAnalytics />],
     [PATHS.APPROVALS, <Approvals />],
     [PATHS.ADMIN, <Admin />],
     [PATHS.FEEDBACK, <Feedback />],

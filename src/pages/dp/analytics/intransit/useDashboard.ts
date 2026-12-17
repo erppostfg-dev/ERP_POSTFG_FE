@@ -1,12 +1,17 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { getDashBrands, getDashDay, getDashTrend, getSnapshot, type DashFile } from '../../../../api/intransit'
 import { DASH_BRAND, DASH_SHEET } from '../../../../constants/intransit'
+import { PA_DAY_STALE_MS, PA_TREND_FETCH_DAYS, PA_TREND_STALE_MS, type PaCompare } from '../../../../constants/planningAnalytics'
+import { b2bTotals, b2cTotals, compareOf } from '../../../../lib/planningAnalytics'
 import { dashRollup, parseBrands, type DashKind, type DashRollup } from '../../../../lib/sheet35'
 import { getCached, putCached } from '../../../../lib/snapshotCache'
 import { snapshotText } from '../../useInventorySnapshot'
 
 /*
- * The In-transit Dashboard's data (2026-12-13, plan v2):
+ * Planning Analytics' in-transit data (moved from the In-transit Dashboard 2026-12-16, plan planning-analytics-plan-v2;
+ * first 2026-12-13). Every query waits for `enabled` (the page is on screen and the person sees In-transit Stock): the
+ * pages stay mounted when hidden, so nothing is asked while another page is shown. Trend: always 90 days (one cache
+ * entry), the chart cuts its own span.
  *   day     GET /intransit/dashboard/day: the day's final B2C and B2B builds' stored figures (headline, WH table, channels,
  *           issue counts, inputs, warnings)
  *   trend   GET /intransit/dashboard/trend: each day's totals (history from the database only)
@@ -55,10 +60,16 @@ async function brandsText(signal: AbortSignal): Promise<string> {
 /** A saved sheet's name without its extension (sheets/Sheet35(2).csv.gz -> Sheet35(2)). */
 export const sheetName = (f: DashFile) => f.name.replace(/^.*\//, '').replace(/\.csv(\.gz)?$/i, '')
 
-export function useDashboard(date: string, trendDays: number) {
-  const day = useQuery({ queryKey: ['intransit', 'dash', 'day', date], queryFn: ({ signal }) => getDashDay(date, signal), placeholderData: keepPreviousData })
-  const trend = useQuery({ queryKey: ['intransit', 'dash', 'trend', trendDays], queryFn: ({ signal }) => getDashTrend(trendDays, signal), placeholderData: keepPreviousData })
-  const brands = useQuery({ queryKey: ['intransit', 'dash', 'brands'], queryFn: ({ signal }) => brandsText(signal), staleTime: 10 * 60_000, retry: false })
+export function useDashboard(date: string, enabled: boolean) {
+  const day = useQuery({
+    queryKey: ['intransit', 'dash', 'day', date], enabled, staleTime: PA_DAY_STALE_MS,
+    queryFn: ({ signal }) => getDashDay(date, signal), placeholderData: keepPreviousData,
+  })
+  const trend = useQuery({
+    queryKey: ['intransit', 'dash', 'trend', PA_TREND_FETCH_DAYS], enabled, staleTime: PA_TREND_STALE_MS,
+    queryFn: ({ signal }) => getDashTrend(PA_TREND_FETCH_DAYS, signal),
+  })
+  const brands = useQuery({ queryKey: ['intransit', 'dash', 'brands'], enabled, queryFn: ({ signal }) => brandsText(signal), staleTime: 10 * 60_000, retry: false })
   // the rollups wait for the brands (or their failure), so each sheet is worked out once
   const brandsSettled = !brands.isPending
   const brandText = brands.data
@@ -66,14 +77,14 @@ export function useDashboard(date: string, trendDays: number) {
   const b2cDay = day.data?.b2c.shown?.day
   const snap = useQuery({
     queryKey: ['intransit', 'dash', 'snapshot', b2cDay],
-    enabled: !!b2cDay,
+    enabled: enabled && !!b2cDay,
     staleTime: 60_000,
     queryFn: ({ signal }) => getSnapshot(b2cDay, signal),
   })
   const b2cSheet = snap.data?.files.find((f) => f.name === DASH_SHEET)
   const b2cRoll = useQuery({
     queryKey: ['intransit', 'dash', 'rollup', 'b2c', b2cSheet?.key, b2cSheet?.etag, !!brandText],
-    enabled: !!b2cSheet && brandsSettled,
+    enabled: enabled && !!b2cSheet && brandsSettled,
     // a build's file never changes: worked out once per visit
     staleTime: Infinity,
     gcTime: 30 * 60_000,
@@ -84,7 +95,7 @@ export function useDashboard(date: string, trendDays: number) {
   const b2bSheet = (day.data?.b2b.files ?? []).find((f) => sheetName(f) === DASH_SHEET)
   const b2bRoll = useQuery({
     queryKey: ['intransit', 'dash', 'rollup', 'b2b', b2bSheet?.key, b2bSheet?.etag, !!brandText],
-    enabled: !!b2bSheet && brandsSettled,
+    enabled: enabled && !!b2bSheet && brandsSettled,
     staleTime: Infinity,
     gcTime: 30 * 60_000,
     retry: false,
@@ -98,3 +109,17 @@ export function useDashboard(date: string, trendDays: number) {
 }
 
 export type Dashboard = ReturnType<typeof useDashboard>
+
+/** The day's headline totals (= the mail) and the builds they are compared with, per report. */
+export function paModel(dash: Dashboard, compare: PaCompare) {
+  const d = dash.day.data
+  const b2cDay = d?.b2c.shown?.day
+  const b2bDay = d?.b2b.shown?.day
+  return {
+    b2c: d?.b2c.shown ? b2cTotals(d.b2c) : null,
+    b2b: d?.b2b.shown ? b2bTotals(d.b2b) : null,
+    cmpB2c: b2cDay ? compareOf(dash.trend.data, 'b2c', b2cDay, compare) : null,
+    cmpB2b: b2bDay ? compareOf(dash.trend.data, 'b2b', b2bDay, compare) : null,
+  }
+}
+export type PaModel = ReturnType<typeof paModel>
