@@ -684,7 +684,10 @@ export const OPW_PICKLIST_TEXT = {
   CREATING: 'Creating in Uniware…',
   CONFIRM: 'This writes into Uniware: shipping packages and a picklist. It cannot be undone from POST_FG (the warehouse cancels in Uniware). Go ahead?',
   DONE: (code: string | null) => `Picklist ${code ?? ''} created in Uniware.`,
-  FAILED: (err: string) => `Uniware did not create the picklist: ${err}`,
+  FAILED_TITLE: 'Picklist not created.',
+  DONE_WITH_NOTES: 'Created, with notes:',
+  READ_ERRORS: (n: number) => `${n} PO(s) could not be read from Uniware: the reason is on each row. Nothing was written.`,
+  ROW_FAILED: 'Not done',
   // settings card
   S_TITLE: 'Picklists in Uniware',
   S_SUB: 'Planners tick POs on Open PO Working > Picklist in Uniware. Who may create = the special permission "Open PO Working: picklists in Uniware" (Roles tab).',

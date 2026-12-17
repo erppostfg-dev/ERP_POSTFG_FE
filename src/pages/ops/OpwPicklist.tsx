@@ -44,7 +44,7 @@ function Rows({ rows }: { rows: OpwPicklistRow[] }) {
               <td className={`${td} font-mono`}>{r.poNumber}</td>
               <td className={td}>{r.channel}</td>
               <td className={`${td} font-mono text-[12px]`}>{r.saleOrderCode ?? '—'}</td>
-              <td className={td}><Badge tone={r.error ? 'crit' : TONE[r.state]}>{T.STATE[r.state] ?? r.state}</Badge></td>
+              <td className={td}><Badge tone={r.error ? 'crit' : TONE[r.state]}>{r.error ? T.ROW_FAILED : (T.STATE[r.state] ?? r.state)}</Badge></td>
               <td className={`${td} text-ink-600`}>{r.error ?? r.reason ?? ([...r.packages, ...(r.made && !r.packages.includes(r.made) ? [r.made] : [])].join(', ') || '—')}</td>
               <td className={`${td} tnum text-right`}>{goes(r) ? num(r.units) : '—'}</td>
             </tr>
@@ -86,9 +86,9 @@ export function PicklistDialog({ uids, onClose, onDone }: { uids: number[]; onCl
       <div className="space-y-3">
         {err && <OpwNote tone="crit" icon={<AlertTriangle />}>{err}</OpwNote>}
         {!preview && !err && <div className="h-24 animate-pulse rounded-[var(--radius)] bg-alt" aria-label={T.READING} />}
-        {run && (run.status === 'created'
-          ? <OpwNote tone="ok">{T.DONE(run.picklistCode)}</OpwNote>
-          : <OpwNote tone="crit" icon={<AlertTriangle />}>{T.FAILED(run.error ?? '')}</OpwNote>)}
+        {run && run.status === 'created' && <OpwNote tone="ok">{T.DONE(run.picklistCode)}</OpwNote>}
+        {run && run.status === 'created' && run.error && <OpwNote tone="warn" icon={<AlertTriangle />}><b>{T.DONE_WITH_NOTES}</b> {run.error}</OpwNote>}
+        {run && run.status !== 'created' && <OpwNote tone="crit" icon={<AlertTriangle />}><b>{T.FAILED_TITLE}</b> {run.error ?? ''}</OpwNote>}
         {preview && (
           <>
             <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-ink-600">
@@ -98,6 +98,7 @@ export function PicklistDialog({ uids, onClose, onDone }: { uids: number[]; onCl
             </div>
             {!preview.enabled && <OpwNote icon={<Info />}>{T.OFF}</OpwNote>}
             {preview.enabled && !canCreate && <OpwNote tone="warn" icon={<Info />}>{T.NO_RIGHT}</OpwNote>}
+            {!run && preview.rows.some((r) => r.state === 'error') && <OpwNote tone="crit" icon={<AlertTriangle />}>{T.READ_ERRORS(preview.rows.filter((r) => r.state === 'error').length)}</OpwNote>}
             <Rows rows={run?.lines ?? preview.rows} />
           </>
         )}
