@@ -28,6 +28,7 @@ export interface RepunchSummary {
   statusRp: { status: string; n: number }[]
   statusOrig: { status: string; n: number }[]
   matrix: { orig: string; rp: string; n: number }[]
+  deliveredTwice: { kinds: { kind: 'avoidable' | 'race' | 'no_date'; n: number; value: number; pipeline: number }[]; avoidableByMonth: { bucket: string; n: number }[] }
   requester: (Outcome & { requester: string })[]
   channel: (Outcome & { channel: string })[]
   suffix: (Outcome & { shape: string })[]

@@ -7,7 +7,7 @@ import { getRepunchSummary, type Outcome, type RepunchSummary } from '../../api/
 import { REPUNCH_GRAINS, REPUNCH_PAGES, REPUNCH_READ_TEXT as T, REPUNCH_STALE_MS, REPUNCH_STATUS, REPUNCH_TABS, REPUNCH_TOP, type RepunchGrain } from '../../constants/d2cRepunch'
 import { PATHS } from '../../constants/pages'
 import { oneOf, useUrlParam } from '../../lib/urlState'
-import { count, short, type Col } from '../analytics/format'
+import { count, inr, short, type Col } from '../analytics/format'
 import { Loading, Table } from '../analytics/shared'
 import { Donut, type Slice, type VizColor } from '../analytics/Donut'
 import { Empty, FilterBar } from './shared'
@@ -126,6 +126,38 @@ function Breakdowns({ s }: { s: RepunchSummary }) {
   )
 }
 
+/** His FINDINGS 1a on the page: how many 'delivered twice' were really waste, and is it falling. */
+function DeliveredTwice({ s }: { s: RepunchSummary }) {
+  const k = Object.fromEntries(s.deliveredTwice.kinds.map((x) => [x.kind, x]))
+  const avoid = k.avoidable
+  const total = s.deliveredTwice.kinds.reduce((a, x) => a + x.n, 0)
+  return (
+    <Panel title={T.TWICE_TITLE} note={T.TWICE_NOTE}>
+      {!total ? <Empty>Nothing here</Empty> : (
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+          <div className="grid grid-cols-2 gap-3">
+            <KPI label="Delivered twice" value={count(total)} />
+            <KPI label="Avoidable" value={count(avoid?.n ?? 0)} tone={avoid?.n ? 'crit' : 'neutral'} hint={avoid ? `${inr(avoid.value)} order value (where recorded) · ${count(avoid.pipeline)} via the sheet` : undefined} />
+            <KPI label="A race (not waste)" value={count(k.race?.n ?? 0)} />
+            <KPI label="No date to tell" value={count(k.no_date?.n ?? 0)} />
+          </div>
+          <div className="h-48">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={s.deliveredTwice.avoidableByMonth} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+                <CartesianGrid vertical={false} stroke="var(--color-line)" strokeDasharray="3 4" />
+                <XAxis dataKey="bucket" tick={axisTick} axisLine={false} tickLine={false} />
+                <YAxis tick={axisTick} axisLine={false} tickLine={false} width={36} allowDecimals={false} />
+                <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'var(--color-line)', opacity: 0.4 }} />
+                <Bar dataKey="n" name="Avoidable, by month repunched" fill="var(--color-viz-orange)" radius={[3, 3, 0, 0]} isAnimationActive={false} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
+    </Panel>
+  )
+}
+
 function Compare({ s }: { s: RepunchSummary }) {
   const rpStatuses = [...new Set(s.matrix.map((m) => m.rp))].sort()
   const origStatuses = [...new Set(s.matrix.map((m) => m.orig))].sort()
@@ -158,6 +190,7 @@ function Compare({ s }: { s: RepunchSummary }) {
           </div>
         )}
       </Panel>
+      <DeliveredTwice s={s} />
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Why the original failed" note="NDR reason on the original shipment (top 15)">
           <Table cols={[{ label: 'NDR reason', get: (r) => r.ndrReason }, { label: 'Repunches', get: (r) => r.n, kind: 'num' }]}

@@ -124,6 +124,8 @@ export const REPUNCH_READ_TEXT = {
   COPY_AT: (when: string, newest: string | null) => `Night copy: ${when}${newest ? ` · newest order ${newest}` : ''}`,
   COPY_ERROR: (msg: string) => `Last night copy failed: ${msg} (pages show the last good copy)`,
   COPY_CHECKS_FAILED: (n: number, what: string) => `${n} night-copy check${n === 1 ? '' : 's'} failed: ${what}`,
+  TWICE_TITLE: 'Delivered twice',
+  TWICE_NOTE: 'Original AND repunch both delivered. Avoidable = the original was already delivered when the repunch was made (the checks should have stopped it); a race = it was delivered after (it really was undelivered when punched).',
   COPY_CHECKS_OK: (n: number) => `all ${n} night-copy checks passed`,
   LOOKUP_HINT: 'Type a display order code (as on the customer order) and press Enter',
   NOT_FOUND: (code: string) => `Nothing found for ${code}: no repunch, shipment or history`,
