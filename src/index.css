@@ -680,3 +680,102 @@ button.opw-attn-item:hover .opw-attn-go { opacity: 1; transform: translateX(2px)
   .opw-attn-pulse::after { animation: none; }
   .opw-help-body, .opw-help-arrow, .opw-attn-item { transition: none; }
 }
+
+/* ---- Planning Analytics colours (2026-12-17, user: "make it look more colourful") ------------------------------------
+   One fixed colour per stock stage and per report, used everywhere on the page (KPIs, rings, bars, tables, trend,
+   legends, chips). Names are read through PA_COLOR / paStageColor (constants/planningAnalytics.ts); never hex in a
+   component. Dark values are a step lighter so they read on the charcoal cards. Not counted = grey (striped in bars). */
+:root {
+  --pa-soh: #257de0;          /* On hand */
+  --pa-working: #ee6a1f;      /* Working */
+  --pa-hold: #d63f7a;         /* Working Hold */
+  --pa-rts: #6a4ce2;          /* RTS */
+  --pa-dispatched: #0b9b86;   /* Dispatched / Intransit (and "in transit" as a whole) */
+  --pa-manual: #d99a00;       /* Manual Check */
+  --pa-unalloc: #8c6a3c;      /* Unallocated (Uniware) */
+  --pa-unsynced: #dc2626;     /* Unsynced (quarantined) */
+  --pa-out: #9ca3af;          /* Not counted */
+  --pa-b2c: #4f46e5;          /* B2C report */
+  --pa-b2b: #b62ccf;          /* B2B (quick-commerce) report */
+  --pa-rise: #257de0;         /* a neutral rise / fall pair (not good / bad) */
+  --pa-fall: #ee6a1f;
+  /* categorical: channels, brands, WH rows (rings, bars, table dots) */
+  --pa-cat-1: #257de0;
+  --pa-cat-2: #ee6a1f;
+  --pa-cat-3: #0b9b86;
+  --pa-cat-4: #d99a00;
+  --pa-cat-5: #6a4ce2;
+  --pa-cat-6: #d63f7a;
+  --pa-cat-7: #2f8f2f;
+  --pa-cat-8: #0f8fb8;
+  /* tint strengths: fill / edge / ink (text on a tint is the accent mixed toward black, so it keeps >= 4.5:1) */
+  --pa-fill: 8%;
+  --pa-edge: 30%;
+  --pa-ink-mix: black;
+  --pa-ink-keep: 62%;
+}
+:root[data-theme='dark'] {
+  --pa-soh: #4b9bf0;
+  --pa-working: #f2864a;
+  --pa-hold: #f0709f;
+  --pa-rts: #9887ef;
+  --pa-dispatched: #2cc3a8;
+  --pa-manual: #f0b429;
+  --pa-unalloc: #c49e6c;
+  --pa-unsynced: #f87171;
+  --pa-out: #6b7280;
+  --pa-b2c: #8b8cf7;
+  --pa-b2b: #df78f0;
+  --pa-rise: #4b9bf0;
+  --pa-fall: #f2864a;
+  --pa-cat-1: #4b9bf0;
+  --pa-cat-2: #f2864a;
+  --pa-cat-3: #2cc3a8;
+  --pa-cat-4: #f0b429;
+  --pa-cat-5: #9887ef;
+  --pa-cat-6: #f0709f;
+  --pa-cat-7: #5cc35c;
+  --pa-cat-8: #38bdf8;
+  --pa-fill: 13%;
+  --pa-edge: 36%;
+  --pa-ink-mix: white;
+  --pa-ink-keep: 68%;
+}
+/* --a = the accent of the element (set inline from PA_COLOR) */
+.pa-dot { display: inline-block; width: 8px; height: 8px; flex: none; border-radius: 999px; background: var(--a, var(--pa-out)); }
+.pa-dot.is-out { background: repeating-linear-gradient(45deg, var(--pa-out) 0 2px, transparent 2px 4px); box-shadow: inset 0 0 0 1px var(--pa-out); }
+.pa-ink { color: color-mix(in oklab, var(--a) var(--pa-ink-keep), var(--pa-ink-mix)); }
+.pa-tint {
+  background: color-mix(in oklab, var(--a) var(--pa-fill), var(--color-surface));
+  border-color: color-mix(in oklab, var(--a) var(--pa-edge), var(--color-surface));
+}
+.pa-chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border-radius: 999px; border: 1px solid;
+  font-size: 11px; font-weight: 600; line-height: 1; white-space: nowrap;
+  color: color-mix(in oklab, var(--a) var(--pa-ink-keep), var(--pa-ink-mix));
+  background: color-mix(in oklab, var(--a) var(--pa-fill), var(--color-surface));
+  border-color: color-mix(in oklab, var(--a) var(--pa-edge), var(--color-surface));
+}
+.pa-icon {
+  display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 8px;
+  color: color-mix(in oklab, var(--a) var(--pa-ink-keep), var(--pa-ink-mix));
+  background: color-mix(in oklab, var(--a) calc(var(--pa-fill) + 6%), var(--color-surface));
+}
+/* KPI card: a coloured edge and a soft wash from the top-left */
+.pa-kpi {
+  position: relative; overflow: hidden; border-left: 3px solid var(--a);
+  background: linear-gradient(135deg, color-mix(in oklab, var(--a) var(--pa-fill), var(--color-surface)) 0%, var(--color-surface) 65%);
+}
+/* a card with a coloured top edge + tinted header strip (Insights cards, data-check cards) */
+.pa-card-accent { border-top: 3px solid var(--a); }
+.pa-head-tint { background: linear-gradient(180deg, color-mix(in oklab, var(--a) var(--pa-fill), var(--color-surface)) 0, var(--color-surface) 88px); }
+/* a two-way toggle (B2C / B2B) whose pressed button takes its report colour */
+.pa-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 6px; border: 1px solid var(--color-line); background: var(--color-surface); }
+.pa-seg > button { padding: 6px 12px; border-radius: 4px; font-size: 13px; font-weight: 500; color: var(--color-ink-600); transition: background-color 160ms ease, color 160ms ease; }
+.pa-seg > button:hover { color: var(--color-ink-900); }
+.pa-seg > button[aria-pressed='true'] {
+  color: color-mix(in oklab, var(--a) var(--pa-ink-keep), var(--pa-ink-mix));
+  background: color-mix(in oklab, var(--a) calc(var(--pa-fill) + 8%), var(--color-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--a) var(--pa-edge), var(--color-surface));
+}
+.pa-seg > button:focus-visible { outline: 2px solid var(--a, var(--color-primary)); outline-offset: 1px; }
