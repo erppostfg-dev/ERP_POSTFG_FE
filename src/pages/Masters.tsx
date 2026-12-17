@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { AlertTriangle, CheckCircle2, Eye, History, Layers, Pencil, Plus, Power, RefreshCw, X } from 'lucide-react'
+import { AlertTriangle, Ban, CheckCircle2, Eye, History, Layers, ListX, Pencil, Plus, Power, RefreshCw, X } from 'lucide-react'
 import { setMasterActive, listChannelCustomers, listChannelSkus, listChannelWarehouses, listPepSkus, listPepWarehouses, type ChannelCustomerItem, type ChannelSkuItem, type ChannelWarehouseItem, type PepSkuItem, type PepWarehouseItem } from '../api/masters'
-import { ADD_TEXT, BULK_TEXT, BULK_TYPES, EDIT_TEXT, HISTORY_TEXT, MASTER_ADD_ROLES, SWITCH_OFF_EFFECT, SWITCH_ON_EFFECT, MASTER_LOG_TYPE, NOT_AVAILABLE_YET, NOT_IN_DB, OWNED_TEXT, SKU_STATUS, STOCK_FEED_LABEL, STOCK_FORMULA_LABEL, STOCK_NOT_COUNTED } from '../constants/masters'
+import { ADD_TEXT, LIFECYCLE_TEXT, SKU_LIFECYCLE, BULK_TEXT, BULK_TYPES, EDIT_TEXT, HISTORY_TEXT, MASTER_ADD_ROLES, SWITCH_OFF_EFFECT, SWITCH_ON_EFFECT, MASTER_LOG_TYPE, NOT_AVAILABLE_YET, NOT_IN_DB, OWNED_TEXT, SKU_STATUS, STOCK_FEED_LABEL, STOCK_FORMULA_LABEL, STOCK_NOT_COUNTED } from '../constants/masters'
 import { IconBtn, RecentChangesDrawer, RowHistoryDrawer } from './masters/MasterHistory'
 import TransferRoutes from './masters/TransferRoutes'
 import { BulkUploadDialog } from './masters/BulkUploadDialog'
+import { DiscontinuedOrdersDialog, LifecycleDialog } from './masters/SkuLifecycle'
 import { useAuth } from '../auth/AuthContext'
 import { ACCESS } from '../constants/auth'
 import { PATHS } from '../constants/pages'
@@ -29,7 +30,8 @@ const sv = (x: unknown) => (x === null || x === undefined ? '' : Array.isArray(x
 const remember = (master: string, rid: string | number | null, values: Record<string, unknown>) => {
   if (rid !== null && rid !== '') FORM_VALUES.set(`${master}:${rid}`, Object.fromEntries(Object.entries(values).map(([k, x]) => [k, sv(x)])))
 }
-/* PEP SKU master from the backend. Category, sub-category and filling have no master_skus column (NOT_IN_DB);
+/* PEP SKU master from the backend. Category / sub-category: Pre-FG's, from the shared SKU list (2026-12-17); Continue /
+   Discontinued: the shared label; no Filling column (user 2026-12-17: not needed in Post-FG);
    no Recipe column (user, 2026-10-15: not needed);
    a column that exists but is empty stays '' and the grid shows "—". */
 const pepRow = (s: PepSkuItem): Row => (remember('pep', s.id, {
@@ -38,7 +40,8 @@ const pepRow = (s: PepSkuItem): Row => (remember('pep', s.id, {
   bulkOrderable: s.bulkOrderable ? 'Yes' : 'No',
 }), {
   rid: s.id, code: s.pepCode, name: s.productName ?? '', brand: s.brand ?? '', type: s.productType ?? '',
-  category: NOT_IN_DB, sub: NOT_IN_DB, filling: NOT_IN_DB, mrp: s.mrp ?? '', gst: s.gstTaxType ? `${s.gstTaxType}%` : '',
+  category: s.category ?? '', sub: s.subcategory ?? '', lifecycle: LIFECYCLE_TEXT.LABEL[s.lifecycleStatus ?? SKU_LIFECYCLE.CONTINUE], lifecycleKey: s.lifecycleStatus ?? SKU_LIFECYCLE.CONTINUE,
+  mrp: s.mrp ?? '', gst: s.gstTaxType ? `${s.gstTaxType}%` : '',
   ean: s.eanCode ?? '', hsn: s.hsnCode ?? '',
   size: s.lengthMm !== null && s.widthMm !== null && s.heightMm !== null ? `${s.lengthMm} × ${s.widthMm} × ${s.heightMm}` : '',
   weight: s.weightG ?? '', shelfLife: s.shelfLife ?? '', status: s.isActive ? SKU_STATUS.ACTIVE : SKU_STATUS.INACTIVE,
@@ -141,18 +144,19 @@ const CFG: Record<string, Cfg> = {
   pep: {
     title: 'PEP SKU Master', sub: 'Every sellable PEP SKU with its Uniware name, classification, MRP and GST', key: 'code', entity: 'PEP SKUs', addLabel: 'Add SKU',
     search: ['code', 'name', 'category', 'sub'], placeholder: 'Search SKU code, Uniware name, category…',
-    cols: [['SKU Code', 'code', 'mono'], ['Uniware Name', 'name', 'text'], ['Brand', 'brand', 'text'], ['SKU Type', 'type', 'text'], ['Category', 'category', 'text'], ['Sub-Category', 'sub', 'text'], ['Filling', 'filling', 'text'], ['MRP', 'mrp', 'money'], ['GST', 'gst', 'text'], ['Base SKU', 'baseSku', 'mono'], ['Bulk orders', 'bulk', 'text']],
+    cols: [['SKU Code', 'code', 'mono'], ['Uniware Name', 'name', 'text'], ['Brand', 'brand', 'text'], ['SKU Type', 'type', 'text'], ['Category', 'category', 'text'], ['Sub-Category', 'sub', 'text'], ['MRP', 'mrp', 'money'], ['GST', 'gst', 'text'], ['Base SKU', 'baseSku', 'mono'], ['Bulk orders', 'bulk', 'text']],
     fields: [{ key: 'code', label: 'SKU code' }, { key: 'name', label: 'Uniware name' }, { key: 'brand', label: 'Brand' }, { key: 'type', label: 'SKU type' },
-      { key: 'category', label: 'Category' }, { key: 'sub', label: 'Sub-category' }, { key: 'filling', label: 'Filling' }, { key: 'mrp', label: 'MRP (₹)' },
+      { key: 'category', label: 'Category' }, { key: 'sub', label: 'Sub-category' }, { key: 'lifecycle', label: 'Continue / Discontinued' }, { key: 'mrp', label: 'MRP (₹)' },
       { key: 'gst', label: 'GST' }, { key: 'ean', label: 'EAN' }, { key: 'hsn', label: 'HSN code' },
       { key: 'size', label: 'Size L × W × H (mm)' }, { key: 'weight', label: 'Weight (g)' }, { key: 'shelfLife', label: 'Shelf life' }, { key: 'status', label: 'Status' },
       { key: 'baseSku', label: 'Base SKU (counted as)' }, { key: 'expiryFrom', label: 'Expiry counted from' },
       { key: 'itName', label: 'In-transit name' }, { key: 'itType', label: 'In-transit type' }, { key: 'itCount', label: 'In-transit count' },
       { key: 'itMrp', label: 'In-transit MRP (₹)' }, { key: 'itCogs', label: 'In-transit COGS (₹)' }, { key: 'itConsider', label: 'Counted in in-transit stock' }, { key: 'bulk', label: 'Shown in Bulk Orders' }],
     filters: [],
-    filterKeys: [['brand', 'Brand'], ['type', 'SKU Type'], ['gst', 'GST'], ['status', 'Status'], ['itConsider', 'In-transit stock'], ['bulk', 'Bulk orders']],
+    filterKeys: [['brand', 'Brand'], ['type', 'SKU Type'], ['category', 'Category'], ['sub', 'Sub-category'], ['lifecycle', 'Continue / Discontinued'], ['gst', 'GST'], ['status', 'Status'], ['itConsider', 'In-transit stock'], ['bulk', 'Bulk orders']],
     readOnly: true,
     trailing: [
+      { label: 'Continue / Discontinued', render: (r) => <Badge tone={r.lifecycleKey === SKU_LIFECYCLE.DISCONTINUED ? 'warn' : 'neutral'}>{String(r.lifecycle)}</Badge> },
       { label: 'Status', render: status },
     ],
   },
@@ -293,6 +297,8 @@ function MasterTable({ id, rows, onSave }: { id: string; rows: Row[]; onSave: (r
   }
   const [switching, setSwitching] = useState<Row | null>(null)
   const [listingsOf, setListingsOf] = useState<Row | null>(null)
+  const [lifecycleOf, setLifecycleOf] = useState<Row | null>(null)
+  const [discontinuedOpen, setDiscontinuedOpen] = useState(false)
   const [notice, setNotice] = useState('')
   /** After an edit / switch: this list, the channel list, the Add forms' lists and every history reload. */
   const refreshAfterChange = () => {
@@ -340,6 +346,12 @@ function MasterTable({ id, rows, onSave }: { id: string; rows: Row[]; onSave: (r
           <button onClick={() => setNotice('')} title="Close"><X className="size-3.5" /></button>
         </div>
       )}
+      {id === 'pep' && (
+        <div className="flex flex-wrap items-center gap-2 text-[12px] text-ink-600">
+          <span>{LIFECYCLE_TEXT.CATEGORY_OWNER}.</span>
+          <Button icon={<ListX className="size-3.5" />} onClick={() => setDiscontinuedOpen(true)}>Discontinued SKUs on POs</Button>
+        </div>
+      )}
       <Reveal open={s.open}><FilterPanel defs={filters} value={s.filters} onApply={(f) => { s.setFilters(f); s.setOpen(false) }} onClose={() => s.setOpen(false)} /></Reveal>
       <DataGrid pageSizeKey={`masters-${id}`} cols={c.cols} rows={view} rowKey={(r) => String(r[c.key])} sticky={1}
         onRowClick={(r) => openRow(r, true)}
@@ -353,6 +365,8 @@ function MasterTable({ id, rows, onSave }: { id: string; rows: Row[]; onSave: (r
                 <Power className={`size-3.5 ${r.status === SKU_STATUS.INACTIVE ? 'text-ink-400' : 'text-ok'}`} /></IconBtn>}
               <IconBtn title={r.rid ? 'History: who changed what' : HISTORY_TEXT.NO_ROW} disabled={!r.rid} onClick={() => setHistoryOf(r)}><History className="size-3.5" /></IconBtn>
               {id === 'pep' && <IconBtn title="Channel listings: how each channel lists this SKU" onClick={() => setListingsOf(r)}><Layers className="size-3.5" /></IconBtn>}
+              {id === 'pep' && isMasterAdmin && <IconBtn title={!r.rid ? HISTORY_TEXT.NO_ROW : r.lifecycleKey === SKU_LIFECYCLE.DISCONTINUED ? 'Mark Continue' : 'Mark Discontinued'} disabled={!r.rid} onClick={() => setLifecycleOf(r)}>
+                <Ban className={`size-3.5 ${r.lifecycleKey === SKU_LIFECYCLE.DISCONTINUED ? 'text-warn' : ''}`} /></IconBtn>}
             </span>
           ) },
         ]} />
@@ -366,6 +380,11 @@ function MasterTable({ id, rows, onSave }: { id: string; rows: Row[]; onSave: (r
           onDone={(message) => { setSwitching(null); setNotice(message); refreshAfterChange() }} />
       )}
       {historyOf && <RowHistoryDrawer type={MASTER_LOG_TYPE[id]} row={historyOf} title={String(historyOf[c.titleKey ?? c.key])} sub={c.title} onClose={() => setHistoryOf(null)} />}
+      {lifecycleOf && (
+        <LifecycleDialog id={String(lifecycleOf.rid)} code={String(lifecycleOf.code)} name={String(lifecycleOf.name ?? '')} current={String(lifecycleOf.lifecycleKey)}
+          onClose={() => setLifecycleOf(null)} onDone={(message) => { setLifecycleOf(null); setNotice(message); refreshAfterChange() }} />
+      )}
+      {discontinuedOpen && <DiscontinuedOrdersDialog onClose={() => setDiscontinuedOpen(false)} />}
       {listingsOf && <ChannelListingsDrawer pepCode={String(listingsOf.code)} name={String(listingsOf.name ?? '')} onClose={() => setListingsOf(null)} />}
       {edit && <EditDrawer cfg={c} row={edit.row} isNew={edit.prev === undefined} onClose={() => setEdit(null)} onSave={(r) => { onSave(r, edit.prev); setEdit(null) }} />}
       {adding && (
