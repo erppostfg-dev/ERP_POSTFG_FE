@@ -312,6 +312,8 @@ export interface LineItemRow {
   isVerified: boolean
   /** The PO's JSON could not be read from S3: only the DB columns are filled. */
   s3Missing: boolean
+  /** 2026-12-17: Discontinued on the shared SKU list (a label only). */
+  discontinued?: boolean
 }
 
 /** The server takes LINE_ITEMS.MAX POs per call: more are asked in parts, one after another (no burst), joined in order. */
