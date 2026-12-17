@@ -11,6 +11,7 @@ import { count, inr } from '../analytics/format'
 import { Loading } from '../analytics/shared'
 import { Empty, FilterBar } from './shared'
 import { useRepunchFilters, useRepunchMeta } from './repunchState'
+import BulkLookup from './BulkLookup'
 
 /*
  * D2C Repunching > Explorer & Lookup (2026-12-17, port of his explorer + order lookup). Explorer = every repunch row,
@@ -153,7 +154,7 @@ function OrderStory({ code }: { code: string }) {
   )
 }
 
-function Lookup({ start }: { start: string }) {
+function Lookup({ start, onOpen }: { start: string; onOpen: (code: string) => void }) {
   const [typed, setTyped] = useState(start)
   const [code, setCode] = useState(start)
   return (
@@ -170,6 +171,7 @@ function Lookup({ start }: { start: string }) {
         </form>
       </Card>
       {code && <Card className="p-4"><OrderStory key={code} code={code} /></Card>}
+      <BulkLookup onOpen={onOpen} />
     </div>
   )
 }
@@ -182,7 +184,7 @@ export default function RepunchExplorer() {
     <div className="space-y-4">
       <PageTitle title={page.title} sub="Every repunch row, and the whole story of one order"
         right={<PillToggle value={tab} onChange={setTab} options={[...REPUNCH_TABS.EXPLORER]} />} />
-      {tab === 'explorer' ? <Explorer onOpen={setOpen} /> : <Lookup start="" />}
+      {tab === 'explorer' ? <Explorer onOpen={setOpen} /> : <Lookup start="" onOpen={setOpen} />}
       <Drawer open={!!open} onClose={() => setOpen(null)} title={<span className="font-mono">{open}</span>} sub="Repunches, shipments and history" wide>
         {open && <OrderStory key={open} code={open} />}
       </Drawer>

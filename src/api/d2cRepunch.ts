@@ -83,6 +83,14 @@ export interface RunRow {
 }
 export interface RunDetail extends RunRow { codes: string[]; attempts: Record<string, string | null>[]; workerLog: string[] }
 
+export type LookupRecord = Record<string, string>
+export interface LookupAnswer {
+  fields: string[]; liveOnly: string[]; records: LookupRecord[]; count: number; notInCopy: string[]
+  notFound: { code: string; why: string }[]; source: string; askedUniware: number; ucCalls: number; liveError: string | null
+}
+export const postLookup = (body: { codes: string; live: boolean; fillMissing: boolean }) =>
+  api<LookupAnswer>(REPUNCH_ENDPOINTS.LOOKUP, { method: 'POST', body: JSON.stringify(body) })
+
 export const getEngineConfig = (signal?: AbortSignal) => api<EngineConfig>(EP.CONFIG, { signal })
 export const postPreflight = (body: PunchBody, rapid = false) => api<PreflightAnswer>(rapid ? EP.RAPID_PREFLIGHT : EP.PREFLIGHT, { method: 'POST', body: JSON.stringify(body) })
 export const postRun = (body: PunchBody, rapid = false) => api<{ runId: string; queued: number }>(rapid ? EP.RAPID_RUN : EP.RUN, { method: 'POST', body: JSON.stringify(body) })

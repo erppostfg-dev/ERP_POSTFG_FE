@@ -68,9 +68,28 @@ export const REPUNCH_ENDPOINTS = {
   SUMMARY: '/d2c-repunch/summary',
   EXPLORER: '/d2c-repunch/explorer',
   ORDER: (code: string) => `/d2c-repunch/order/${encodeURIComponent(code)}`,
+  LOOKUP: '/d2c-repunch/lookup',
 } as const
 
 /** Filter keys = the backend's whitelist; label for the filter bar. '(none)' picks empty values. */
+/** Bulk lookup: field -> column title (his Order_details sheet's fields, same order). */
+export const REPUNCH_LOOKUP_COLUMNS = [
+  ['order_code', 'Order code'], ['is_repunched', 'Repunched'], ['latest_so_code', 'Latest sale order'], ['channel', 'Channel'],
+  ['order_time', 'Order time'], ['phone_number', 'Phone'], ['customer_name', 'Customer'], ['shipping_address_name', 'Ship to'],
+  ['shipping_address', 'Shipping address'], ['status', 'Status'],
+] as const
+export const REPUNCH_LOOKUP_UI = {
+  TITLE: 'Many orders at once',
+  HINT: 'Paste up to 2,000 display order codes (one per line or comma separated)',
+  FILL: 'Ask Uniware for codes not in the night copy (max 150, one call each)',
+  LIVE: 'Fetch live phone, customer name and street address (max 50, a few Uniware calls each)',
+  GO: 'Look up all',
+  GOING: 'Looking up…',
+  EXCEL: 'Excel',
+  SOURCE: (src: string, asked: number, calls: number) => (src === 'copy' ? 'From the night copy (no Uniware call)' : `Night copy + Uniware: ${asked} code(s) asked, ${calls} call(s)`),
+  LIVE_ONLY: 'Phone, customer, ship-to name and street come only with the live fetch.',
+} as const
+
 export const REPUNCH_FILTER_DEFS = [
   { key: 'channel', label: 'Channel' },
   { key: 'reason', label: 'Reason' },
