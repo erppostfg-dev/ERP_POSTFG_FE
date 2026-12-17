@@ -265,4 +265,7 @@ export const LIFECYCLE_TEXT = {
   REPORT_SUB: 'Channel POs (not D2C transfers, not cancelled) of every SKU marked Discontinued, by PO date',
   REPORT_EMPTY: 'No discontinued SKU on a channel PO in these dates.',
   CATEGORY_OWNER: 'Category and sub-category come from Pre-FG (change them there)',
+  BRAND_OK: 'Matches',
+  BRAND_BAD: (says: string) => `Uniware differs (code: ${says})`,
+  BRAND_HINT: 'The tools use the brand from the SKU code (HYP… = Hyphen, DND… = DND, any other code = mCaffeine). Uniware has a different brand: fix it in the Uniware Item Master.',
 }
