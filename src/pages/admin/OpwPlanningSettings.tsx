@@ -119,7 +119,7 @@ export function OpwPlanningSettings() {
                     {t}<button type="button" aria-label={`Remove ${t}`} onClick={() => set({ times: draft.times.filter((x) => x !== t) })} className="text-ink-400 hover:text-crit"><X className="size-3" /></button>
                   </span>
                 ))}
-                <input type="time" className={`${inputCls} w-32`} value={time} onChange={(e) => setTime(e.target.value)} />
+                <span className="w-36"><input type="time" className={inputCls} value={time} onChange={(e) => setTime(e.target.value)} /></span>
                 <Button icon={<Plus className="size-3.5" />} disabled={!time || draft.times.includes(time) || draft.times.length >= 6}
                   onClick={() => set({ times: [...draft.times, time].sort() })}>{T.TIME_ADD}</Button>
               </div>
