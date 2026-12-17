@@ -25,6 +25,9 @@ export const PO_WORKING_ENDPOINT = {
   TRANSFERS: `${BASE}/transfers`,
   MFG_REQUESTS: `${BASE}/mfg-requests`,
   MFG_REQUEST_CANCEL: (id: number) => `${BASE}/mfg-requests/${id}/cancel`,
+  MFG_REQUEST_REPLY: (id: number) => `${BASE}/mfg-requests/${id}/reply`,
+  PLANNING_SETTINGS: `${BASE}/planning/settings`,
+  PLANNING_SEND: `${BASE}/planning/send`,
   FINAL_ACTIONS: `${BASE}/final-actions`,
   FINAL_ACCEPT: `${BASE}/final-actions/accept`,
   FINAL_PO: (uid: number) => `${BASE}/final-actions/pos/${uid}`,
@@ -592,17 +595,46 @@ export const OPW_MFG_TEXT = {
   SELECT_ALL: 'Select all short', SELECT_ALL_HELP: 'Late POs (last dispatch passed) are left out: tick them one by one',
   SELECTED: (pos: number, units: string, value: string, gmv: string) => `${pos} PO${pos === 1 ? '' : 's'} · ${units} short unit${units === '1' ? '' : 's'} · ${value} at PO price · ${gmv} GMV`,
   NONE: 'Tick the POs whose short qty you want to act on',
-  SEND: 'Send to manufacturer', CANCEL_SHORT: 'Cancel short qty',
-  SEND_TITLE: 'Send short qty to a manufacturer', SEND_SUB: 'A planning record: Open PO Working counts it as stock coming on the needed-by day. PreFG is not told yet: tell the manufacturer / PreFG team.',
-  MANUFACTURER: 'Manufacturer', MANUFACTURER_HINT: 'Type the name (earlier ones for this SKU are offered); the PreFG manufacturer list is not linked yet',
+  SEND: 'Ask planning', CANCEL_SHORT: 'Cancel short qty',
+  SEND_TITLE: 'Ask the planning team for this SKU', SEND_SUB: 'The planning team gets SKU, qty and needed-by by email (set in Users & Roles > Settings > Open PO Working) and answers in POST_FG. Until then the recommendations count it as stock coming on the needed-by day.',
   QTY: 'Qty', NEEDED_BY: 'Needed by', NEEDED_HELP: (putaway: number) => `Earliest last dispatch of the ticked POs that has not passed, minus ${putaway} putaway day(s)`,
   DELIVER_TO: 'Deliver to', NOTE: 'Note (optional)',
   CANCEL_TITLE: 'Cancel the short qty', CANCEL_SUB: 'Final action Cancel short qty on each ticked PO (a decision record only). Not the recommendation = a reason and a remark.',
   REASON: 'Reason (when not the recommendation)', REMARK: 'Remark',
-  SAVED_SEND: 'Sent: the recommendations run again in a few seconds and count it',
+  SAVED_SEND: 'Asked: the planning team gets it by email (now or with the next summary); the recommendations count it in a few seconds',
   SAVED_CANCEL: (ok: number, failed: number) => `Cancel short qty saved on ${ok} PO(s)${failed ? `, ${failed} failed (see below)` : ''}`,
-  REQUESTS: 'Manufacturer requests', REQ_LINE: (qty: string, by: string, who: string) => `${qty} units by ${by} · ${who}`,
+  REQUESTS: 'Requests to planning', REQ_LINE: (qty: string, by: string, who: string) => `${qty} units by ${by} · ${who}`,
   REQ_CANCEL: 'Cancel request', REQ_CANCELLED: 'Cancelled',
+} as const
+
+/** 2026-12-17: Planning requests tab (the planning team's page; link in their email) + the settings section. */
+export const OPW_PLANNING_TEXT = {
+  HELP: 'Planners ask for short SKUs from the SKU short tab (Ask planning). The planning team gets SKU, qty and needed-by by email and answers here: the day and qty the stock reaches the warehouse, or that they cannot make it. The recommendations count the planned qty on that day; Cannot = short again. Whoever asked hears the answer in the bell.',
+  FILTER: 'Show',
+  FILTERS: { open: 'Waiting for an answer', planned: 'Planned', cannot: 'Cannot make it', cancelled: 'Cancelled', all: 'All' },
+  SEARCH: 'Search SKU / product / warehouse',
+  EMPTY_TITLE: 'No requests here', EMPTY_SUB: 'Requests come from the SKU short tab: tick the short POs and press Ask planning.',
+  SEND_NOW: (n: number) => `Email ${n} waiting to planning now`, SENT: (n: number, u: string) => `Emailed ${n} request${n === 1 ? '' : 's'} (${u} units) to the planning team`,
+  NOT_MAILED: 'Not emailed yet', MAILED: (at: string) => `Emailed ${at}`,
+  ANSWER: 'Answer', CHANGE: 'Change answer',
+  REPLY_TITLE: 'Planning answer', REPLY_SUB: 'When the stock reaches the warehouse and how much. The recommendations count it on that day.',
+  PLANNED: 'We will make it', CANNOT: 'Cannot make it', PLANNED_DATE: 'Reaches the warehouse on', PLANNED_QTY: 'Qty', NOTE: 'Note (optional)',
+  SAVED: 'Answer saved: the recommendations run again in a few seconds; whoever asked is told in the bell',
+  STATUS: { planned: (q: string, d: string) => `Planned: ${q} by ${d}`, cannot: 'Cannot make it', open: 'Waiting for planning', cancelled: 'Cancelled' },
+  COLS: { sku: 'SKU', product: 'Product', warehouse: 'Warehouse', qty: 'Qty', neededBy: 'Needed by', asked: 'Asked by', mailed: 'Email', answer: 'Planning answer' },
+} as const
+
+export const OPW_PLANNING_SETTINGS_TEXT = {
+  SUB: 'The email to the planning team for SKUs Open PO Working needs, and who hears about it in the bell. The planning team answers on the Planning requests tab of Open PO Working (the email has the link): give them a role with Edit on Open PO Working.',
+  EMAILS: 'Email the planning team', EMAILS_HINT: 'Off = no email; the roles below still hear about new requests in the bell',
+  TO: 'To', CC: 'CC', ADDRESS_HINT: 'Type an address and press Enter (paste several separated by commas)', ADD: 'Add',
+  WHEN: 'When to send', EACH: 'One email per request, at once', SUMMARY: 'One summary of all new requests at these times (IST)',
+  TIME_ADD: 'Add time', TIMES_HINT: 'Requests after the last time wait for the next one (or Email now on the Planning requests tab)',
+  SUBJECT: 'Subject', BODY: 'Email text', PLACEHOLDERS: 'Filled in when sent:',
+  PLACEHOLDER_HELP: { '{count}': 'number of SKU lines', '{units}': 'total units', '{list}': 'the table SKU · Qty · Needed by (keep it)', '{link}': 'link to the Planning requests tab', '{sender}': 'who pressed Email now (else POST_FG)', '{date}': "today's date" } as Record<string, string>,
+  RESET: 'Back to the prefilled text',
+  PLANNING_ROLES: 'Bell: who hears about new requests', REPLY_ROLES: 'Bell: who hears the planning answer (the person who asked always does)', ROLES_PLACEHOLDER: 'Pick roles',
+  SAVE: 'Save', SAVED: 'Saved', DISCARD: 'Discard', UNSAVED: 'Unsaved changes', WAITING: (n: number) => `${n} request${n === 1 ? '' : 's'} not emailed yet`,
 } as const
 
 export const OPW_TRANSFER_TEXT = {

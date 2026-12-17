@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Factory, XCircle } from 'lucide-react'
+import { Send, XCircle } from 'lucide-react'
 import {
-  cancelOpwMfgRequest, createOpwMfgRequest, getOpwMfgRequests, getOpwSettings, getOpwSkuShortPos, takeOpwFinalAction, type OpwSkuShortPo, type OpwSkuShortRow,
+  cancelOpwMfgRequest, createOpwMfgRequest, getOpwMfgRequests, getOpwSettings, getOpwSkuShortPos, takeOpwFinalAction, type OpwMfgRequest, type OpwSkuShortPo, type OpwSkuShortRow,
 } from '../../api/poWorking'
 import { Button, Drawer, Modal } from '../../components/ui'
 import { inputCls } from '../../components/kit'
 import { OPW_MFG_TEXT as M, OPW_SKU_TEXT as T, OPW_TAG } from '../../constants/poWorking'
+import { planningBadge } from '../../lib/opwPlanning'
 import { OPW_KEYS } from '../../lib/opwFinal'
 import { errorText } from '../../lib/friendlyError'
 import { OpwBadge as Badge, OpwLoading, OpwNote } from './OpwUi'
@@ -14,10 +15,10 @@ import { OpwBadge as Badge, OpwLoading, OpwNote } from './OpwUi'
 /*
  * SKU short > one warehouse x SKU (step 5) + rollout item 7 (2026-12-16): the POs that need this SKU here, in the engine's
  * order, each with a tick box (editors). 'Select all short' leaves late POs out (tick them one by one). The footer shows
- * the selection (POs, short units, value at PO price and GMV) and two actions: Send to manufacturer (POST
- * /po-working/mfg-requests: own table, the engine counts it as stock coming on the needed-by day; PreFG is not told yet)
- * and Cancel short qty (the existing final action on each ticked PO). The warehouse x SKU's manufacturer requests are
- * listed with Cancel.
+ * the selection (POs, short units, value at PO price and GMV) and two actions: Ask planning (POST /po-working/mfg-requests:
+ * own table, the engine counts it as stock coming on the needed-by day; 2026-12-17 the planning team gets SKU, qty and
+ * needed-by by email and answers on the Planning requests tab) and Cancel short qty (the existing final action on each
+ * ticked PO). The warehouse x SKU's requests are listed with the planning answer and Cancel.
  */
 
 const num = (v: number) => v.toLocaleString('en-IN')
@@ -59,7 +60,7 @@ export function SkuShortPosDrawer({ r, win, today, runId, canEdit, onClose, onCh
           {canEdit && <span className="text-[12px] text-ink-600">{sel.length ? M.SELECTED(sel.length, num(units), inrShort(value), inrShort(gmv)) : M.NONE}</span>}
           <span className="ml-auto" />
           {canEdit && <Button icon={<XCircle className="size-3.5" />} disabled={!sel.length} onClick={() => setDialog('cancel')}>{M.CANCEL_SHORT}</Button>}
-          {canEdit && <Button variant="primary" icon={<Factory className="size-3.5" />} disabled={!sel.length || units <= 0} onClick={() => setDialog('send')}>{M.SEND}</Button>}
+          {canEdit && <Button variant="primary" icon={<Send className="size-3.5" />} disabled={!sel.length || units <= 0} onClick={() => setDialog('send')}>{M.SEND}</Button>}
           <Button onClick={close}>Close</Button>
         </div>
       )}>
@@ -110,14 +111,14 @@ export function SkuShortPosDrawer({ r, win, today, runId, canEdit, onClose, onCh
         {q.data?.truncated && <div className="text-[12px] font-medium text-warn">{T.POS_TRUNCATED(q.data.pos.length)}</div>}
         <MfgList rows={mfg.data?.requests ?? []} canEdit={canEdit} onCancelled={() => done(M.REQ_CANCELLED)} />
       </div>
-      {dialog === 'send' && <SendDialog r={r} sel={sel} units={units} today={today} putaway={mfg.data?.putawayDays ?? 0} manufacturers={mfg.data?.manufacturers ?? []}
+      {dialog === 'send' && <SendDialog r={r} sel={sel} units={units} today={today} putaway={mfg.data?.putawayDays ?? 0}
         onClose={() => setDialog('')} onDone={() => done(M.SAVED_SEND)} />}
       {dialog === 'cancel' && <CancelDialog sel={sel} runId={runId} onClose={() => setDialog('')} onDone={(ok, failed) => done(M.SAVED_CANCEL(ok, failed))} />}
     </Drawer>
   )
 }
 
-function MfgList({ rows, canEdit, onCancelled }: { rows: { id: number; qty: number; neededBy: string; manufacturer: string; status: string; byEmail: string | null; poUids: number[] }[]; canEdit: boolean; onCancelled: () => void }) {
+function MfgList({ rows, canEdit, onCancelled }: { rows: OpwMfgRequest[]; canEdit: boolean; onCancelled: () => void }) {
   const [busy, setBusy] = useState(0)
   const [err, setErr] = useState('')
   if (!rows.length) return null
@@ -127,9 +128,10 @@ function MfgList({ rows, canEdit, onCancelled }: { rows: { id: number; qty: numb
       {err && <OpwNote tone="crit">{err}</OpwNote>}
       {rows.map((x) => (
         <div key={x.id} className="flex flex-wrap items-center gap-2 rounded-[var(--radius-card)] border border-line px-3 py-2 text-[12.5px]">
-          <span className="font-medium text-ink-900">{x.manufacturer}</span>
+          {x.manufacturer && <span className="font-medium text-ink-900">{x.manufacturer}</span>}
           <span className="text-ink-600">{M.REQ_LINE(num(x.qty), fmtShort(x.neededBy), x.byEmail ?? '—')} · {x.poUids.length} PO{x.poUids.length === 1 ? '' : 's'}</span>
-          {x.status === 'cancelled' ? <Badge tone="neutral">{M.REQ_CANCELLED}</Badge> : <Badge tone="info">Requested</Badge>}
+          <Badge tone={planningBadge(x).tone}>{planningBadge(x).text}</Badge>
+          {x.planningNote && <span className="text-[11.5px] text-ink-400">“{x.planningNote}”</span>}
           {canEdit && x.status !== 'cancelled' && (
             <span className="ml-auto"><Button disabled={busy === x.id} onClick={() => {
               setBusy(x.id); setErr('')
@@ -142,22 +144,21 @@ function MfgList({ rows, canEdit, onCancelled }: { rows: { id: number; qty: numb
   )
 }
 
-function SendDialog({ r, sel, units, today, putaway, manufacturers, onClose, onDone }: {
-  r: OpwSkuShortRow; sel: OpwSkuShortPo[]; units: number; today: string; putaway: number; manufacturers: string[]; onClose: () => void; onDone: () => void
+function SendDialog({ r, sel, units, today, putaway, onClose, onDone }: {
+  r: OpwSkuShortRow; sel: OpwSkuShortPo[]; units: number; today: string; putaway: number; onClose: () => void; onDone: () => void
 }) {
   const open = sel.filter((p) => p.lastDispatch && p.lastDispatch >= today).map((p) => p.lastDispatch as string).sort()
   const first = open[0] ? addDays(open[0], -putaway) : today
-  const [manufacturer, setManufacturer] = useState(manufacturers[0] ?? '')
   const [qty, setQty] = useState(String(units))
   const [neededBy, setNeededBy] = useState(first < today ? today : first)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const q = Number(qty)
-  const ok = manufacturer.trim() && Number.isInteger(q) && q > 0 && neededBy >= today
+  const ok = Number.isInteger(q) && q > 0 && neededBy >= today
   const save = () => {
     setBusy(true); setErr('')
-    createOpwMfgRequest({ warehouse: r.warehouse, sku: r.sku, qty: q, neededBy, manufacturer: manufacturer.trim(), poUids: sel.map((p) => p.uid), note: text.trim() || undefined })
+    createOpwMfgRequest({ warehouse: r.warehouse, sku: r.sku, qty: q, neededBy, poUids: sel.map((p) => p.uid), note: text.trim() || undefined })
       .then(onDone).catch((e: unknown) => setErr(errorText(e))).finally(() => setBusy(false))
   }
   const field = 'block space-y-1 text-[12.5px] text-ink-600'
@@ -166,11 +167,6 @@ function SendDialog({ r, sel, units, today, putaway, manufacturers, onClose, onD
       footer={(close) => <div className="flex justify-end gap-2"><Button onClick={close}>Close</Button><Button variant="primary" disabled={!ok || busy} onClick={save}>{busy ? 'Saving…' : M.SEND}</Button></div>}>
       <div className="space-y-3">
         {err && <OpwNote tone="crit">{err}</OpwNote>}
-        <label className={field}><span>{M.MANUFACTURER}</span>
-          <input className={inputCls} list="opw-mfg-names" value={manufacturer} maxLength={255} onChange={(e) => setManufacturer(e.target.value)} />
-          <datalist id="opw-mfg-names">{manufacturers.map((m) => <option key={m} value={m} />)}</datalist>
-          <span className="text-[11px] text-ink-400">{M.MANUFACTURER_HINT}</span>
-        </label>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className={field}><span>{M.QTY}</span><input className={inputCls} inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value.replace(/\D/g, ''))} /></label>
           <label className={field}><span>{M.NEEDED_BY}</span><input className={inputCls} type="date" min={today} value={neededBy} onChange={(e) => setNeededBy(e.target.value)} />

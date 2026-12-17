@@ -224,15 +224,32 @@ export interface OpwTransferRow {
 export interface OpwTransfers { today: string; run: { id: number; runDay: string | null; dataDay: string } | null; rows: OpwTransferRow[]; lanes: number }
 /** Rollout item 7: manufacturer requests (own table; the engine counts a 'requested' one as stock coming). */
 export interface OpwMfgRequest {
-  id: number; warehouse: string; sku: string; qty: number; neededBy: string; manufacturer: string; poUids: number[]; note: string | null
+  id: number; warehouse: string; sku: string; productName?: string | null; qty: number; neededBy: string; manufacturer: string | null; poUids: number[]; note: string | null
+  /** 2026-12-17 planning team: emailed when, their answer (planned / cannot), date, qty, note, who, when. */
+  mailedAt?: string | null; planningStatus?: 'planned' | 'cannot' | null; plannedDate?: string | null; plannedQty?: number | null
+  planningNote?: string | null; repliedByEmail?: string | null; repliedAt?: string | null
   /** requested | cancelled */
   status: string; userId: number | null; byEmail: string | null; createdAt: string; cancelledAt: string | null
 }
-export const getOpwMfgRequests = (p: { warehouse: string; sku: string }, signal?: AbortSignal) =>
-  api<{ requests: OpwMfgRequest[]; manufacturers: string[]; putawayDays: number }>(`${E.MFG_REQUESTS}?${new URLSearchParams(p).toString()}`, { signal })
-export const createOpwMfgRequest = (body: { warehouse: string; sku: string; qty: number; neededBy: string; manufacturer: string; poUids: number[]; note?: string }) =>
+export const getOpwMfgRequests = (p: { warehouse?: string; sku?: string; status?: string }, signal?: AbortSignal) =>
+  api<{ requests: OpwMfgRequest[]; putawayDays: number }>(`${E.MFG_REQUESTS}?${new URLSearchParams(Object.entries(p).filter((e): e is [string, string] => !!e[1])).toString()}`, { signal })
+export const createOpwMfgRequest = (body: { warehouse: string; sku: string; qty: number; neededBy: string; poUids: number[]; note?: string }) =>
   send<{ request: OpwMfgRequest }>(E.MFG_REQUESTS, 'POST', body)
 export const cancelOpwMfgRequest = (id: number) => send<{ request: OpwMfgRequest }>(E.MFG_REQUEST_CANCEL(id), 'POST', {})
+
+/** 2026-12-17: the planning team answers a request (planned date + qty, or cannot). */
+export type OpwPlanningReply = { status: 'planned'; plannedDate: string; plannedQty: number; note?: string } | { status: 'cannot'; note?: string }
+export const replyOpwMfgRequest = (id: number, body: OpwPlanningReply) => send<{ id: number }>(E.MFG_REQUEST_REPLY(id), 'POST', body)
+
+/** Planning email settings (Users & Roles > Settings > Open PO Working; admin / developer). */
+export interface OpwPlanningSettings {
+  emails: boolean; to: string[]; cc: string[]; subject: string; body: string; mode: 'each' | 'summary'; times: string[]; planningRoles: string[]; replyRoles: string[]
+}
+export type OpwPlanningAnswer = { settings: OpwPlanningSettings; defaults: OpwPlanningSettings; placeholders: string[]; waiting: number }
+export const getOpwPlanningSettings = (signal?: AbortSignal) => api<OpwPlanningAnswer>(E.PLANNING_SETTINGS, { signal })
+export const saveOpwPlanningSettings = (body: Partial<OpwPlanningSettings>) => send<OpwPlanningAnswer>(E.PLANNING_SETTINGS, 'PUT', body)
+/** The requests not emailed yet, in one email now (editors of the page). */
+export const sendOpwPlanningNow = () => send<{ sent: number; units: number }>(E.PLANNING_SEND, 'POST', {})
 
 export const getOpwTransfers = (signal?: AbortSignal) => api<OpwTransfers>(E.TRANSFERS, { signal })
 
