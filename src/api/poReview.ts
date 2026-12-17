@@ -321,6 +321,8 @@ export interface LineItemRow {
   isVerified: boolean
   /** The PO's JSON could not be read from S3: only the DB columns are filled. */
   s3Missing: boolean
+  /** 2026-12-17: Discontinued on the shared SKU list (a label only). */
+  discontinued?: boolean
 }
 
 export function getLineItems(uploadIds: string[]) {
