@@ -1,8 +1,8 @@
-import { useMemo, useState, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, Download, Search } from 'lucide-react'
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { ArrowDown, ArrowUp, ChevronRight, Download, Search } from 'lucide-react'
 import { ANALYTICS_PAGE_SIZE } from '../../constants/analytics'
 import { Col, count, inr, statusTone } from './format'
-import { Badge, Button } from '../../components/ui'
+import { Badge, Button, Card } from '../../components/ui'
 import { downloadExcel } from '../../lib/excelExport'
 
 /* Operations Analytics: helpers shared by its tabs (numbers, IST dates, the sortable / searchable table with Excel). */
@@ -86,7 +86,7 @@ export function Table<T>({ cols, rows, rowKey, onRowClick, totals, searchOf, fil
               {cols.map((c, i) => (
                 <th key={c.label} className={`whitespace-nowrap border-b border-line px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-ink-600 ${right(c) ? 'text-right' : 'text-left'}`}>
                   <button className="inline-flex items-center gap-1 uppercase hover:text-ink-900" onClick={() => setSort((s) => (s?.i === i ? { i, asc: !s.asc } : { i, asc: !right(c) }))}>
-                    {c.label}{sort?.i === i && (sort.asc ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}
+                    {c.dot && <span aria-hidden className="pa-dot" style={{ '--a': c.dot } as CSSProperties} />}{c.label}{sort?.i === i && (sort.asc ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}
                   </button>
                 </th>
               ))}
@@ -129,3 +129,26 @@ export function Table<T>({ cols, rows, rowKey, onRowClick, totals, searchOf, fil
 
 export const Loading = () => <div className="py-10 text-center text-[12.5px] text-ink-400">Loading…</div>
 export const Label = ({ children }: { children: ReactNode }) => <span className="mb-1 block text-[10px] text-ink-400">{children}</span>
+
+/** A card with a title, a small grey note and an optional 'View all' link (or other controls: `right`). */
+export function Panel({ title, note, onMore, right, children, className = '' }: {
+  title: string; note?: string; onMore?: () => void; right?: ReactNode; children: ReactNode; className?: string
+}) {
+  return (
+    <Card className={`min-w-0 p-4 ${className}`}>
+      <div className="mb-3 flex items-start justify-between gap-2">
+        <div>
+          <div className="text-[13px] font-semibold text-ink-900">{title}</div>
+          {note && <div className="text-[11.5px] text-ink-400">{note}</div>}
+        </div>
+        {onMore && (
+          <button type="button" onClick={onMore} className="inline-flex shrink-0 items-center gap-0.5 text-[12px] text-primary hover:underline">
+            View all<ChevronRight className="size-3.5" />
+          </button>
+        )}
+        {right}
+      </div>
+      {children}
+    </Card>
+  )
+}

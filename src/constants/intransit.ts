@@ -146,9 +146,14 @@ export const INTRANSIT_TEXT = {
   OFFLINE: 'The server could not be reached: showing the copy saved in this browser.',
   HIDDEN_ROWS: (n: number) => `${n.toLocaleString('en-IN')} rows marked Consider? = No are hidden.`,
   NOT_IN_MASTER: 'not in master',
+  /** The link to Planning Analytics (the old Dashboard pill), for people who see it (2026-12-16). */
+  DASHBOARD_LINK: 'Dashboard →',
 } as const
 
-/** The page's two reports (2026-12-02): B2C = the in-transit report as before; B2B = quick-commerce channels (?report=b2b). */
+/**
+ * The page's two reports (2026-12-02): B2C = the in-transit report as before; B2B = quick-commerce channels (?report=b2b).
+ * The Dashboard pill (2026-12-13, ?report=dashboard) moved to Demand Planning > Analytics (2026-12-16): the old link opens it.
+ */
 export const INTRANSIT_REPORTS = [
   { key: 'b2c', label: 'B2C' },
   { key: 'b2b', label: 'B2B (quick-commerce)' },
@@ -304,4 +309,129 @@ export const mailFileName = (file: string, asOf: string) => {
 export const WH_TABLE = {
   HEAD: ['WHs', 'GMV', 'Units', 'COGS (With Tax)', 'COGS Split'],
   UNSYNCED_TITLE: 'Unsynced inventory (quarantined, not in the total stock)',
+} as const
+
+// ---- In-transit Dashboard (2026-12-13, plan intransit-dashboard-plan-v2; POST_FG src/modules/intransit/dashboard) ----
+
+/** Its endpoints, under INTRANSIT_ENDPOINT (POST_FG INTRANSIT_ROUTES.DASHBOARD_*). */
+export const DASH_ENDPOINTS = { DAY: '/dashboard/day', TREND: '/dashboard/trend', BRANDS: '/dashboard/brands' } as const
+
+export const DASH_SCOPES = [
+  { key: 'both', label: 'Both' },
+  { key: 'b2c', label: 'B2C' },
+  { key: 'b2b', label: 'B2B' },
+] as const
+export type DashScope = (typeof DASH_SCOPES)[number]['key']
+
+export const DASH_METRICS = [
+  { key: 'units', label: 'Units' },
+  { key: 'gmv', label: 'GMV' },
+  { key: 'cogs', label: 'COGS' },
+] as const
+export type DashMetric = (typeof DASH_METRICS)[number]['key']
+
+/** The B2C WH table's rows in the mail's order (POST_FG stages/wh-summary.ts WH_ROWS). */
+export const DASH_WH_ROWS = [
+  'MWH - Delhivery GGN', 'D2C WH - Delhivery GGN', 'MWH - Delhivery MUM', 'D2C WH - Delhivery MUM', 'MWH - Beyond KOL', 'D2C WH - Beyond KOL',
+  'D2C WH - SR & DL', 'DarkStore', 'B2C (Amazon/FK/Myntra)',
+] as const
+export type DashWhRow = (typeof DASH_WH_ROWS)[number]
+
+/** The B2B report's channels (POST_FG QC_CHANNELS names = the Channel type of their Sheet35(2) rows). */
+export const DASH_QC_CHANNELS = ['Zepto', 'Blinkit', 'Instamart', 'Nykaa', 'Purplle', 'BigBasket'] as const
+
+/** Sheet35(2) Stock Types: the stock on hand, the B2C in-transit one. */
+/** B2C Stock Types; Unsynced = quarantined stock, in Sheet35(2) since 2026-12-14, never in the totals. */
+export const DASH_STOCK = { SOH: 'SOH', INTRANSIT: 'Intransit', UNSYNCED: 'Unsynced' } as const
+
+/**
+ * The B2C Summary_Dashboard (Final Status, Total Units of the shipments, before the combo split; POST_FG
+ * stages/shipments.ts STATUS_ORDER): its TOTAL INTRANSIT row and columns. Planning Analytics reads the stages from it
+ * (PA_STAGES, PA_B2C_STATUS) - not the SKU-level stock.
+ */
+export const B2C_PO_TOTAL = 'TOTAL INTRANSIT'
+export const B2C_SUMMARY_COLS = { STATUS: 'Final Status', UNITS: 'Total Units', SHIPMENTS: 'Shipments' } as const
+
+/** Days of the day ribbon on top. */
+export const DASH_RIBBON_DAYS = 14
+
+/** Report sheets counted as issues (their row counts in sheetRows), opened in the table viewer (POST_FG DASH_ISSUE_SHEETS). */
+export const DASH_ISSUE_SHEETS: Record<'b2c' | 'b2b', readonly string[]> = {
+  b2c: [
+    'Missing_Items_Report', 'PO_Not_Found_in_Export_B2B', 'Final SKU Not Mapped', 'Final SKU Code Missing', 'SKU not available in Split1',
+    'SKU not available in Split2', 'SKU not available in Sheet35(2)',
+  ],
+  b2b: [
+    'Missing_Items_Report', 'PO_Not_Found_in_Export_B2B', 'Final SKU Not Mapped', 'Final SKU Code Missing', 'SKU not available in Split1',
+    'SKU not available in Split2', 'SKU not available in Sheet35(2)',
+  ],
+}
+
+/** The day's Sheet35(2) (B2C: the Daily Snapshot's; B2B: the build's sheets/, new builds only). */
+export const DASH_SHEET = 'Sheet35(2)'
+
+export type BrandFrom = 'master' | 'code' | 'unknown'
+/** Brands (POST_FG GET /intransit/dashboard/brands): the CSV's columns, the browser cache key, the guess for SKUs not in it. */
+export const DASH_BRAND = {
+  CACHE_KEY: 'dash:brands',
+  COLS: { SKU: 'SKU Code', BRAND: 'Brand', FROM: 'Brand from' },
+  UNKNOWN: 'Unknown',
+  /** A SKU with no brand in the SKU master: guessed from its code (user 2026-12-13), the same rules as POST_FG DASH_BRAND.PREFIX_RULES. */
+  PREFIX_RULES: [[/^HYP/i, 'Hyphen'], [/^(MCAF|MCF)/i, 'mCaffeine'], [/MCAF/i, 'mCaffeine']] as [RegExp, string][],
+} as const
+
+/** The dashboard's words. */
+export const DASH_TEXT = {
+  DAY_HINT: "Day = the report's day (the day it was built for), not the day it ran.",
+  LATEST_MISSING: (what: string, requested: string, shown: string, runId: string) =>
+    `${what}: there is no final build for ${requested}. Showing the last one before it: ${shown} (report #${runId}).`,
+  NONE: (what: string) => `${what}: no final build on or before this day.`,
+  LOADING: 'Loading…',
+  LOAD_FAILED: 'Could not load the dashboard',
+  TRY_AGAIN: 'Try again',
+  SHEET_LOADING: 'Reading Sheet35(2)…',
+  SHEET_FAILED: (why: string) => `Sheet35(2) could not be read: ${why}`,
+  SHEET_OTHER_RUN: (sheetRun: string, reportRun: string) => `Sheet35(2) is from build #${sheetRun}, the figures from report #${reportRun}.`,
+  B2B_TOTALS_ONLY: 'Totals only for this build: it did not save its Sheet35(2) (B2B builds from the dashboard release on do).',
+  DIFFERS: (n: number) => `Figures differ from report by ${Math.round(n).toLocaleString('en-IN')} units (worked out here from Sheet35(2)).`,
+  HEADLINE: 'Total, GMV and COGS = the WH table of the mail',
+  TOTAL: 'Total units',
+  GMV: 'GMV',
+  COGS: 'COGS',
+  SOH: 'Stock on hand',
+  INTRANSIT: 'In transit',
+  TOTAL_INTRANSIT: 'Total in-transit',
+  UNSYNCED: 'Unsynced (quarantined)',
+  UNSYNCED_HINT: 'not in the total stock',
+  NOT_IN_WH: (units: number, gmv: string) => `Not in WH table: ${Math.round(units).toLocaleString('en-IN')} units (${gmv}) of Consider? = Yes rows whose channel type / location has no WH row - left out of the total, as in the mail.`,
+  PO_STAGE: 'PO stage (shipment units)',
+  PO_STAGE_SUB: "Summary_Dashboard: the shipments' units by Final Status, before the combo split - not the SKU stock above.",
+  SOH_VS_IT: 'Stock on hand vs in transit (from Sheet35(2))',
+  VS_PREV: (day: string) => `vs ${day}`,
+  B2B_FLOW: 'Flow by channel',
+  B2B_NO_FLOW: 'This build has no per-stage units (before 10 Dec): stock on hand and in transit only.',
+  WH_TABLE: 'WH table',
+  TREND_GAPS: 'A gap = no final build that day (nothing carried forward).',
+  TREND_EMPTY: 'No builds in this span.',
+  TREND_DAYS: 'Days',
+  ISSUES: 'Issue sheets',
+  ISSUES_NONE: 'No issue sheet has rows.',
+  OPEN: 'Open',
+  OPEN_LATER: 'counts only for this build',
+  STALE: 'Inputs not of the day',
+  STALE_NONE: "Every input was the day's own copy.",
+  PORTALS: 'Portal robots',
+  WARNINGS: 'Warnings',
+  SKU_FIND: 'Find a SKU (code or name)…',
+  SKU_HINT: 'Type at least 2 letters of a SKU code or name.',
+  SKU_MANY: (n: number, shown: number) => `${n.toLocaleString('en-IN')} rows match; the first ${shown} are shown.`,
+  SKU_NONE: 'No row matches.',
+  UNITS_NOTE: 'Units = Final Units (B2B: Open PO Qty is a memo, never added).',
+  UNKNOWN_BRANDS: 'SKUs with an unknown brand',
+  UNKNOWN_BRANDS_SUB: 'No brand in the SKU master and none could be told from the code: fix their brand in the SKU master.',
+  NOT_IN_MASTER: 'SKUs not in the Sheet35 master',
+  NOT_IN_MASTER_SUB: 'Found in Sheet35 Master = No: no MRP / COGS, so they count in units only.',
+  NO_BRANDS: 'Brands could not be read: brand splits are hidden.',
+  NO_SHEET: "Needs the day's Sheet35(2), which is not available.",
+  ROW_STATE: { counted: 'counted', 'not-in-wh': 'not in WH table', 'not-considered': 'Consider? = No', unsynced: 'unsynced (quarantined)' } as Record<string, string>,
 } as const

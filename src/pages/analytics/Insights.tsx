@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { ArrowDownRight, ArrowUpRight, Lightbulb } from 'lucide-react'
@@ -32,10 +32,12 @@ export const B = ({ children }: { children: ReactNode }) => <span className="tex
 const chartColor = () => getComputedStyle(document.documentElement).getPropertyValue('--color-primary').trim() || '#4f46e5'
 const tooltipStyle = { background: 'var(--color-surface)', border: '1px solid var(--color-line)', borderRadius: 8, fontSize: 12, color: 'var(--color-ink-900)' }
 
-export function InsightCard({ label, headline, hint, children, className = '' }: { label: string; headline: ReactNode; hint?: ReactNode; children?: ReactNode; className?: string }) {
+/** accent = a CSS colour: the card gets a coloured top edge, a tinted header and its label in that colour. */
+export function InsightCard({ label, headline, hint, children, className = '', accent }: { label: string; headline: ReactNode; hint?: ReactNode; children?: ReactNode; className?: string; accent?: string }) {
   return (
-    <Card className={`flex min-w-0 flex-col p-4 ${className}`}>
-      <div className="text-[10.5px] font-semibold uppercase tracking-wide text-ink-400">{label}</div>
+    <div className={`flex min-w-0 flex-col rounded-[var(--radius-card)] border border-line bg-surface p-4 ${accent ? 'pa-card-accent pa-head-tint' : ''} ${className}`}
+      style={accent ? { '--a': accent } as CSSProperties : undefined}>
+      <div className={`text-[10.5px] font-semibold uppercase tracking-wide ${accent ? 'pa-ink' : 'text-ink-400'}`}>{label}</div>
       <div className="mt-1 text-[15px] font-semibold leading-snug text-ink-900">{headline}</div>
       {children && <div className="mt-3 flex-1">{children}</div>}
       {hint && (
@@ -43,12 +45,13 @@ export function InsightCard({ label, headline, hint, children, className = '' }:
           <Lightbulb className="mt-0.5 size-3.5 shrink-0 text-primary" /><span>{hint}</span>
         </div>
       )}
-    </Card>
+    </div>
   )
 }
 
 /** Simple ranked bars: label, bar sized to the biggest value, number on the right. */
-export function RankBars({ rows, tone = 'primary' }: { rows: { key: string; label: string; sub?: string | null; value: number; text: string }[]; tone?: 'primary' | 'ok' | 'crit' }) {
+/** A row's color (any CSS colour) wins over the tone. */
+export function RankBars({ rows, tone = 'primary' }: { rows: { key: string; label: string; sub?: string | null; value: number; text: string; color?: string }[]; tone?: 'primary' | 'ok' | 'crit' }) {
   const max = Math.max(1, ...rows.map((r) => Math.abs(r.value)))
   const bar = tone === 'ok' ? 'bg-ok' : tone === 'crit' ? 'bg-crit' : 'bg-primary'
   if (!rows.length) return <div className="py-4 text-center text-[12px] text-ink-400">Nothing here</div>
@@ -63,7 +66,7 @@ export function RankBars({ rows, tone = 'primary' }: { rows: { key: string; labe
             <span className="tnum shrink-0 font-medium text-ink-900">{r.text}</span>
           </div>
           <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-alt">
-            <div className={`h-full rounded-full ${bar} transition-[width] duration-700 ease-out`} style={{ width: `${(Math.abs(r.value) / max) * 100}%` }} />
+            <div className={`h-full rounded-full ${r.color ? '' : bar} transition-[width] duration-700 ease-out`} style={{ width: `${(Math.abs(r.value) / max) * 100}%`, background: r.color }} />
           </div>
         </li>
       ))}

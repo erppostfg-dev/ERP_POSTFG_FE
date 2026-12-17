@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { Button, PageTitle, PillToggle, SubTabs } from '../../components/ui'
 import { useAuth } from '../../auth/AuthContext'
 import { ACCESS } from '../../constants/auth'
@@ -27,12 +27,16 @@ import { errorText } from '../../lib/friendlyError'
  * The day ribbon on top picks the day (today by default) and shows the last two weeks: files in, report built.
  * Everything for the day comes from one call (GET /intransit/day), re-read every few seconds while something runs.
  * B2C | B2B (2026-12-02, ?report=b2b): the quick-commerce report has its own day, files and builds (intransit/QcReport).
+ * Dashboard: moved to Demand Planning > Analytics (2026-12-16); ?report=dashboard opens it (or is dropped without access).
  */
 
 export default function IntransitStock() {
   const qc = useQueryClient()
   const { accessFor } = useAuth()
   const canEdit = accessFor(PATHS.INTRANSIT_STOCK) === ACCESS.EDITOR
+  const canSeeAnalytics = accessFor(PATHS.PLANNING_ANALYTICS) !== ACCESS.NONE
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
   const [date, setDate] = useState(() => istDay(new Date()))
   const [tab, setTab] = useState<IntransitTab>('run')
   const [notice, setNotice] = useState<Notice>(null)
@@ -42,11 +46,18 @@ export default function IntransitStock() {
 
   // the mail's link to a build's input files (?run=<id>&get=inputs, 2026-11-02): downloaded once, then the link is cleared
   const [params, setParams] = useSearchParams()
-  const report: IntransitReport = params.get(INTRANSIT_REPORT_PARAM) === 'b2b' ? 'b2b' : 'b2c'
+  const asked = params.get(INTRANSIT_REPORT_PARAM)
+  const report: IntransitReport = asked === 'b2b' ? 'b2b' : 'b2c'
   const setReport = (r: IntransitReport) => {
     setNotice(null)
-    setParams(r === 'b2b' ? { [INTRANSIT_REPORT_PARAM]: r } : {}, { replace: true })
+    setParams(r === 'b2c' ? {} : { [INTRANSIT_REPORT_PARAM]: r }, { replace: true })
   }
+  // the old Dashboard pill's link (?report=dashboard): open Planning Analytics, or drop it without access
+  useEffect(() => {
+    if (pathname !== PATHS.INTRANSIT_STOCK || asked !== 'dashboard') return
+    if (canSeeAnalytics) void navigate(PATHS.PLANNING_ANALYTICS, { replace: true })
+    else setParams({}, { replace: true })
+  }, [asked, pathname, canSeeAnalytics, navigate, setParams])
   const linkRun = params.get(INPUTS_BOOK.PARAM_GET) === INPUTS_BOOK.GET_VALUE ? params.get(INPUTS_BOOK.PARAM_RUN) : null
   useEffect(() => {
     if (!linkRun) return
@@ -87,7 +98,10 @@ export default function IntransitStock() {
   return (
     <div className="space-y-5">
       <PageTitle title={INTRANSIT_TEXT.TITLE} sub={INTRANSIT_TEXT.SUB}
-        right={<PillToggle value={report} onChange={setReport} options={INTRANSIT_REPORTS.map((r) => ({ key: r.key, label: r.label }))} />} />
+        right={<>
+          <PillToggle value={report} onChange={setReport} options={INTRANSIT_REPORTS.map((r) => ({ key: r.key, label: r.label }))} />
+          {canSeeAnalytics && <Button variant="ghost" onClick={() => void navigate(PATHS.PLANNING_ANALYTICS)}>{INTRANSIT_TEXT.DASHBOARD_LINK}</Button>}
+        </>} />
       {report === 'b2b' && (
         <>
           <NoticeBar notice={notice} onClose={() => setNotice(null)} />

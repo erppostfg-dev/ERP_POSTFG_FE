@@ -1,4 +1,5 @@
-import type { DailyItem, DayPlan, DaySummary, FetchStep, IntransitRun, InventoryRow, InventoryView, MasterItem, MasterVersion, SavedInput } from '../api/intransit'
+import type { DailyItem, DashDay, DashTrend, DayPlan, DaySummary, FetchStep, IntransitRun, InventoryRow, InventoryView, MasterItem, MasterVersion, QcChannelRow, SavedInput, WhSummaryRow } from '../api/intransit'
+import { dashRollup } from '../lib/sheet35'
 import { PEPIMS_CONNECTOR, SOURCES, type Source } from '../constants/intransit'
 import { setTransferRoutesStandIn, type MasterHistoryItem, type TransferRouteItem } from '../api/masters'
 import { PATHS } from '../constants/pages'
@@ -21,7 +22,7 @@ export const preview = { on: false }
 setD2cStandIn(d2cStandIn(() => preview.on))
 
 export const PREVIEW_USER = { id: 'preview', name: 'Preview (no login)', email: 'preview@localhost', roles: ['developer'], team: null }
-export const PREVIEW_ACCESS = { [PATHS.PLANNING]: 'editor', [PATHS.INVENTORY]: 'editor', [PATHS.INTRANSIT_STOCK]: 'editor', [PATHS.TRANSFER_ROUTES]: 'viewer', [PATHS.D2C_TRANSFERS]: 'editor' } as const
+export const PREVIEW_ACCESS = { [PATHS.PLANNING]: 'editor', [PATHS.INVENTORY]: 'editor', [PATHS.INTRANSIT_STOCK]: 'editor', [PATHS.PLANNING_ANALYTICS]: 'viewer', [PATHS.TRANSFER_ROUTES]: 'viewer', [PATHS.D2C_TRANSFERS]: 'editor' } as const
 
 const wait = <T>(v: T, ms = 250): Promise<T> => new Promise((r) => setTimeout(() => r(structuredClone(v)), ms))
 const now = () => new Date().toISOString()
@@ -403,16 +404,87 @@ export const previewSnapshot = (day?: string) => {
     files: inv.runId ? [{ name: 'Sheet35(2)', key: PREVIEW_SHEET35, etag: `p${inv.rows.length}`, size: 0 }] : [],
   })
 }
-export const previewSnapshotFile = (key: string) => {
+/** The preview's Sheet35(2) text (MRP / COGS / Entity too, for the dashboard, 2026-12-13). */
+const previewSheet35 = (): string => {
   const q = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`
-  const lines = ['Split2 SKU,SKU Name,Final Location,Channel Name,Channel type,Stock Type,Consider?,Final Units,Found in Sheet35 Master']
+  const lines = ['Split2 SKU,Entity,SKU Name,MRP,COGS (With TAX),Final Location,Channel Name,Channel type,Stock Type,Consider?,Final Units,Found in Sheet35 Master']
   inventory().rows.forEach(([sku, name, ch, type, loc, soh, it], i) => {
     const found = i % 29 === 0 ? 'No' : 'Yes'
-    if (soh) lines.push([sku, name, loc, ch, type, 'SOH', 'Yes', soh, found].map(q).join(','))
-    if (it) lines.push([sku, name, loc, ch, type, 'Intransit', 'Yes', it, found].map(q).join(','))
+    const mrp = found === 'No' ? '' : 199 + (i % 7) * 100
+    const cogs = mrp === '' ? '' : Math.round(mrp * 0.2 * 100) / 100
+    const entity = i % 3 ? 'Pep' : 'Kreative'
+    if (soh) lines.push([sku, entity, name, mrp, cogs, loc, ch, type, 'SOH', 'Yes', soh, found].map(q).join(','))
+    if (it) lines.push([sku, entity, name, mrp, cogs, loc, ch, type, 'Intransit', 'Yes', it, found].map(q).join(','))
   })
-  return wait({ text: `${lines.join('\r\n')}\r\n`, etag: key })
+  return `${lines.join('\r\n')}\r\n`
 }
+export const previewSnapshotFile = (key: string) => wait({ text: previewSheet35(), etag: key })
+
+// ---- In-transit Dashboard (2026-12-13): the B2C figures from the preview's Sheet35(2), a made-up B2B -----------------
+
+const PREVIEW_QC: [string, number][] = [['Zepto', 5200], ['Blinkit', 3900], ['Instamart', 2700], ['Nykaa', 1800], ['Purplle', 900], ['BigBasket', 400]]
+const previewChannels = (scale: number): QcChannelRow[] => PREVIEW_QC.map(([channel, base]) => {
+  const s = Math.round(base * scale)
+  const statusUnits = { 'Unallocated (Uniware)': Math.round(s * 0.05), Working: Math.round(s * 0.1), 'Working Hold': Math.round(s * 0.02), RTS: Math.round(s * 0.04), Dispatched: Math.round(s * 0.12), 'Manual Check': Math.round(s * 0.01) }
+  const it = statusUnits.Working + statusUnits['Working Hold'] + statusUnits.RTS + statusUnits.Dispatched + statusUnits['Manual Check']
+  const units = s + it + statusUnits['Unallocated (Uniware)']
+  return {
+    channel, sohUnits: s, intransitUnits: it, statusUnits, totalIntransitUnits: statusUnits.Working + statusUnits.RTS + statusUnits.Dispatched, manualCheckPos: 1,
+    openPoUnits: statusUnits['Unallocated (Uniware)'], units, gmv: units * 420, cogs: units * 84, cogsSplit: 0, unpricedUnits: 0, layout: 2,
+  }
+})
+const previewWh = (scale = 1): WhSummaryRow[] => {
+  const groups = dashRollup(previewSheet35(), 'b2c').groups
+  const total = groups.reduce((t, g) => t + g.cogs * scale, 0)
+  return groups.map((g) => ({ wh: g.group, units: Math.round(g.units * scale), gmv: Math.round(g.gmv * scale), cogs: Math.round(g.cogs * scale), cogsSplit: total ? (g.cogs * scale) / total : 0 }))
+}
+const sum = <T>(rows: T[], f: (r: T) => number) => rows.reduce((t, r) => t + f(r), 0)
+
+export const previewDashDay = (date: string): Promise<DashDay> => {
+  const inv = inventory()
+  const shown = inv.runId && inv.asOf ? { day: inv.asOf <= date ? inv.asOf : dayBefore(date), runId: inv.runId, finishedAt: inv.builtAt } : null
+  return wait({
+    requested: date,
+    b2c: {
+      shown, latestMissing: !!shown && shown.day !== date,
+      summary: [['PO Created', 12, 3400], ['RTS', 8, 2100], ['Intransit', 21, 9800], ['Working', 6, 1500], ['Working Hold', 2, 300], ['Manual Check', 3, 450]].map(([s, sh, u]) => ({ 'Final Status': s, Shipments: sh, 'Total Units': u, 'Updated Qty': u, 'Intransit?': 'Yes' })),
+      whSummary: previewWh(), whSummaryUnsynced: previewWh(0.02),
+      sheetRows: { Missing_Items_Report: 4, 'Final SKU Not Mapped': 2, 'SKU not available in Split1': 0, 'SKU not available in Sheet35(2)': 1 },
+      warnings: ['Preview: made-up figures.'], inputsEarlier: [{ name: 'Myntra_SOH.csv', date: dayBefore(date) }], fetchedErrors: [],
+    },
+    b2b: {
+      shown: { day: date, runId: '9001', finishedAt: now() }, latestMissing: false, channels: previewChannels(1),
+      sheetRows: { PO_Not_Found_in_Export_B2B: 3, Code_Mapping: 120, Missing_Items_Report: 2 },
+      inputsUsed: [{ name: 'Purplle_SOH.csv', from: 'missing', day: null, at: null }], portals: [{ portal: 'zepto', report: 'soh', status: 'fetched' }, { portal: 'nykaa', report: 'soh', status: 'login_needed' }],
+      warnings: [], files: [],
+    },
+  })
+}
+
+export const previewDashTrend = (days: number): Promise<DashTrend> => {
+  const to = today()
+  const list = Array.from({ length: days }, (_, i) => dayBefore(to, days - 1 - i)).map((day, i) => {
+    const k = 0.85 + ((i * 7) % 11) / 40
+    const wh = previewWh(k)
+    const ch = previewChannels(k)
+    return {
+      day,
+      b2c: i % 9 === 4 ? null : { runId: String(100 + i), units: sum(wh, (r) => r.units), gmv: sum(wh, (r) => r.gmv), cogs: sum(wh, (r) => r.cogs), byWh: wh, unsyncedUnits: Math.round(40 * k), issues: { Missing_Items_Report: i % 5 } },
+      b2b: i < days - 12 ? null : {
+        runId: String(900 + i), units: sum(ch, (r) => r.units), gmv: sum(ch, (r) => r.gmv), cogs: sum(ch, (r) => r.cogs), soh: sum(ch, (r) => r.sohUnits),
+        totalIntransit: sum(ch, (r) => r.totalIntransitUnits ?? 0), flow: null,
+        byChannel: ch.map((r) => ({ channel: r.channel, units: r.units, gmv: r.gmv, cogs: r.cogs, soh: r.sohUnits, totalIntransit: r.totalIntransitUnits ?? 0 })),
+        issues: { PO_Not_Found_in_Export_B2B: i % 4 },
+      },
+    }
+  })
+  return wait({ from: list[0]?.day ?? to, to, markers: [{ kind: 'report', day: dayBefore(to, 11), text: 'Unsynced (quarantined) stock taken out of the WH table' }], days: list })
+}
+
+export const previewDashBrands = () => wait({
+  text: `SKU Code,Brand,Brand from\r\n${SKUS.map(([s], i) => `${s.toLowerCase()},${s.startsWith('HYP') ? 'Hyphen' : i % 5 === 4 ? 'Unknown' : 'mCaffeine'},${i % 5 === 4 ? 'unknown' : 'master'}`).join('\r\n')}\r\n`,
+  etag: 'preview-brands',
+})
 export const previewPeriods = () => wait([
   { kind: 'weekly' as const, fy: 'FY26-27', label: 'W43', from: '2026-10-19', key: 'inventory/Weekly Snapshot/FY26-27/W43.xlsx', size: 41_000_000, modified: now() },
   { kind: 'monthly' as const, fy: 'FY26-27', label: 'September', from: '2026-09-01', key: 'inventory/Monthly Snapshot/FY26-27/September.xlsx', size: 40_500_000, modified: now() },

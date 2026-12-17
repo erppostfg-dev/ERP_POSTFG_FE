@@ -1,8 +1,7 @@
 import { ANALYTICS_STALE_MS } from '../constants/analytics'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { ChevronRight } from 'lucide-react'
 import {
   ChannelRow, DayRow, getBulkSummary, getPoList, getPoReceived, getPoReceivedOptions, PoReceivedFilters, PoRow, SkuRow, Totals,
 } from '../api/analytics'
@@ -16,7 +15,7 @@ import { MultiSelect } from '../components/kit'
 import { ErrorNote } from '../components/ErrorNote'
 import { change, Col, count, dayLabel, inr, pctText, periodRange, rangeLabel, short } from './analytics/format'
 import { measureCols } from './analytics/columns'
-import { Label, Loading, Table } from './analytics/shared'
+import { Label, Loading, Panel, Table } from './analytics/shared'
 import { Donut, Slice } from './analytics/Donut'
 import { BulkDrawer, PoListDrawer } from './analytics/Drawers'
 import { DownloadMenu } from './analytics/DownloadMenu'
@@ -58,26 +57,6 @@ function DailyChart({ daily }: { daily: DayRow[] }) {
           dot={false} activeDot={{ r: 5, strokeWidth: 2, stroke: 'var(--color-surface)' }} />
       </AreaChart>
     </ResponsiveContainer>
-  )
-}
-
-/** A card with a title, a small grey note and an optional 'View all' link. */
-function Panel({ title, note, onMore, children, className = '' }: { title: string; note?: string; onMore?: () => void; children: ReactNode; className?: string }) {
-  return (
-    <Card className={`min-w-0 p-4 ${className}`}>
-      <div className="mb-3 flex items-start justify-between gap-2">
-        <div>
-          <div className="text-[13px] font-semibold text-ink-900">{title}</div>
-          {note && <div className="text-[11.5px] text-ink-400">{note}</div>}
-        </div>
-        {onMore && (
-          <button type="button" onClick={onMore} className="inline-flex shrink-0 items-center gap-0.5 text-[12px] text-primary hover:underline">
-            View all<ChevronRight className="size-3.5" />
-          </button>
-        )}
-      </div>
-      {children}
-    </Card>
   )
 }
 
