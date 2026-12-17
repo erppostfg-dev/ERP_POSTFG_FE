@@ -69,3 +69,51 @@ export const REPUNCH_PAGES = {
     ],
   },
 } satisfies Record<string, RepunchPageText>
+
+/* Read pages (2026-12-17): Analytics + Explorer & Lookup read our night copy (backend routes/d2c-repunch.routes.ts). */
+export const REPUNCH_ENDPOINTS = {
+  META: '/d2c-repunch/meta',
+  SUMMARY: '/d2c-repunch/summary',
+  EXPLORER: '/d2c-repunch/explorer',
+  ORDER: (code: string) => `/d2c-repunch/order/${encodeURIComponent(code)}`,
+} as const
+
+/** Filter keys = the backend's whitelist; label for the filter bar. '(none)' picks empty values. */
+export const REPUNCH_FILTER_DEFS = [
+  { key: 'channel', label: 'Channel' },
+  { key: 'reason', label: 'Reason' },
+  { key: 'courier', label: 'Courier group' },
+  { key: 'status', label: 'Repunch status' },
+  { key: 'origStatus', label: 'Original status' },
+  { key: 'requester', label: 'Requested by' },
+  { key: 'source', label: 'Punched via' },
+  { key: 'origin', label: 'Found in' },
+] as const
+export type RepunchFilterKey = (typeof REPUNCH_FILTER_DEFS)[number]['key']
+export const REPUNCH_NONE = '(none)'
+
+export const REPUNCH_GRAINS = [{ key: 'day', label: 'Day' }, { key: 'week', label: 'Week' }, { key: 'month', label: 'Month' }] as const
+export type RepunchGrain = (typeof REPUNCH_GRAINS)[number]['key']
+
+export const REPUNCH_TABS = {
+  ANALYTICS: [{ key: 'overview', label: 'Overview' }, { key: 'breakdowns', label: 'Breakdowns' }, { key: 'compare', label: 'Original vs Repunch' }],
+  EXPLORER: [{ key: 'explorer', label: 'Explorer' }, { key: 'lookup', label: 'Order lookup' }],
+} as const
+
+export const REPUNCH_STALE_MS = 60_000
+export const REPUNCH_PAGE_SIZE = 50
+export const REPUNCH_TOP = 8
+
+/** The courier feed's own status words (backend REPUNCH_STATUS). */
+export const REPUNCH_STATUS = { DELIVERED: 'Delivered', RTO: 'RTO' } as const
+
+export const REPUNCH_READ_TEXT = {
+  EMPTY: 'No repunches yet: the night copy from the warehouse has not run (waiting for read access to the warehouse tables).',
+  COPY_NEVER: 'Night copy: not run yet',
+  COPY_AT: (when: string, newest: string | null) => `Night copy: ${when}${newest ? ` · newest order ${newest}` : ''}`,
+  COPY_ERROR: (msg: string) => `Last night copy failed: ${msg} (pages show the last good copy)`,
+  LOOKUP_HINT: 'Type a display order code (as on the customer order) and press Enter',
+  NOT_FOUND: (code: string) => `Nothing found for ${code}: no repunch, shipment or history`,
+  SOURCE: { pipeline: 'Repunch pipeline', other: 'Other way' } as Record<string, string>,
+  ORIGIN: { sale_orders: 'Sale-order export', tracking: 'Courier tracking only' } as Record<string, string>,
+} as const
