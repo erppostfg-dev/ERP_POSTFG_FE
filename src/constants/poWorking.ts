@@ -150,7 +150,7 @@ export const OPW_MASTERS: OpwMasterDef[] = [
   },
   {
     type: OPW_MASTER.CITIES, label: 'Cities', owner: 'Logistics',
-    sub: 'The rate city of a delivery city (spelt as on the channel locations; one row per spelling). Used when the location\'s pincode is not in Pincodes.',
+    sub: 'The rate city of a delivery city (spelt as on the channel locations; one row per spelling). Used when the location\'s pincode is not in Pincodes. A STATE name here (e.g. Odisha) is the last try for any pincode of that state.',
     keys: [{ key: 'city', fileKey: 'city', label: 'City', pick: 'text', help: 'City as written on the channel locations' }],
     fields: [{ key: 'rateCity', label: 'Rate city', kind: 'oneOf', list: 'rateCities', required: true, help: 'A rate city from the Rate cities list' }],
     extra: [{ key: 'locations', label: 'Locations' }],
