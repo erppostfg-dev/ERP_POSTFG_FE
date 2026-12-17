@@ -1,5 +1,5 @@
 import { api } from './client'
-import { REPUNCH_ENDPOINTS, type RepunchFilterKey, type RepunchGrain } from '../constants/d2cRepunch'
+import { REPUNCH_ENDPOINTS, REPUNCH_ENGINE_ENDPOINTS as EP, type RepunchFilterKey, type RepunchGrain } from '../constants/d2cRepunch'
 
 /* D2C Repunching read pages (backend routes/d2c-repunch.routes.ts, modules/d2c-repunch/analytics.ts). Rows are the
  * copied table's own columns (snake_case). */
@@ -60,3 +60,31 @@ export const getRepunchSummary = (f: RepunchFilters, grain: RepunchGrain, signal
 export const getRepunchExplorer = (f: RepunchFilters, o: { search?: string; page: number; size: number; sort: string; desc: boolean }, signal?: AbortSignal) =>
   api<RepunchPage>(`${REPUNCH_ENDPOINTS.EXPLORER}?${params(f, o)}`, { signal })
 export const getRepunchOrder = (code: string, signal?: AbortSignal) => api<RepunchOrder>(REPUNCH_ENDPOINTS.ORDER(code), { signal })
+
+/* Engine + Run Monitor. */
+
+export interface EngineConfig {
+  reasons: string[]; cooldownDays: number; maxSuffix: number; maxCodes: number; routes: { target: string; sources: string[] }[]
+  uniwareLoginSet: boolean; createEnabled: boolean; wafWaitSeconds: number; queueDepth: number; ticketMinutes: number
+}
+export interface PreflightRow {
+  code: string; verdict: string; detail: string | null; willPunch: boolean; settledLocally: boolean
+  channelFrom?: string | null; channelTo?: string | null; existingCodes?: string[]; nextSoCode?: string | null
+}
+export interface PreflightAnswer {
+  results: PreflightRow[]; eligible: string[]; ticket: string | null; codes: number; dateErrors: string[]
+  settledLocally: number; hitApi: number; refundCopyOnly: boolean; createEnabled: boolean
+}
+export interface PunchBody { pairs: string; listDate?: string; reason: string; ticket?: string }
+export interface RunRow {
+  run_id: string; state: string; total: number; done: number; succeeded: number; skipped: number; failed: number
+  requested_by: string | null; reason: string | null; kind: string | null; started_at: string | null; finished_at: string | null; note: string | null; origin: string | null
+}
+export interface RunDetail extends RunRow { codes: string[]; attempts: Record<string, string | null>[]; workerLog: string[] }
+
+export const getEngineConfig = (signal?: AbortSignal) => api<EngineConfig>(EP.CONFIG, { signal })
+export const postPreflight = (body: PunchBody) => api<PreflightAnswer>(EP.PREFLIGHT, { method: 'POST', body: JSON.stringify(body) })
+export const postRun = (body: PunchBody) => api<{ runId: string; queued: number }>(EP.RUN, { method: 'POST', body: JSON.stringify(body) })
+export const getRuns = (signal?: AbortSignal) => api<RunRow[]>(EP.RUNS, { signal })
+export const getRun = (id: string, signal?: AbortSignal) => api<RunDetail>(EP.RUN_ONE(id), { signal })
+export const stopRun = (id: string) => api<{ stopping: boolean }>(EP.STOP(id), { method: 'POST' })

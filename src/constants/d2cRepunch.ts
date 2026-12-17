@@ -117,3 +117,48 @@ export const REPUNCH_READ_TEXT = {
   SOURCE: { pipeline: 'Repunch pipeline', other: 'Other way' } as Record<string, string>,
   ORIGIN: { sale_orders: 'Sale-order export', tracking: 'Courier tracking only' } as Record<string, string>,
 } as const
+
+/* Engine + Run Monitor (2026-12-17, backend modules/d2c-repunch/engine.ts). */
+export const REPUNCH_ENGINE_ENDPOINTS = {
+  CONFIG: '/d2c-repunch/engine/config',
+  PREFLIGHT: '/d2c-repunch/engine/preflight',
+  RUN: '/d2c-repunch/engine/run',
+  RUNS: '/d2c-repunch/engine/runs',
+  RUN_ONE: (id: string) => `/d2c-repunch/engine/runs/${encodeURIComponent(id)}`,
+  STOP: (id: string) => `/d2c-repunch/engine/runs/${encodeURIComponent(id)}/stop`,
+} as const
+
+export const REPUNCH_RUN_POLL_MS = 3_000
+
+/** Plain words for each verdict (backend REPUNCH_OUTCOME). */
+export const REPUNCH_VERDICT_LABEL: Record<string, string> = {
+  WILL_PUNCH: 'Will repunch',
+  SUCCESS: 'Created',
+  SKIPPED_DELIVERED: 'Already delivered',
+  SKIPPED_COOLDOWN: 'Repunched recently',
+  SKIPPED_REFUNDED: 'Refunded',
+  SKIPPED_MAX_SUFFIX: '_2 already used',
+  SKIPPED_NO_ORDER: 'Not in Uniware',
+  SKIPPED_UNKNOWN_CHANNEL: 'Unknown channel',
+  SKIPPED_NEWER_EXISTS: 'Repunched after the list date',
+  SKIPPED_BAD_DATE: 'Date unreadable',
+  SKIPPED_IN_FLIGHT: 'Repunch still moving',
+  SKIPPED_DUPLICATE_ROW: 'Listed twice',
+  FAILED: 'Failed',
+  BLOCKED_WAF: 'Uniware blocked',
+}
+
+export const REPUNCH_ENGINE_UI = {
+  PASTE_HINT: 'One order per line: CODE and the date the list was made (DD-MM-YYYY), e.g. 7856648  15-12-2026',
+  SHARED_DATE: 'Date for lines without one',
+  REASON: 'Reason',
+  CHECK: 'Run checks',
+  CHECKING: 'Checking…',
+  REPUNCH: (n: number) => `Repunch ${n} order${n === 1 ? '' : 's'}`,
+  CREATE_OFF: 'Creating repunches from POST FG is switched off until the old Repunch Console and the sheet stop. Checks work; the Repunch button stays off.',
+  NO_LOGIN: 'The Uniware login for repunching is not set yet (Abhiraj\'s login goes into SSM). Checks need it.',
+  CHECKS_NOTE: (n: number) => `Checks are good for ${n} minutes and only for this list, reason and person.`,
+  REFUND_NOTE: 'Refund check uses last night\'s copy (refunds since then are not seen yet).',
+  CONFIRM: (n: number) => `Create ${n} repunch order${n === 1 ? '' : 's'} in Uniware? This cannot be undone.`,
+  STARTED: 'Run started: follow it in Run Monitor',
+} as const
