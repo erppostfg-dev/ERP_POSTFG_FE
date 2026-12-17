@@ -198,10 +198,13 @@ export interface OpwSkuShortRow {
   virtualEntry: { id: number; qty: number; receivedBy: string; note: string | null; isActive: boolean; passed: boolean } | null
   remark: { id: number; remark: string | null } | null
   action: string
+  /** 17 Dec DRR first version: net units / day of the last 7 days (all channels), days the shelf lasts (missing on an older backend). */
+  drr?: number | null; coverDays?: number | null; drrChannels?: { channel: string; drr: number }[]
 }
 export interface OpwSkuShort {
   window: string; today: string; weekEnd: string; nextEnd: string
   run: { id: number; runDay: string | null; dataDay: string | null } | null
+  drr?: { from: string; to: string; days: number; ok: boolean }
   counts: { all: number; week: number; next: number }
   warehouses: { code: string; count: number }[]
   rows: OpwSkuShortRow[]

@@ -110,7 +110,7 @@ function ShortList({ canEdit, onChanged }: { canEdit: boolean; onChanged: (virtu
     ['Required', 'required', 'num'], ['On shelf', 'onShelf', 'num'], ['Gross short', 'grossShort', 'num'], ['Coming', 'coming', 'num'], ['Transfer', 'transfer', 'num'],
     ['Virtual', 'virtual', 'num'], ['Net short', 'netShort', 'num'], ['Value at risk', 'shortValue', 'money'],
   ]
-  const exportCols: [string, keyof Row, ColKind][] = [...cols, ['Coverage %', 'coverage', 'num'], ['Virtual stock entry', 'virtualText', 'text'], ['Recommended action', 'action', 'text'], ['Remark', 'remarkText', 'text']]
+  const exportCols: [string, keyof Row, ColKind][] = [...cols, ['Coverage %', 'coverage', 'num'], ['DRR (units / day)', 'drr', 'num'], ['Days of cover', 'coverDays', 'num'], ['Virtual stock entry', 'virtualText', 'text'], ['Recommended action', 'action', 'text'], ['Remark', 'remarkText', 'text']]
 
   const formRow = (f: { kind: 'virtual' | 'remark'; r: Row }): FormRow | null => {
     const base = { warehouse: f.r.warehouse, pepCode: f.r.sku, productName: f.r.productName }
@@ -167,7 +167,7 @@ function ShortList({ canEdit, onChanged }: { canEdit: boolean; onChanged: (virtu
             { label: 'Coverage', render: (r) => <Coverage pct={r.coverage} />, sortValue: (r) => r.coverage },
             { label: 'Late purchase', render: (r) => (r.latePurchase ? <span className="text-[12px] text-warn" title={r.latePurchase.codes.join(', ')}>{num(r.latePurchase.units)} late</span> : <span className="text-ink-400">—</span>) },
             { label: 'Virtual stock', render: (r) => <VirtualCell r={r} />, sortValue: (r) => r.virtualText },
-            { label: 'DRR / cover', render: () => <span className="text-ink-400" title={T.DRR}>—</span> },
+            { label: 'DRR / cover', render: (r) => <DrrCell r={r} />, sortValue: (r) => r.coverDays ?? 99999 },
             { label: 'Recommended action', render: (r) => <span className={`text-[12px] ${r.netShort > 0 ? 'text-ink-900' : 'text-ok'}`}>{r.action}</span>, sortValue: (r) => r.action },
             { label: 'Remark', render: (r) => <span className="inline-block max-w-[260px] truncate text-[12px] text-ink-600" title={r.remarkText || undefined}>{r.remarkText || '—'}</span> },
           ]}
@@ -265,5 +265,17 @@ function WarehouseView({ rows, shelf, order, picked, onOpen }: { rows: Row[]; sh
         </tbody>
       </table>
     </div>
+  )
+}
+
+/** DRR (last 7 days, all channels) + days the shelf lasts; hover = DRR per channel. Under 7 days of cover = red. */
+function DrrCell({ r }: { r: Row }) {
+  if (r.drr === undefined || r.drr === null) return <span className="text-ink-400" title={T.DRR_NONE}>—</span>
+  const tip = (r.drrChannels ?? []).map((c) => `${c.channel}: ${c.drr} / day`).join('\n')
+  const low = r.coverDays !== null && r.coverDays !== undefined && r.coverDays < 7
+  return (
+    <span className="tnum text-[12px]" title={tip || undefined}>
+      {r.drr} / day{r.coverDays !== null && r.coverDays !== undefined && <span className={low ? 'font-semibold text-crit' : 'text-ink-600'}> · {r.coverDays} d</span>}
+    </span>
   )
 }
