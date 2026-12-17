@@ -41,7 +41,7 @@ const pepRow = (s: PepSkuItem): Row => (remember('pep', s.id, {
 }), {
   rid: s.id, code: s.pepCode, name: s.productName ?? '', brand: s.brand ?? '', type: s.productType ?? '',
   category: s.category ?? '', sub: s.subcategory ?? '', lifecycle: LIFECYCLE_TEXT.LABEL[s.lifecycleStatus ?? SKU_LIFECYCLE.CONTINUE], lifecycleKey: s.lifecycleStatus ?? SKU_LIFECYCLE.CONTINUE,
-  brandCheck: s.brandCodeSays ? LIFECYCLE_TEXT.BRAND_BAD(s.brandCodeSays) : LIFECYCLE_TEXT.BRAND_OK,
+  brandCheck: s.brandCodeSays ? LIFECYCLE_TEXT.BRAND_BAD(s.brandCodeSays) : LIFECYCLE_TEXT.BRAND_OK, uniwareBrand: s.uniwareBrand ?? '',
   mrp: s.mrp ?? '', gst: s.gstTaxType ? `${s.gstTaxType}%` : '',
   ean: s.eanCode ?? '', hsn: s.hsnCode ?? '',
   size: s.lengthMm !== null && s.widthMm !== null && s.heightMm !== null ? `${s.lengthMm} × ${s.widthMm} × ${s.heightMm}` : '',
@@ -145,9 +145,9 @@ const CFG: Record<string, Cfg> = {
   pep: {
     title: 'PEP SKU Master', sub: 'Every sellable PEP SKU with its Uniware name, classification, MRP and GST', key: 'code', entity: 'PEP SKUs', addLabel: 'Add SKU',
     search: ['code', 'name', 'category', 'sub'], placeholder: 'Search SKU code, Uniware name, category…',
-    cols: [['SKU Code', 'code', 'mono'], ['Uniware Name', 'name', 'text'], ['Brand', 'brand', 'text'], ['SKU Type', 'type', 'text'], ['Category', 'category', 'text'], ['Sub-Category', 'sub', 'text'], ['MRP', 'mrp', 'money'], ['GST', 'gst', 'text'], ['Base SKU', 'baseSku', 'mono'], ['Bulk orders', 'bulk', 'text']],
+    cols: [['SKU Code', 'code', 'mono'], ['Uniware Name', 'name', 'text'], ['Brand', 'brand', 'text'], ['Uniware Brand', 'uniwareBrand', 'text'], ['SKU Type', 'type', 'text'], ['Category', 'category', 'text'], ['Sub-Category', 'sub', 'text'], ['MRP', 'mrp', 'money'], ['GST', 'gst', 'text'], ['Base SKU', 'baseSku', 'mono'], ['Bulk orders', 'bulk', 'text']],
     fields: [{ key: 'code', label: 'SKU code' }, { key: 'name', label: 'Uniware name' }, { key: 'brand', label: 'Brand' }, { key: 'type', label: 'SKU type' },
-      { key: 'category', label: 'Category' }, { key: 'sub', label: 'Sub-category' }, { key: 'lifecycle', label: 'Continue / Discontinued' }, { key: 'brandCheck', label: 'Brand vs code' }, { key: 'mrp', label: 'MRP (₹)' },
+      { key: 'category', label: 'Category' }, { key: 'sub', label: 'Sub-category' }, { key: 'lifecycle', label: 'Continue / Discontinued' }, { key: 'uniwareBrand', label: 'Uniware brand (reference)' }, { key: 'brandCheck', label: 'Uniware brand vs code' }, { key: 'mrp', label: 'MRP (₹)' },
       { key: 'gst', label: 'GST' }, { key: 'ean', label: 'EAN' }, { key: 'hsn', label: 'HSN code' },
       { key: 'size', label: 'Size L × W × H (mm)' }, { key: 'weight', label: 'Weight (g)' }, { key: 'shelfLife', label: 'Shelf life' }, { key: 'status', label: 'Status' },
       { key: 'baseSku', label: 'Base SKU (counted as)' }, { key: 'expiryFrom', label: 'Expiry counted from' },
