@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { Pop, usePopover } from './pickers'
 import { TOOLBAR_TEXT } from '../constants/ui'
 
@@ -71,7 +71,8 @@ export function PillToggle<T extends string>({ value, onChange, options }: { val
 }
 
 // Workflow subtabs with count badges
-export function SubTabs<T extends string>({ value, onChange, tabs }: { value: T; onChange: (v: T) => void; tabs: { key: T; label: string; count?: number; danger?: boolean }[] }) {
+/** A tab's accent (any CSS colour) colours its underline, label and count when active, and its count chip when not. */
+export function SubTabs<T extends string>({ value, onChange, tabs }: { value: T; onChange: (v: T) => void; tabs: { key: T; label: string; count?: number; danger?: boolean; accent?: string }[] }) {
   return (
     <div className="flex flex-wrap items-center gap-1 border-b border-line">
       {tabs.map((t) => {
@@ -80,8 +81,9 @@ export function SubTabs<T extends string>({ value, onChange, tabs }: { value: T;
           <button
             key={t.key}
             onClick={() => onChange(t.key)}
+            style={t.accent ? { '--a': t.accent, ...(active ? { borderColor: t.accent } : {}) } as CSSProperties : undefined}
             className={`-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-[13px] font-medium transition-colors ${
-              active ? 'border-primary text-primary' : 'border-transparent text-ink-600 hover:text-ink-900'
+              active ? `${t.accent ? 'pa-ink' : 'border-primary text-primary'}` : 'border-transparent text-ink-600 hover:text-ink-900'
             }`}
           >
             {t.label}
