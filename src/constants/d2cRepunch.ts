@@ -123,6 +123,8 @@ export const REPUNCH_READ_TEXT = {
   COPY_NEVER: 'Night copy: not run yet',
   COPY_AT: (when: string, newest: string | null) => `Night copy: ${when}${newest ? ` · newest order ${newest}` : ''}`,
   COPY_ERROR: (msg: string) => `Last night copy failed: ${msg} (pages show the last good copy)`,
+  COPY_CHECKS_FAILED: (n: number, what: string) => `${n} night-copy check${n === 1 ? '' : 's'} failed: ${what}`,
+  COPY_CHECKS_OK: (n: number) => `all ${n} night-copy checks passed`,
   LOOKUP_HINT: 'Type a display order code (as on the customer order) and press Enter',
   NOT_FOUND: (code: string) => `Nothing found for ${code}: no repunch, shipment or history`,
   SOURCE: { pipeline: 'Repunch pipeline', other: 'Other way' } as Record<string, string>,

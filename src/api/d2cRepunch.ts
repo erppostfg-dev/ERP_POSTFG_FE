@@ -8,7 +8,7 @@ export interface RepunchFilters { from: string; to: string; values: Partial<Reco
 
 export interface RepunchMeta {
   span: { min: string | null; max: string | null; rows: number }
-  copy: { lastRunAt: string | null; newestOrderDate: string | null; error: string | null }
+  copy: { lastRunAt: string | null; newestOrderDate: string | null; error: string | null; health: CopyHealth | null }
   options: Record<RepunchFilterKey | 'state' | 'suffix', string[]>
 }
 
@@ -82,6 +82,8 @@ export interface RunRow {
   requested_by: string | null; reason: string | null; kind: string | null; started_at: string | null; finished_at: string | null; note: string | null; origin: string | null
 }
 export interface RunDetail extends RunRow { codes: string[]; attempts: Record<string, string | null>[]; workerLog: string[] }
+
+export interface CopyHealth { at: string; ok: boolean; checks: { key: string; label: string; ok: boolean; detail: string }[]; notes: string[] }
 
 export type LookupRecord = Record<string, string>
 export interface LookupAnswer {

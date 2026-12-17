@@ -9,12 +9,23 @@ import { Label } from '../analytics/shared'
 
 /* Shared parts of the D2C Repunching read pages (2026-12-17): dropdown values, the filter bar, small helpers. */
 
+/** His snapshot checks after the last copy: quiet when all pass, a warning with each failed check otherwise. */
+function HealthNote({ h }: { h: RepunchMeta['copy']['health'] }) {
+  if (!h) return null
+  const failed = h.checks.filter((c) => !c.ok)
+  const tip = [...h.checks.map((c) => `${c.ok ? 'OK  ' : 'FAIL'} ${c.label}: ${c.detail}`), ...h.notes].join('\n')
+  return failed.length
+    ? <span className="ml-1 cursor-help text-warn" title={tip}>· {T.COPY_CHECKS_FAILED(failed.length, failed.map((c) => `${c.label} (${c.detail})`).join('; '))}</span>
+    : <span className="ml-1 cursor-help text-ok" title={tip}>· {T.COPY_CHECKS_OK(h.checks.length)}</span>
+}
+
 function CopyNote({ meta }: { meta?: RepunchMeta }) {
   if (!meta) return null
   const when = meta.copy.lastRunAt ? new Date(meta.copy.lastRunAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : null
   return (
     <div className="text-[11px] text-ink-400">
       {meta.copy.error ? <span className="text-crit">{T.COPY_ERROR(meta.copy.error)}</span> : when ? T.COPY_AT(when, meta.copy.newestOrderDate) : T.COPY_NEVER}
+      <HealthNote h={meta.copy.health} />
     </div>
   )
 }
