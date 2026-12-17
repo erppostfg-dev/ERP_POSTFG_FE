@@ -1,0 +1,71 @@
+/*
+ * D2C Repunching (2026-12-17, PM Aadya): Abhiraj's Repunch Console rebuilt inside POST_FG. A D2C order that failed to
+ * reach the customer (RTO, lost, damaged) gets a new Uniware sale order (code, then _1, then _2). Backend page keys in
+ * POST_FG src/constants/auth.ts PAGES; role D2C Logistics (+ D2C Logistics: Rapid), admin / developer always.
+ * Built step by step; until a page's step is done it shows what it will do.
+ */
+
+export type RepunchPageText = { title: string; sub: string; step: number; will: string[] }
+
+export const REPUNCH_TEXT = {
+  BUILDING: 'Being built',
+  STEP: (n: number) => `Comes in step ${n}`,
+  WILL_DO: 'What this page will do',
+  NO_REPUNCH_YET: 'Nobody repunches from POST FG until the old Repunch Console and the sheet are switched off. Until then this is for checking the look and the flow only.',
+  RAPID_NEEDS: 'Running a Rapid repunch also needs the special permission "D2C Repunching: Rapid repunch".',
+} as const
+
+export const REPUNCH_PAGES = {
+  ANALYTICS: {
+    title: 'D2C Repunching · Analytics',
+    sub: 'Does repunching get the parcel delivered? Overview, breakdowns and original vs repunch',
+    step: 3,
+    will: [
+      'Overview: how many repunches, how often, how they ended (delivered / RTO / still moving)',
+      'Breakdowns by reason, courier group, requester, channel, attempt number and state',
+      'Original vs Repunch: what happened to the original, and then to the repunch (RTO -> Delivered = rescued)',
+      'Click a slice or a cell to see those orders in Explorer',
+    ],
+  },
+  EXPLORER: {
+    title: 'D2C Repunching · Explorer & Lookup',
+    sub: 'Every repunch with its original side by side, and order lookup (one or many codes)',
+    step: 4,
+    will: [
+      'Explorer: every repunch as a row, original and repunch shipment next to each other, with filters',
+      'Order lookup: paste one or many order codes, see status, courier, shipments and whether it was already repunched',
+      'Our copy first, Uniware only for the codes our copy does not have',
+    ],
+  },
+  ENGINE: {
+    title: 'D2C Repunch Engine',
+    sub: 'Paste CODE + the date the list was made, run the checks, then repunch only the orders that pass',
+    step: 5,
+    will: [
+      'Paste one order per line as CODE DATE (the date the list was made, not today)',
+      'Run checks creates nothing: newer repunch since the list date, delivered, refunded, cooldown, _2 already used, unknown channel',
+      'Repunch the eligible orders after a confirm; the run shows in Run Monitor',
+      'Every check result, who ran it and the list date are kept (audit)',
+    ],
+  },
+  RAPID: {
+    title: 'Rapid Repunch',
+    sub: 'A few codes from one known day: one date for the whole paste',
+    step: 6,
+    will: [
+      'One list date for the whole paste',
+      'Cooldown can be lowered or switched off (only "repunched very recently" is skipped less; every other check stays)',
+      'Only for the people with the D2C Logistics: Rapid role',
+    ],
+  },
+  RUNS: {
+    title: 'D2C Repunching · Run Monitor',
+    sub: 'Live progress of every repunch run, one row per order',
+    step: 6,
+    will: [
+      'Each run: who, when, list date, how many created / skipped / failed',
+      'Per order: the result and the sale order code made (code, _1 or _2)',
+      'Stop a running run; a Uniware block stops it by itself',
+    ],
+  },
+} satisfies Record<string, RepunchPageText>

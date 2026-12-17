@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ComponentType, ReactNode } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { BadgeCheck, ChevronDown, MessagesSquare, UsersRound, ChevronsLeft, ChevronsRight, Database, LineChart, LogOut, Search, Truck } from 'lucide-react'
+import { BadgeCheck, ChevronDown, MessagesSquare, UsersRound, ChevronsLeft, ChevronsRight, Database, LineChart, LogOut, RotateCcw, Search, Truck } from 'lucide-react'
 import Analytics from './pages/Analytics'
 import Masters from './pages/Masters'
 import Approvals from './pages/Approvals'
@@ -19,6 +19,8 @@ import InventoryCalc from './pages/dp/InventoryCalc'
 import DrrAging from './pages/dp/DrrAging'
 import DPAnalytics from './pages/dp/DPAnalytics'
 import IntransitStock from './pages/dp/IntransitStock'
+import RepunchPlaceholder from './pages/repunch/RepunchPlaceholder'
+import { REPUNCH_PAGES, REPUNCH_TEXT } from './constants/d2cRepunch'
 import { countPendingApprovals } from './api/approvals'
 import { APPROVALS_BADGE_REFRESH_MS } from './constants/poReview'
 import { useAuth, type User } from './auth/AuthContext'
@@ -45,6 +47,7 @@ const GROUP_ICONS: Record<string, ComponentType<{ className?: string }>> = {
   [PATHS.MASTERS]: Database,
   [PATHS.OPERATIONS]: Truck,
   [PATHS.PLANNING]: LineChart,
+  [PATHS.D2C_REPUNCH]: RotateCcw,
   [PATHS.APPROVALS]: BadgeCheck,
   [PATHS.ADMIN]: UsersRound,
   [PATHS.FEEDBACK]: MessagesSquare,
@@ -63,7 +66,7 @@ export default function App() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const auth = useAuth()
-  const [open, setOpen] = useState<Record<string, boolean>>({ [PATHS.MASTERS]: false, [PATHS.OPERATIONS]: true, [PATHS.PLANNING]: true, [PATHS.APPROVALS]: false })
+  const [open, setOpen] = useState<Record<string, boolean>>({ [PATHS.MASTERS]: false, [PATHS.OPERATIONS]: true, [PATHS.PLANNING]: true, [PATHS.D2C_REPUNCH]: true, [PATHS.APPROVALS]: false })
   // collapsed = the person's saved choice; a RAIL_PAGES page (PO Overview) opens with the rail unless the person
   // expanded it there (openHere, reset on every page switch); peek = the rail is hovered, so it shows wide over the
   // page. Width changes animate (duration-300).
@@ -116,6 +119,11 @@ export default function App() {
     [PATHS.INTRANSIT_STOCK, <IntransitStock />],
     [PATHS.DRR_AGING, <DrrAging />],
     [PATHS.PLANNING_ANALYTICS, <DPAnalytics />],
+    [PATHS.REPUNCH_ANALYTICS, <RepunchPlaceholder page={REPUNCH_PAGES.ANALYTICS} />],
+    [PATHS.REPUNCH_EXPLORER, <RepunchPlaceholder page={REPUNCH_PAGES.EXPLORER} />],
+    [PATHS.REPUNCH_ENGINE, <RepunchPlaceholder page={REPUNCH_PAGES.ENGINE} />],
+    [PATHS.REPUNCH_RAPID, <RepunchPlaceholder page={REPUNCH_PAGES.RAPID} note={`${REPUNCH_TEXT.RAPID_NEEDS} ${REPUNCH_TEXT.NO_REPUNCH_YET}`} />],
+    [PATHS.REPUNCH_RUNS, <RepunchPlaceholder page={REPUNCH_PAGES.RUNS} />],
     [PATHS.APPROVALS, <Approvals />],
     [PATHS.ADMIN, <Admin />],
     [PATHS.FEEDBACK, <Feedback />],
