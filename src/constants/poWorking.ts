@@ -28,6 +28,9 @@ export const PO_WORKING_ENDPOINT = {
   MFG_REQUEST_REPLY: (id: number) => `${BASE}/mfg-requests/${id}/reply`,
   PLANNING_SETTINGS: `${BASE}/planning/settings`,
   PLANNING_SEND: `${BASE}/planning/send`,
+  PICKLISTS: `${BASE}/picklists`,
+  PICKLIST_PREVIEW: `${BASE}/picklists/preview`,
+  PICKLIST_SETTINGS: `${BASE}/picklists/settings`,
   FINAL_ACTIONS: `${BASE}/final-actions`,
   FINAL_ACCEPT: `${BASE}/final-actions/accept`,
   FINAL_PO: (uid: number) => `${BASE}/final-actions/pos/${uid}`,
@@ -659,3 +662,37 @@ export const OPW_SKU_PIVOT_TEXT = {
   BY_WAREHOUSE: 'By warehouse',
   ONE_PER_ROW: 'One row per SKU, a column per warehouse. Pick one warehouse for the full list.',
 } as const
+
+/** Item 9 (2026-12-17): picklists in Uniware (preview dialog on the Open POs tab + Settings > Open PO Working card). */
+export const OPW_PICKLIST_TEXT = {
+  BUTTON: (n: number) => `Picklist in Uniware (${n})`,
+  TITLE: 'Picklist in Uniware',
+  SUB: 'Read from Uniware just now. Ready POs go into one picklist; a shipping package is made first where stock is allocated but not packed. The rest are left out with the reason.',
+  READING: 'Reading the sale orders from Uniware…',
+  WAREHOUSE: (wh: string) => `Warehouse ${wh}`,
+  DEST: { INVOICING: 'Direct to invoicing', STAGING: 'Direct to staging', STAGING_TO_INVOICING: 'Staging to invoicing' } as Record<string, string>,
+  STATE: {
+    ready: 'Ready', needs_package: 'Package made first', picked: 'Already picking', not_allocated: 'No stock allocated',
+    not_in_uniware: 'Not in Uniware', no_code: 'No sale order', other_warehouse: 'Other warehouse', error: 'Could not read',
+  } as Record<string, string>,
+  COLS: { po: 'PO number', channel: 'Channel', so: 'Sale order', state: 'In the picklist?', why: 'Why / packages', units: 'Units' },
+  CAN_GO: (n: number, units: string) => `${n} PO(s), ${units} units go into the picklist`,
+  NONE: 'None of these POs can go into a picklist now.',
+  OFF: 'Creating picklists is switched off on this server (OPW_PICKLIST_ENABLED). This preview only reads.',
+  NO_RIGHT: 'You need the special permission "Open PO Working: picklists in Uniware" to create it.',
+  CREATE: 'Create picklist in Uniware',
+  CREATING: 'Creating in Uniware…',
+  CONFIRM: 'This writes into Uniware: shipping packages and a picklist. It cannot be undone from POST_FG (the warehouse cancels in Uniware). Go ahead?',
+  DONE: (code: string | null) => `Picklist ${code ?? ''} created in Uniware.`,
+  FAILED: (err: string) => `Uniware did not create the picklist: ${err}`,
+  // settings card
+  S_TITLE: 'Picklists in Uniware',
+  S_SUB: 'Planners tick POs on Open PO Working > Picklist in Uniware. Who may create = the special permission "Open PO Working: picklists in Uniware" (Roles tab).',
+  S_SWITCH: (on: boolean) => (on ? 'Server switch: ON (creating writes into Uniware)' : 'Server switch: OFF (preview only). Turned on by the developer in the server settings (OPW_PICKLIST_ENABLED).'),
+  S_DEST: 'Picklist goes to',
+  S_MAX: 'Most POs in one picklist',
+  S_SAVE: 'Save',
+  S_SAVED: 'Saved',
+  S_RECENT: 'Last picklists',
+  S_NONE: 'No picklist created from POST_FG yet.',
+}

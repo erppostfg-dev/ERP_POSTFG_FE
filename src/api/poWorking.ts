@@ -319,3 +319,22 @@ export interface OpwUniState {
 }
 export const getOpwPackages = (uid: number, signal?: AbortSignal) => api<{ uid: number; syncAt: string | null; state: OpwUniState | null }>(E.PACKAGES_PO(uid), { signal })
 
+// ---- item 9: picklists in Uniware (2026-12-17) ----
+export type OpwPicklistDestination = 'INVOICING' | 'STAGING' | 'STAGING_TO_INVOICING'
+export interface OpwPicklistSettings { destination: OpwPicklistDestination; maxPos: number }
+export interface OpwPicklistRow {
+  uid: number; poNumber: string; channel: string; warehouse: string; saleOrderCode: string | null
+  state: 'ready' | 'needs_package' | 'picked' | 'not_allocated' | 'not_in_uniware' | 'no_code' | 'other_warehouse' | 'error'
+  reason: string | null; packages: string[]; items: string[]; units: number; made?: string; error?: string
+}
+export interface OpwPicklistPreview { enabled: boolean; warehouse: string | null; destination: OpwPicklistDestination; rows: OpwPicklistRow[]; canGo: number; units: number }
+export interface OpwPicklistRun {
+  id: number; warehouse?: string; facilityCode?: string; destination: string; status: 'running' | 'created' | 'failed'
+  poUids: number[]; lines: OpwPicklistRow[] | null; packageCodes: string[] | null; picklistCode: string | null; error: string | null
+  createdAt: string; finishedAt: string | null; byEmail?: string | null
+}
+export const getOpwPicklists = (signal?: AbortSignal) =>
+  api<{ enabled: boolean; settings: OpwPicklistSettings; destinations: OpwPicklistDestination[]; runs: OpwPicklistRun[] }>(E.PICKLISTS, { signal })
+export const previewOpwPicklist = (poUids: number[]) => send<OpwPicklistPreview>(E.PICKLIST_PREVIEW, 'POST', { poUids })
+export const createOpwPicklist = (poUids: number[]) => send<{ run: OpwPicklistRun }>(E.PICKLISTS, 'POST', { poUids })
+export const saveOpwPicklistSettings = (body: Partial<OpwPicklistSettings>) => send<OpwPicklistSettings>(E.PICKLIST_SETTINGS, 'PUT', body)

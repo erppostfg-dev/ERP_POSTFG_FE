@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, CheckCheck, Clock, Flag, PencilLine, RotateCcw, Gavel, Inbox, Boxes, IndianRupee, Info, Plane, RefreshCw, Sparkles, TrainFront, Truck, Warehouse } from 'lucide-react'
+import { AlertTriangle, CheckCheck, ClipboardList, Clock, Flag, PencilLine, RotateCcw, Gavel, Inbox, Boxes, IndianRupee, Info, Plane, RefreshCw, Sparkles, TrainFront, Truck, Warehouse } from 'lucide-react'
 import { acceptOpwRecommended, escalateOpwPo, getOpwEnginePo, getOpwEngineStatus, listOpwOpenPos, runOpwEngine, setOpwDate, type OpwDateField, type OpwEngineStatus, type OpwOpenPo, type OpwEngineLine, type OpwOpenPos, type OpwOutcome } from '../../api/poWorking'
 import { Button, Card, Drawer, PageTitle } from '../../components/ui'
 import { DataGrid, FilterPanel, SectionToolbar, applyFilters, exportRows, exportRowsExcel, inputCls, useSection, type FilterDef } from '../../components/kit'
 import { Reveal } from '../../components/shell'
-import { OPW_CLASS, OPW_CLASS_TEXT as CT, OPW_DATE_TEXT as DT, OPW_DEADLINE_LABEL, OPW_OUTCOME_TEXT as OT, OPW_SCOPE_TEXT as ST, OPW_SKU_PIVOT_TEXT as PV, OPW_FINAL_TEXT as F, OPW_OPTION_LABEL, OPW_PACK_STAGE, OPW_PACK_TEXT as PK, OPW_PO_TEXT as T, OPW_RECO_TEXT as RT, OPW_TAG, opwOptionText } from '../../constants/poWorking'
+import { OPW_CLASS, OPW_CLASS_TEXT as CT, OPW_DATE_TEXT as DT, OPW_DEADLINE_LABEL, OPW_OUTCOME_TEXT as OT, OPW_SCOPE_TEXT as ST, OPW_SKU_PIVOT_TEXT as PV, OPW_FINAL_TEXT as F, OPW_OPTION_LABEL, OPW_PACK_STAGE, OPW_PACK_TEXT as PK, OPW_PICKLIST_TEXT, OPW_PO_TEXT as T, OPW_RECO_TEXT as RT, OPW_TAG, opwOptionText } from '../../constants/poWorking'
 import { PATHS, PO_WORKING_TAB_LABEL, PO_WORKING_TAB_PARAM, PO_WORKING_TABS, type PoWorkingTab } from '../../constants/pages'
 import { errorText } from '../../lib/friendlyError'
 import { finalState, OPW_KEYS, useCanEditOpw } from '../../lib/opwFinal'
@@ -21,6 +21,7 @@ import OpwSkuShort from './OpwSkuShort'
 import OpwTransfers from './OpwTransfers'
 import OpwPlanning from './OpwPlanning'
 import OpwStock from './OpwStock'
+import { PicklistDialog } from './OpwPicklist'
 import { OpwAttention, OpwBadge as Badge, OpwChipRow, OpwEmpty, OpwHeading, OpwHelp, OpwLoading, OpwNote, OpwSummary, OpwFade, OpwTabs, type OpwTone } from './OpwUi'
 
 /*
@@ -107,6 +108,7 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
   const [sel, setSel] = useState<Row | null>(null)
   const [acting, setActing] = useState<Row | null>(null)
   const [ticked, setTicked] = useState<Set<string>>(new Set())
+  const [picking, setPicking] = useState<number[] | null>(null)
   const [bulkBusy, setBulkBusy] = useState(false)
   const [bulkNote, setBulkNote] = useState('')
   const mothers = data.warehouses.filter((w) => w.isMother && w.code).map((w) => w.code)
@@ -276,12 +278,14 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
               {bulkBusy ? F.ACCEPTING : F.ACCEPT(ticked.size)}
             </Button>
           )}
+          {ticked.size > 0 && <Button icon={<ClipboardList className="size-3.5" />} onClick={() => setPicking([...ticked].map(Number))}>{OPW_PICKLIST_TEXT.BUTTON(ticked.size)}</Button>}
           {ticked.size > 0 && <Button onClick={() => setTicked(new Set())}>Clear</Button>}
           {!data.engineRunId && <span className="text-warn">{F.NO_RUN}</span>}
           {bulkNote && <span className="text-ink-600">{bulkNote}</span>}
         </div>
       )}
 
+      {picking && <PicklistDialog uids={picking} onClose={() => setPicking(null)} onDone={() => setTicked(new Set())} />}
       {all.length === 0 ? <OpwEmpty icon={<Inbox className="size-5" />} title={T.EMPTY_TITLE} sub={T.EMPTY_SUB} /> : (
         <OpwFade dep={`${whKey}|${chKey}|${JSON.stringify(sec.filters)}`}><DataGrid<Row>
           pageSizeKey="opw-open-pos" cols={cols} rows={f} rowKey={(r) => String(r.uid)} sticky={4} onRowClick={setSel}
