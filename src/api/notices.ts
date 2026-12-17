@@ -63,3 +63,14 @@ export const takeBackNotice = (id: string) => api<MyNotices>(`${NOTICES_ENDPOINT
 /** Admin / developer: the ON / OFF switch. */
 export const noticeSettings = (signal?: AbortSignal) => api<{ enabled: boolean }>(`${NOTICES_ENDPOINT}/settings`, { signal })
 export const saveNoticeSettings = (enabled: boolean) => api<{ enabled: boolean }>(`${NOTICES_ENDPOINT}/settings`, { method: 'PUT', body: JSON.stringify({ enabled }) })
+
+/** Web Push (2026-12-16): pop-ups with POST FG closed, per browser. enabled = the server has its keys. */
+export interface NoticePushConfig { enabled: boolean; publicKey: string | null; mine: number }
+export const noticePushKey = ['notices', 'push'] as const
+export const pushConfig = (signal?: AbortSignal) => api<NoticePushConfig>(`${NOTICES_ENDPOINT}/push`, { signal })
+export const savePushSubscription = (sub: { endpoint: string; keys: { p256dh: string; auth: string } }) =>
+  api<NoticePushConfig>(`${NOTICES_ENDPOINT}/push`, { method: 'POST', body: JSON.stringify(sub) })
+export const deletePushSubscription = (endpoint: string) =>
+  api<NoticePushConfig>(`${NOTICES_ENDPOINT}/push`, { method: 'DELETE', body: JSON.stringify({ endpoint }) })
+/** A pop-up to every browser of mine (it comes even with POST FG closed). */
+export const testPush = () => api<{ sent: number }>(`${NOTICES_ENDPOINT}/push/test`, { method: 'POST', body: '{}' })

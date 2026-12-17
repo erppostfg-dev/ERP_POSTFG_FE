@@ -11,6 +11,9 @@ import { NOTICE_BELL_OUT_MS, NOTICE_INDENT, NOTICE_CARD_OUT_MS, NOTICE_POPUP_MAX
 import { NoticeHead, NoticeRow, NoticeSendForm, NoticeText } from './NoticesPanel'
 import { armNoticeSound, noticeSoundOn, playNoticeSound, setNoticeSoundOn } from '../lib/noticeSound'
 import { askLaterActive, askNotifyPermission, notifyState, personIcon, popupText, setAskLater, showSystemNotice, type NotifyState } from '../lib/browserNotify'
+import { isPushOn } from '../lib/webPush'
+import { ErrorBoundary } from './ErrorBoundary'
+import { NoticePushStrip } from './NoticePushStrip'
 import { useLeaving } from '../lib/useLeaving'
 import { PATHS, URL_PARAM } from '../constants/pages'
 import { istDateTime } from '../lib/time'
@@ -77,7 +80,7 @@ export function NotificationBell() {
     const visible = document.visibilityState === 'visible'
     const active = visible && document.hasFocus()
     const important = fresh.some((n) => n.important)
-    if (!active && notifyState() === 'granted') {
+    if (!active && notifyState() === 'granted' && !isPushOn()) {
       const silent = visible
       const popups = fresh.length > NOTICE_POPUP_MAX
         ? [showSystemNotice({ id: `many-${fresh[0].id}`, title: NT.POPUP_MANY(fresh.length), body: NT.POPUP_MANY_BODY, important, silent, icon: personIcon({ id: 0, name: 'POST FG' }), onClick: () => setOpenRef.current(true) })]
@@ -88,6 +91,8 @@ export function NotificationBell() {
         }))
       if (!visible && popups.every(Boolean)) return
     }
+    // Web Push on + hidden: the service worker's pop-up already rang (computer's sound)
+    if (isPushOn() && !visible) return
     playNoticeSound(fresh.some((n) => n.important))
   }, [nb])
   const [notify, setNotify] = useState<NotifyState>(notifyState)
@@ -244,6 +249,8 @@ export function NotificationBell() {
               )}
             </span>
           </div>
+          {/* Web Push line: its own part, a failure there hides only that line (2026-12-16) */}
+          {nb?.enabled && <ErrorBoundary scope="quiet"><NoticePushStrip onOpenBell={() => setOpenRef.current(true)} /></ErrorBoundary>}
           {sendNote && <div className="pf-tab-in border-b border-line bg-warn-soft px-4 py-1.5 text-[12px] text-ink-900">{sendNote}</div>}
           {sendBox.shown && nb && (
             <div className={sendBox.leaving ? 'pf-reveal-out' : 'pf-reveal'}>

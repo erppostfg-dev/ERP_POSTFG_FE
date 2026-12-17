@@ -13,6 +13,7 @@ import { uniwareBusy } from '../../lib/bulkUniware'
 import { BulkDocumentViewer } from './BulkDocumentViewer'
 import { BulkDocumentsSection } from './BulkDocumentsSection'
 import { lineTooSmall, lineTotal, round2, rupees, unitPrice, validDiscount } from '../../lib/bulkPrice'
+import { SO_TEXT } from '../../constants/poReview'
 import { errorText } from '../../lib/friendlyError'
 
 /*
@@ -369,6 +370,8 @@ export default function BulkOrderDrawer({ id, rights, load, teamCanUpload, teamC
             </section>
           )}
 
+          {/* 2026-12-16: a sale order cancelled in Uniware: the requester sees our team is on it */}
+          {!team && d.uniwareCancelled && <p className="rounded-md bg-warn-soft px-3 py-2 text-[12.5px] text-warn">{SO_TEXT.PORTAL_CANCELLED}</p>}
           {team && <BulkUniwareStatus d={d} canAct={!!teamCanUpload} onChanged={() => void qc.invalidateQueries({ queryKey: key })} />}
 
           {team && teamCanUpload && BULK_PROCESSABLE.includes(d.status) && BULK_PROCESS_TYPES.includes(d.type) && (
