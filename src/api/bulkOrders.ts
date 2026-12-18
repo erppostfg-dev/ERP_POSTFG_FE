@@ -147,7 +147,9 @@ export interface BulkOrderEvent {
   at: string
   note: string | null
   changes: {
-    lines?: { lineNo: number; pepCode: string; qty?: [number, number]; discountPct?: [number, number]; mrp?: [number, number]; removed?: boolean }[]
+    lines?: { lineNo: number; pepCode: string; name?: string; qty?: [number, number]; discountPct?: [number, number]; mrp?: [number, number]; removed?: boolean }[]
+    /** 2026-12-18 trimmed: why, units / value old -> new, a payment had already come in. */
+    reason?: string; units?: [number, number]; value?: [number, number]; afterPayment?: boolean; paymentStatus?: string | null
     fields?: string[]
     /** v2 1e: edited: each field old -> new, each line added / removed / changed. */
     fieldChanges?: { field: string; from: string | number | null; to: string | number | null }[]
@@ -335,6 +337,10 @@ export const getTeamBulkOrder = (id: string) => api<BulkOrderFull>(BULK_ENDPOINT
 export const getBulkProcessOptions = (id: string) => api<BulkProcessOptions>(BULK_ENDPOINT.TEAM_PROCESS_OPTIONS(id))
 export const processBulkOrder = (id: string, input: BulkProcessInput) =>
   api<BulkOrderFull>(BULK_ENDPOINT.TEAM_PROCESS(id), { method: 'POST', body: JSON.stringify(input) })
+/** 2026-12-18: lower qty / remove lines before the sale order (PO review editor). */
+export interface BulkTrimInput { lines?: { lineNo: number; qty: number }[]; removeLines?: number[]; reason: string; note?: string }
+export const trimBulkOrder = (id: string, input: BulkTrimInput) =>
+  api<BulkOrderFull>(BULK_ENDPOINT.TEAM_TRIM(id), { method: 'POST', body: JSON.stringify(input) })
 /** "Don't suggest again" on a saved address (PO review editor; hidden, never deleted). */
 export const hideBulkCustomer = (customerId: string) =>
   api<{ id: string; hidden: true }>(BULK_ENDPOINT.TEAM_CUSTOMER_HIDE(customerId), { method: 'POST', body: '{}' })

@@ -28,6 +28,12 @@ export function useCanEditOpwRules(): boolean {
   return (auth.status === 'signedIn' && auth.user.roles.some((x) => OPW_EDIT_ROLES.includes(x))) || auth.can(CAPABILITY.OPW_RULES)
 }
 
+/** May this person create picklists in Uniware? (item 9: special permission po-working:picklist, or admin / developer). */
+export function useCanPicklist(): boolean {
+  const auth = useAuth()
+  return (auth.status === 'signedIn' && auth.user.roles.some((x) => OPW_EDIT_ROLES.includes(x))) || auth.can(CAPABILITY.OPW_PICKLIST)
+}
+
 /** Decision state of a row, for the filter: one value (a flag wins over accepted / overridden). */
 export const finalState = (f: OpwFinal | null): string =>
   !f ? F.STATE.NONE : f.stale ? F.STATE.STALE : f.holdPassed ? F.STATE.HOLD_PASSED : f.isOverride ? F.STATE.OVERRIDDEN : F.STATE.ACCEPTED

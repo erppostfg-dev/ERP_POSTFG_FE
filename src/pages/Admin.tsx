@@ -17,6 +17,8 @@ import type { ColKind } from '../lib/ops'
 import { Toggle, VerifySettings } from './ops/VerifySettings'
 import { NoticeSettings } from './admin/NoticeSettings'
 import { BulkOrderSettings } from './admin/BulkOrderSettings'
+import { OpwPlanningSettings } from './admin/OpwPlanningSettings'
+import { PicklistSettingsCard } from './ops/OpwPicklist'
 import { SoActionSettings } from './admin/SoActionSettings'
 import { ReviewRulesDummy } from './SettingsDummy'
 import { EmailTab } from './admin/EmailTab'
@@ -83,6 +85,7 @@ function SettingsTab() {
         {section === 'po-intake' && <IntakeSettings />}
         {section === 'notices' && <NoticeSettings />}
         {section === 'bulk-orders' && <BulkOrderSettings />}
+        {section === 'open-po-working' && <div className="space-y-3"><OpwPlanningSettings /><PicklistSettingsCard /></div>}
         {section === 'sale-orders' && <SoActionSettings />}
       </div>
     </div>
