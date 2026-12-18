@@ -36,6 +36,14 @@ export type PepSkuItem = {
   intransitConsider: boolean
   /** Shown in the Bulk Orders portal (2026-11-24; npm run bulk:skus / Edit). */
   bulkOrderable: boolean
+  /** Shared SKU list (2026-12-17): Pre-FG's category / sub-category (read-only here) and Continue / Discontinued. */
+  category?: string | null
+  subcategory?: string | null
+  lifecycleStatus?: 'continue' | 'discontinued'
+  /** 2026-12-17: the brand the code implies when Uniware's brand differs (HYP Hyphen, DND DND, else mCaffeine); null = fine. */
+  brandCodeSays?: string | null
+  /** 2026-12-17: Uniware's own brand (reference); `brand` is the tool's, from the SKU code. */
+  uniwareBrand?: string | null
 }
 
 export function listPepSkus(signal?: AbortSignal) {
@@ -192,6 +200,18 @@ export function getMasterFormOptions(signal?: AbortSignal) {
 }
 
 const post = <T>(path: string, body: unknown) => api<T>(path, { method: 'POST', body: JSON.stringify(body) })
+export const setSkuLifecycle = (id: string, status: string) =>
+  post<{ pepCode: string; lifecycleStatus: string; changed: boolean }>(MASTERS_ENDPOINT.PEP_SKU_LIFECYCLE(id), { status })
+export interface DiscontinuedOrderRow {
+  pepCode: string; productName: string | null; brand: string | null; category: string | null; subcategory: string | null
+  pos: number; channels: number; orderedUnits: number; orderedValue: number; dispatchedUnits: number; openUnits: number; lastPoDate: string | null
+}
+export const discontinuedOrders = (from: string, to: string, signal?: AbortSignal) => {
+  const q = new URLSearchParams()
+  if (from) q.set('from', from)
+  if (to) q.set('to', to)
+  return api<{ from: string | null; to: string | null; rows: DiscontinuedOrderRow[] }>(`${MASTERS_ENDPOINT.DISCONTINUED_ORDERS}${q.size ? `?${q.toString()}` : ''}`, { signal })
+}
 export const addPepSku = (body: Record<string, unknown>) => post<{ id: string; pepCode: string }>(MASTERS_ENDPOINT.PEP_SKUS, body)
 /** 2026-11-06: not added yet; a margin request; added after ONE approval (2026-11-10, Approvals → Margin changes). */
 export const addChannelSku = (body: Record<string, unknown>) => post<{ requestId: string; channel: string }>(MASTERS_ENDPOINT.CHANNEL_SKUS, body)

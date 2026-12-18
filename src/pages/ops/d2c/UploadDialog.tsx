@@ -13,8 +13,8 @@ import { errorOf, num } from './format'
  * "Upload internal transfers" (PRD creation flow A, plan 5.1): download the template, pick a .csv, see every row's
  * errors / warnings and the transfers it makes (with the reference IDs the import would take now), then Import, which
  * is enabled only with no error at all (all or nothing). The same file is sent again on Import and checked again.
- * 2026-12-10: the new columns (Date, To, From, SKU, Qty, Priority, Remark, Separate;
- * channel always McaffeineB2C, PO number always made); a Separate SKU's order
+ * 2026-12-10: the new columns (Date, To, From, SKU, Qty, Priority, Remark, Separate, + Channel 2026-12-16;
+ * blank channel = McaffeineB2C, PO number always made); a Separate SKU's order
  * has a badge, the remark shows, problems name the upload's column (label).
  */
 
