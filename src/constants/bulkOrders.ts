@@ -53,6 +53,8 @@ export const BULK_ENDPOINT = {
   /** Step 3b (2026-11-12): warehouses + matching saved customers; create the sale order (PO review editor). */
   TEAM_PROCESS_OPTIONS: (id: string) => `/po-review/bulk-orders/${encodeURIComponent(id)}/process-options`,
   TEAM_PROCESS: (id: string) => `/po-review/bulk-orders/${encodeURIComponent(id)}/process`,
+  /** 2026-12-18: lower qty / remove lines before the sale order (PO review editor). */
+  TEAM_TRIM: (id: string) => `/po-review/bulk-orders/${encodeURIComponent(id)}/lines`,
   TEAM_CUSTOMER_HIDE: (customerId: string) => `/po-review/bulk-orders/customers/${encodeURIComponent(customerId)}/hide`,
   TEAM_PAYMENT: (id: string) => `/po-review/bulk-orders/${encodeURIComponent(id)}/payment`,
   /** Sign-in started here comes back to the portal (backend BULK_PORTAL_URL). */
@@ -119,7 +121,34 @@ export const bulkHidesMoney = (type: string): boolean => BULK_FIXED_PRICE[type a
 export const BULK_EVENT_LABEL: Record<string, string> = {
   created: 'Created', edited: 'Edited', cancelled: 'Cancelled', approved: 'Approved', rejected: 'Rejected', document_added: 'Document uploaded', payment: 'Payment',
   processed: 'Sale order created', sent_back: 'Sale order sent back', submitted: 'Submitted', tracking: 'Courier update (Uniware)', reminded: 'Reminder sent to our team',
+  trimmed: 'Lines changed by our team before placing',
 }
+
+/**
+ * 2026-12-18 (user): our team lowers qty / removes lines before the sale order (no stock, another channel first); the
+ * proforma invoice + invoice follow the sale order. Reasons = backend BULK_TRIM.REASONS; 'other' needs a note.
+ */
+export const BULK_TRIM_REASONS: { value: string; label: string }[] = [
+  { value: 'no_stock', label: 'No stock' },
+  { value: 'other_channel', label: 'Kept for another channel' },
+  { value: 'other', label: 'Other' },
+]
+export const BULK_TRIM_REASON_LABEL: Record<string, string> = Object.fromEntries(BULK_TRIM_REASONS.map((r) => [r.value, r.label]))
+export const BULK_TRIM_NOTE_MAX = 300
+export const BULK_TRIM_TEXT = {
+  START: 'Change lines',
+  HINT: 'Lower a qty or remove a line before the sale order is made (the proforma invoice and invoice follow the sale order). The requester gets a bell message.',
+  REASON: 'Reason',
+  PICK_REASON: 'Pick a reason',
+  NOTE: 'Note (required for Other)',
+  SAVE: (n: number) => `Save changes (${n})`,
+  CANCEL: 'Cancel',
+  SAVED: (po: string) => `${po}: lines changed`,
+  QTY_MAX: (n: number) => `1 to ${n}: only lower`,
+  EVENT_REASON: (why: string) => `Reason: ${why}`,
+  AFTER_PAYMENT: (from: string, to: string, diff: string) => `Changed after payment: ${from} -> ${to} (${diff} to refund / adjust). Finance was told.`,
+  AFTER_PAYMENT_NO_MONEY: 'Changed after payment: finance was told.',
+} as const
 
 /**
  * Payment check (backend BULK_PAYMENT_STATUS, 2026-11-12): only orders whose type has it ON (Settings); never blocks
