@@ -6,6 +6,7 @@ import { acceptOpwRecommended, escalateOpwPo, getOpwEnginePo, getOpwEngineStatus
 import { Button, Card, Drawer, PageTitle } from '../../components/ui'
 import { DataGrid, FilterPanel, SectionToolbar, applyFilters, exportRows, exportRowsExcel, inputCls, useSection, type FilterDef } from '../../components/kit'
 import { Reveal } from '../../components/shell'
+import { ActionBar, BarWarn, FloatingNote } from '../../components/ActionBar'
 import { OPW_CLASS, OPW_CLASS_TEXT as CT, OPW_DATE_TEXT as DT, OPW_DEADLINE_LABEL, OPW_OUTCOME_TEXT as OT, OPW_SCOPE_TEXT as ST, OPW_SKU_PIVOT_TEXT as PV, OPW_FINAL_TEXT as F, OPW_OPTION_LABEL, OPW_PACK_STAGE, OPW_PACK_TEXT as PK, OPW_PICKLIST_TEXT, OPW_PO_TEXT as T, OPW_RECO_TEXT as RT, OPW_TAG, opwOptionText } from '../../constants/poWorking'
 import { PATHS, PO_WORKING_TAB_LABEL, PO_WORKING_TAB_PARAM, PO_WORKING_TABS, type PoWorkingTab } from '../../constants/pages'
 import { errorText } from '../../lib/friendlyError'
@@ -275,18 +276,15 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
       {data.stock?.dataDay && stockAgeDays(data.stock.dataDay, today) > 1 && <OpwNote tone="crit" icon={<AlertTriangle />}>{T.STOCK_STALE(data.stock.dataDay, stockAgeDays(data.stock.dataDay, today))}</OpwNote>}
       {data.truncated && <OpwNote tone="warn" icon={<AlertTriangle />}>{T.TRUNCATED(data.rows.length)}</OpwNote>}
       {!!data.doneInUniware && <OpwNote icon={<Info />}>{T.DONE_IN_UNIWARE(data.doneInUniware)}</OpwNote>}
-      {canEdit && (ticked.size > 0 || bulkNote) && (
-        <div className="opw-hl-box flex flex-wrap items-center gap-2 rounded-[var(--radius-card)] px-3 py-2.5 text-[12.5px]">
-          {ticked.size > 0 && (
-            <Button variant="primary" icon={<CheckCheck className="size-3.5" />} disabled={bulkBusy || !data.engineRunId} onClick={() => void acceptTicked()}>
-              {bulkBusy ? F.ACCEPTING : F.ACCEPT(ticked.size)}
-            </Button>
-          )}
+      <FloatingNote text={bulkNote} onClose={() => setBulkNote('')} />
+      {canEdit && (
+        <ActionBar count={ticked.size} onClear={() => setTicked(new Set())}>
+          <Button variant="primary" icon={<CheckCheck className="size-3.5" />} disabled={bulkBusy || !data.engineRunId} onClick={() => void acceptTicked()}>
+            {bulkBusy ? F.ACCEPTING : F.ACCEPT(ticked.size)}
+          </Button>
           {ticked.size > 0 && <Button icon={<ClipboardList className="size-3.5" />} onClick={() => setPicking([...ticked].map(Number))}>{OPW_PICKLIST_TEXT.BUTTON(ticked.size)}</Button>}
-          {ticked.size > 0 && <Button onClick={() => setTicked(new Set())}>Clear</Button>}
-          {!data.engineRunId && <span className="text-warn">{F.NO_RUN}</span>}
-          {bulkNote && <span className="text-ink-600">{bulkNote}</span>}
-        </div>
+          {!data.engineRunId && <BarWarn>{F.NO_RUN}</BarWarn>}
+        </ActionBar>
       )}
 
       {picking && <PicklistDialog uids={picking} onClose={() => setPicking(null)} onDone={() => setTicked(new Set())} />}

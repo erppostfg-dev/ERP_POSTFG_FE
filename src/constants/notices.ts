@@ -23,6 +23,9 @@ export const NOTICE_ASK_LATER_KEY = 'postfg:notify-ask-later'
 export const NOTICE_ASK_LATER_MS = 24 * 3_600_000
 /** At most this many system pop-ups at once; more new notices = one "n new notices" pop-up. */
 export const NOTICE_POPUP_MAX = 3
+/** Web Push (2026-12-16): turned on in this browser (localStorage) + the service worker file next to index.html (public/). */
+export const NOTICE_PUSH_KEY = 'postfg:notice-push'
+export const NOTICE_PUSH_SW = 'notice-sw.js'
 /** Picker keys: 'everyone', 'role:<key>', 'team:<key>', 'user:<id>'. */
 export const NOTICE_PICK = { EVERYONE: 'everyone', ROLE: 'role:', TEAM: 'team:', USER: 'user:' } as const
 
@@ -107,6 +110,15 @@ export const NOTICES_TEXT = {
   POPUP_TITLE: (from: string, group: string | null, important: boolean) => `${important ? 'Important · ' : ''}${from}${group ? ` → ${group}` : ''}`,
   POPUP_MENTIONED: '@ mentioned you ·',
   POPUP_MANY: (n: number) => `${n} new notices in POST FG`,
+  /** Web Push strip in the bell (2026-12-16). */
+  PUSH_OFF: 'Get pop-ups even when POST FG is closed (Chrome / Edge open)',
+  PUSH_ON: 'Pop-ups when POST FG is closed: on in this browser',
+  PUSH_BLOCKED: 'Pop-ups are blocked for this site: allow Notifications from the lock icon left of the address bar',
+  PUSH_TURN_ON: 'Turn on',
+  PUSH_TURN_OFF: 'Turn off',
+  PUSH_TEST: 'Test',
+  PUSH_TEST_SENT: (n: number) => (n ? 'Sent: close POST FG to see it come' : 'No browser of yours is on'),
+  PUSH_FAILED: 'Could not turn it on: try again',
   POPUP_MANY_BODY: 'Open the bell to read them.',
   SOUND_ON: 'Sound on (click to mute)',
   SOUND_OFF: 'Sound off (click to turn on)',

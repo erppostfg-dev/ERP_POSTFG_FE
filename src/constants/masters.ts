@@ -2,6 +2,10 @@
 
 export const MASTERS_ENDPOINT = {
   PEP_SKUS: '/masters/pep-skus',
+  /** POST { status } (2026-12-17): Continue / Discontinued on the shared SKU list. */
+  PEP_SKU_LIFECYCLE: (id: string) => `/masters/pep-skus/${encodeURIComponent(id)}/lifecycle`,
+  /** GET ?from=&to= (2026-12-17): discontinued SKUs on channel POs. */
+  DISCONTINUED_ORDERS: '/masters/pep-skus/discontinued-orders',
   CHANNEL_SKUS: '/masters/channel-skus',
   CHANNEL_CUSTOMERS: '/masters/channel-customers',
   PEP_WAREHOUSES: '/masters/warehouses/pep',
@@ -252,3 +256,16 @@ export const BULK_TEXT = {
   SHEET_HOW: 'How to fill',
   SHEET_LISTS: 'Lists',
 } as const
+
+/** Continue / Discontinued (owner, 2026-12-17): a label on the shared SKU list, set from either ERP. */
+export const SKU_LIFECYCLE = { CONTINUE: 'continue', DISCONTINUED: 'discontinued' } as const
+export const LIFECYCLE_TEXT = {
+  LABEL: { continue: 'Continue', discontinued: 'Discontinued' } as Record<string, string>,
+  EFFECT: 'A label only: POs, inwarding and transfers keep working (switching the SKU off is what blocks them). Both ERPs see it; the change is in the SKU history.',
+  REPORT_SUB: 'Channel POs (not D2C transfers, not cancelled) of every SKU marked Discontinued, by PO date',
+  REPORT_EMPTY: 'No discontinued SKU on a channel PO in these dates.',
+  CATEGORY_OWNER: 'Category and sub-category come from Pre-FG (change them there)',
+  BRAND_OK: 'Matches',
+  BRAND_BAD: (says: string) => `Uniware differs (code: ${says})`,
+  BRAND_HINT: 'The tools use the brand from the SKU code (HYP… = Hyphen, DND… = DND, any other code = mCaffeine). Uniware has a different brand: fix it in the Uniware Item Master.',
+}

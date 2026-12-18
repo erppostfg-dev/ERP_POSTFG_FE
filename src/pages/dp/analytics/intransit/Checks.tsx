@@ -2,13 +2,14 @@ import { FileText } from 'lucide-react'
 import { Badge, Button, Td, Th } from '../../../../components/ui'
 import type { DashDayB2b, DashDayB2c } from '../../../../api/intransit'
 import { DASH_ISSUE_SHEETS, DASH_TEXT, QC_PORTAL_NAME, QC_PORTAL_STATUS_TEXT, type DashScope } from '../../../../constants/intransit'
-import { dayLabel, type OpenCsv } from '../shared'
+import { PA_KIND_COLOR } from '../../../../constants/planningAnalytics'
+import { dayLabel, type OpenCsv } from '../../intransit/shared'
 import { n } from './format'
 import { Block, Note } from './parts'
 import { sheetName, type Dashboard } from './useDashboard'
 
 /*
- * Issues (2026-12-13, plan v2): the shown builds' issue sheets with their row counts (sheetRows), opened in the table
+ * Checks (moved from the In-transit Dashboard's Issues to Planning Analytics' Overview 2026-12-16; first 2026-12-13): the shown builds' issue sheets with their row counts (sheetRows), opened in the table
  * viewer (B2C always; B2B only when the build saved that sheet - new builds), the inputs that were not the day's own
  * copy, the portal robots (B2B) and the builds' warnings.
  */
@@ -51,7 +52,7 @@ function B2cIssues({ b2c, openCsv }: { b2c: DashDayB2c; openCsv: OpenCsv }) {
   const earlier = b2c.inputsEarlier ?? []
   const fetched = b2c.fetchedErrors ?? []
   return (
-    <Block title="B2C" sub={`report #${shown.runId} of ${dayLabel(shown.day)}`}>
+    <Block title="B2C" color={PA_KIND_COLOR.b2c} sub={`report #${shown.runId} of ${dayLabel(shown.day)}`}>
       <IssueTable sheets={DASH_ISSUE_SHEETS.b2c} rows={b2c.sheetRows ?? {}} canOpen={() => true}
         onOpen={(s) => openCsv({ kind: 'sheet', runId: shown.runId, name: s }, `B2C report #${shown.runId}`)} />
       <div>
@@ -75,7 +76,7 @@ function B2bIssues({ b2b, openCsv }: { b2b: DashDayB2b; openCsv: OpenCsv }) {
   const stale = (b2b.inputsUsed ?? []).filter((u) => u.from === 'earlier' || u.from === 'missing')
   const portals = b2b.portals ?? []
   return (
-    <Block title="B2B (quick-commerce)" sub={`report #${shown.runId} of ${dayLabel(shown.day)}`}>
+    <Block title="B2B (quick-commerce)" color={PA_KIND_COLOR.b2b} sub={`report #${shown.runId} of ${dayLabel(shown.day)}`}>
       <IssueTable sheets={DASH_ISSUE_SHEETS.b2b} rows={b2b.sheetRows ?? {}} canOpen={(s) => saved.has(s)}
         onOpen={(s) => openCsv({ kind: 'sheet', runId: shown.runId, name: s }, `B2B report #${shown.runId}`)} />
       <div>
@@ -102,7 +103,7 @@ function B2bIssues({ b2b, openCsv }: { b2b: DashDayB2b; openCsv: OpenCsv }) {
   )
 }
 
-export default function IssuesPanel({ scope, dash, openCsv }: { scope: DashScope; dash: Dashboard; openCsv: OpenCsv }) {
+export default function Checks({ scope, dash, openCsv }: { scope: DashScope; dash: Dashboard; openCsv: OpenCsv }) {
   const day = dash.day.data
   if (!day) return null
   return (

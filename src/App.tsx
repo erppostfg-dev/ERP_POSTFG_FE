@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ComponentType, ReactNode } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { BadgeCheck, ChevronDown, MessagesSquare, UsersRound, ChevronsLeft, ChevronsRight, Database, LineChart, LogOut, Search, Truck } from 'lucide-react'
+import { BadgeCheck, ChevronDown, MessagesSquare, UsersRound, ChevronsLeft, ChevronsRight, Database, LineChart, LogOut, RotateCcw, Search, Truck } from 'lucide-react'
 import Analytics from './pages/Analytics'
 import Masters from './pages/Masters'
 import Approvals from './pages/Approvals'
@@ -17,8 +17,12 @@ import D2cTransfers from './pages/ops/D2cTransfers'
 import AmazonInbound from './pages/ops/AmazonInbound'
 import InventoryCalc from './pages/dp/InventoryCalc'
 import DrrAging from './pages/dp/DrrAging'
-import DPAnalytics from './pages/dp/DPAnalytics'
+import PlanningAnalytics from './pages/dp/analytics/PlanningAnalytics'
 import IntransitStock from './pages/dp/IntransitStock'
+import RepunchAnalytics from './pages/repunch/RepunchAnalytics'
+import RepunchExplorer from './pages/repunch/RepunchExplorer'
+import RepunchEngine from './pages/repunch/RepunchEngine'
+import RepunchRuns from './pages/repunch/RepunchRuns'
 import { countPendingApprovals } from './api/approvals'
 import { APPROVALS_BADGE_REFRESH_MS } from './constants/poReview'
 import { useAuth, type User } from './auth/AuthContext'
@@ -45,6 +49,7 @@ const GROUP_ICONS: Record<string, ComponentType<{ className?: string }>> = {
   [PATHS.MASTERS]: Database,
   [PATHS.OPERATIONS]: Truck,
   [PATHS.PLANNING]: LineChart,
+  [PATHS.D2C_REPUNCH]: RotateCcw,
   [PATHS.APPROVALS]: BadgeCheck,
   [PATHS.ADMIN]: UsersRound,
   [PATHS.FEEDBACK]: MessagesSquare,
@@ -63,7 +68,7 @@ export default function App() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const auth = useAuth()
-  const [open, setOpen] = useState<Record<string, boolean>>({ [PATHS.MASTERS]: false, [PATHS.OPERATIONS]: true, [PATHS.PLANNING]: true, [PATHS.APPROVALS]: false })
+  const [open, setOpen] = useState<Record<string, boolean>>({ [PATHS.MASTERS]: false, [PATHS.OPERATIONS]: true, [PATHS.PLANNING]: true, [PATHS.D2C_REPUNCH]: true, [PATHS.APPROVALS]: false })
   // collapsed = the person's saved choice; a RAIL_PAGES page (PO Overview) opens with the rail unless the person
   // expanded it there (openHere, reset on every page switch); peek = the rail is hovered, so it shows wide over the
   // page. Width changes animate (duration-300).
@@ -115,7 +120,12 @@ export default function App() {
     [PATHS.INVENTORY, <InventoryCalc />],
     [PATHS.INTRANSIT_STOCK, <IntransitStock />],
     [PATHS.DRR_AGING, <DrrAging />],
-    [PATHS.PLANNING_ANALYTICS, <DPAnalytics />],
+    [PATHS.PLANNING_ANALYTICS, <PlanningAnalytics />],
+    [PATHS.REPUNCH_ANALYTICS, <RepunchAnalytics />],
+    [PATHS.REPUNCH_EXPLORER, <RepunchExplorer />],
+    [PATHS.REPUNCH_ENGINE, <RepunchEngine />],
+    [PATHS.REPUNCH_RAPID, <RepunchEngine mode="rapid" />],
+    [PATHS.REPUNCH_RUNS, <RepunchRuns />],
     [PATHS.APPROVALS, <Approvals />],
     [PATHS.ADMIN, <Admin />],
     [PATHS.FEEDBACK, <Feedback />],
@@ -248,7 +258,7 @@ export default function App() {
           </div>
         </header>
 
-        <main className={`min-w-0 flex-1 overflow-y-auto p-5 lg:p-6 ${dummy ? 'dummy-data bg-canvas' : ''}`}>
+        <main className={`min-w-0 flex-1 overflow-y-auto p-5 [scrollbar-gutter:stable] lg:p-6 ${dummy ? 'dummy-data bg-canvas' : ''}`}>
           <div className="mx-auto max-w-[1440px]">
             {dummy && <DummyDataStrip />}
             {/* Every page opened so far stays mounted; only the current one is shown. */}

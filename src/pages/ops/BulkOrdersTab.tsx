@@ -12,6 +12,7 @@ import { PATHS, URL_PARAM } from '../../constants/pages'
 import { rupees } from '../../lib/bulkPrice'
 import { downloadExcel } from '../../lib/excelExport'
 import { oneOf, useUrlParam } from '../../lib/urlState'
+import { SO_TEXT } from '../../constants/poReview'
 import BulkOrderDrawer from '../bulk/BulkOrderDrawer'
 
 /*
@@ -167,7 +168,7 @@ export function BulkOrdersTab({ onCount, canEdit }: { onCount: (n: number) => vo
                       <td className="px-3 py-2.5">{o.priority === 'Fast-track' ? <Badge tone="warn">{o.priority}</Badge> : o.priority}</td>
                       <td className="px-3 py-2.5 tnum">{o.totalUnits} {BULK_TEXT.TOTAL_UNITS}<div className="text-[11px] text-ink-600">{o.lineCount} SKU{o.lineCount === 1 ? '' : 's'}</div></td>
                       <td className="px-3 py-2.5 text-right tnum">{rupees(o.totalValue)}</td>
-                      <td className="px-3 py-2.5"><Badge tone={BULK_STATUS_TONE[o.status] ?? 'neutral'}>{BULK_STATUS_LABEL[o.status] ?? o.status}</Badge></td>
+                      <td className="px-3 py-2.5"><Badge tone={BULK_STATUS_TONE[o.status] ?? 'neutral'}>{BULK_STATUS_LABEL[o.status] ?? o.status}</Badge>{o.uniwareCancelled && <span className="ml-1.5"><Badge tone="crit">{SO_TEXT.UNIWARE_CANCELLED}</Badge></span>}</td>
                       <td className="px-3 py-2.5">{o.payment ? <Badge tone={BULK_PAYMENT_TONE[o.payment.status] ?? 'neutral'}>{BULK_PAYMENT_LABEL[o.payment.status] ?? o.payment.status}</Badge> : <span className="text-ink-400">–</span>}</td>
                       <td className="px-3 py-2.5">{o.decidedBy ? <><div>{o.decidedBy.name}</div><div className="text-[11px] text-ink-600">{o.decidedAt && when(o.decidedAt)}</div></> : '–'}</td>
                       <td className="px-3 py-2.5 text-ink-400"><ChevronRight className="size-4" /></td>

@@ -35,5 +35,6 @@ export const dayLabel = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateSt
 export const rangeLabel = (from: string, to: string) => (from === to ? dayLabel(from) : `${dayLabel(from)} – ${dayLabel(to)}`)
 
 // ---- table -------------------------------------------------------------------------------------------------------
-export type Col<T> = { label: string; get: (r: T) => string | number | null; kind?: 'text' | 'mono' | 'num' | 'money' | 'status'; render?: (r: T) => ReactNode }
+/** dot = a CSS colour shown as a small dot before the header (a column with a colour in the page's charts). */
+export type Col<T> = { label: string; get: (r: T) => string | number | null; kind?: 'text' | 'mono' | 'num' | 'money' | 'status'; render?: (r: T) => ReactNode; dot?: string }
 export const statusTone = (s: string) => (s === 'Continued' ? 'ok' : s === 'Discontinued' ? 'crit' : 'neutral')

@@ -9,11 +9,12 @@ import { useEffect, useState } from 'react'
  */
 
 export type VizColor = 'blue' | 'orange' | 'aqua' | 'yellow' | 'violet' | 'pink' | 'green' | 'grey'
-export interface Slice { key: string; label: string; value: number; other?: boolean; color?: VizColor }
+/** fill = any CSS colour (a page's own token, e.g. var(--pa-soh)); wins over color. */
+export interface Slice { key: string; label: string; value: number; other?: boolean; color?: VizColor; fill?: string }
 
 /** Default order for a plain share ring (checked: neighbours stay apart, also for colour-blind eyes). */
 const SERIES: VizColor[] = ['blue', 'orange', 'aqua', 'yellow', 'violet']
-const colorOf = (s: Slice, i: number) => `var(--color-viz-${s.other ? 'grey' : s.color ?? SERIES[i % SERIES.length]})`
+const colorOf = (s: Slice, i: number) => (!s.other && s.fill) || `var(--color-viz-${s.other ? 'grey' : s.color ?? SERIES[i % SERIES.length]})`
 
 const SIZE = 120
 const R = 48

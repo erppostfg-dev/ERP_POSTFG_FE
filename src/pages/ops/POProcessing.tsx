@@ -4,25 +4,25 @@ import { OutsideBadge, OutsideBulkBar, OutsideStrip } from './UniwareOutside'
 import { useOutsideGuard } from './useOutsideGuard'
 import { inUniwareOf, outsideFilterDef } from '../../lib/uniwareOutside'
 import { useChannelOptions } from '../../lib/channels'
-import { AlertTriangle, ArrowRight, Eye, FileUp, Webhook, Zap, Mail } from 'lucide-react'
+import { AlertTriangle, ArrowRight, FileUp, Webhook, Zap, Mail } from 'lucide-react'
 import { Badge, PageTitle, PillToggle, SubTabs } from '../../components/ui'
 import { DataGrid, DownloadMenu, FilterChips, FilterPanel, ColumnSort, SectionToolbar, exportRows, exportRowsExcel, useSection, type DownloadItem, type FilterDef } from '../../components/kit'
 import { Reveal } from '../../components/shell'
+import { ActionBar, BarWarn, FloatingNote } from '../../components/ActionBar'
 import type { ColKind } from '../../lib/ops'
 import { DATE_SORT_KEY, SORT_FILTER_KEY, orderRows } from '../../lib/listOrder'
 import { istDateTime, istDay } from '../../lib/time'
 import { InReview } from './POReview'
 import { FileCell, SourceCell } from './SourceCells'
-import { UniwareCreatePreview } from './UniwareCreatePreview'
 import { UniwareCell, ageTone, daysWaiting, downloadCombinedCsv, downloadOneCsv, stateOf, type Handoff } from './UniwareHandoff'
-import { createInUniware, getLineItems, markUniwareUploaded, previewUniwareCreate, uniwareCreateStates, type UniwareCreateState, type UniwarePreviewItem } from '../../api/poReview'
-import { LINE_ITEMS, LINE_ITEMS_TEXT, UNIWARE_CREATE_STATUS, UNIWARE_CREATE_TEXT, UNIWARE_PREVIEW_TEXT, UNIWARE_STATE, UNIWARE_STATE_LABEL, UNIWARE_TEXT } from '../../constants/poReview'
+import { createInUniware, getLineItems, markUniwareUploaded, uniwareCreateStates, type UniwareCreateState } from '../../api/poReview'
+import { LINE_ITEMS, LINE_ITEMS_TEXT, UNIWARE_CREATE_STATUS, UNIWARE_CREATE_TEXT, UNIWARE_STATE, UNIWARE_STATE_LABEL, UNIWARE_TEXT } from '../../constants/poReview'
 import { downloadLineItemsCsv, downloadLineItemsExcel } from '../../lib/lineItemsExport'
 import { useAuth } from '../../auth/AuthContext'
 import { ACCESS } from '../../constants/auth'
 import { PATHS, URL_PARAM } from '../../constants/pages'
 import { oneOf, useUrlParam } from '../../lib/urlState'
-import { Check, Download as DownloadIcon, Upload as UploadIcon, X as XIcon } from 'lucide-react'
+import { Check, Download as DownloadIcon, Upload as UploadIcon } from 'lucide-react'
 import { type PoReviewItem } from '../../api/poReview'
 import { useReviewList } from '../../lib/useReviewList'
 import { LIST_FILTER, LIST_PAGE_SIZE, LIST_SORT, PO_STATUS, PROCESSED_FILTER, PROCESSED_WINDOW, type ProcessedWindow, REVIEW_LIVE, SOURCE_LABELS } from '../../constants/poReview'
@@ -34,18 +34,22 @@ import { VERIFY_STATE, VERIFY_TEXT, VERIFY_UPLOAD, type VerifyState } from '../.
 import { chunks, matchVerified, type VerifyMatch } from '../../lib/verifyUpload'
 import { sheetTables } from '../../lib/fileTables'
 import { VerifyPanel } from './VerifyPanel'
+import { RepunchPanel } from './RepunchPanel'
 import { ManualUpload } from './ManualUpload'
 import { PoIssues } from './PoIssues'
 import { PO_ISSUES_TEXT } from '../../constants/poIssues'
 import { PriceDifferences } from './PriceDifferences'
 import { PRICE_DIFF_TEXT } from '../../constants/priceDifferences'
 import { RejectedFailed } from './RejectedFailed'
-import { ENDED_TEXT } from '../../constants/poReview'
+import { ENDED_TEXT, REPUNCH_TEXT, SO_TEXT } from '../../constants/poReview'
+import { SO_CHIP, SO_CHIP_BTN, SO_TICK_BTN, canDecideSo, soButtonLabel, soWaiting, useSoSettings } from '../../lib/soActions'
+import { soCancelledByHand, type SoRecord } from '../../api/poReview'
 import { useQuery } from '@tanstack/react-query'
 import { BulkOrdersTab } from './BulkOrdersTab'
 import { listTeamBulkOrders } from '../../api/bulkOrders'
 import { BULK_TEXT, BULK_TYPES } from '../../constants/bulkOrders'
 import { errorText } from '../../lib/friendlyError'
+import { CheckCheck, RotateCcw } from 'lucide-react'
 
 // PO issues (2026-10-29): moved here from Users & Roles, for everyone who can open this page
 // Price differences (2026-10-30): lines kept at our price, to tell the channel
@@ -112,6 +116,11 @@ type ProcessedRow = {
   verify?: VerifyStateItem; check: string
   /** 2026-11-25: already in Uniware under another code (punched outside POST_FG); inUniware Yes / No for the filter. */
   outside: OutsideFinding | null; inUniware: string
+  /** A re-punch of the sale order waiting for approval (submission id), else null (2026-11-03). */
+  repunchPending: string | null
+  /** 2026-12-16: cancel / re-punch record + Uniware says the current code is CANCELLED. */
+  soAction: SoRecord | null
+  uniwareCancelled: { code: string; seenAt: string | null } | null
 }
 
 const PCOLS: [string, keyof ProcessedRow, ColKind][] = [
@@ -137,7 +146,7 @@ const toRow = (r: PoReviewItem): ProcessedRow => ({
   handoff: handoffOf(r), uniware: UNIWARE_STATE_LABEL[stateOf(handoffOf(r))], waitingDays: daysWaiting(handoffOf(r)),
   id: r.uploadId, poNumber: r.poNumber ?? '', channel: r.channel ?? '', brand: r.brand ?? '', poDate: r.poDate ?? '', processedAt: istDateTime(r.completedAt), processedIso: r.completedAt ?? '',
   lines: r.lines, units: r.units, value: r.poValue, saleOrder: r.saleOrderCode ?? '', source: SOURCE_LABELS[r.source] ?? r.source, file: r.fileName, sourceKey: r.source, subject: r.subject,
-  check: '',
+  check: '', repunchPending: r.repunchPending ?? null, soAction: r.soAction ?? null, uniwareCancelled: r.uniwareCancelled ?? null,
   outside: r.uniwareOutside ?? null, inUniware: inUniwareOf(r.uniwareOutside),
 })
 
@@ -156,6 +165,7 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
   // Verification (2026-10-22): states of the loaded POs; `required` false = the check is switched off on the server.
   // 2026-11-03: they come with the Processed list itself (item.verify), no separate GET /po-verify?uploadIds=<all>.
   const [verifyOpen, setVerifyOpen] = useState<string | null>(null)
+  const [repunchOpen, setRepunchOpen] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
   // 2026-12-09: a window of days from the server (PROCESSED_WINDOW; ?window=), widened to an older PO Date filter;
   // whole list once, then a live change fetches only the POs that changed (useReviewList, newest first)
@@ -182,6 +192,8 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
   const [note, setNote] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null)
   const [bulkBusy, setBulkBusy] = useState(false)
   const done = (text: string) => { setNote({ tone: 'ok', text }); setReload((n) => n + 1) }
+  const auth = useAuth()
+  const mayDecideSo = canDecideSo('user' in auth ? auth.user : undefined)
   const fail = (text: string) => setNote({ tone: 'err', text })
   const rows = useMemo(() => baseRows.map((r) => {
     const v = verify.items.get(r.id)
@@ -299,19 +311,6 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
     return !!c && (c.status === UNIWARE_CREATE_STATUS.QUEUED || c.status === UNIWARE_CREATE_STATUS.CREATING)
   }
   const creatable = picked.filter((r) => stateOf(r.handoff) !== UNIWARE_STATE.UPLOADED && !toVerify(r) && !isWorking(r))
-  // Preview (2026-11-09): any ticked PO not in Uniware yet; the answer says per PO what would be sent or why not
-  const [preview, setPreview] = useState<{ createEnabled: boolean; items: UniwarePreviewItem[] } | null>(null)
-  const previewable = picked.filter((r) => stateOf(r.handoff) !== UNIWARE_STATE.UPLOADED)
-  const runPreview = async () => {
-    setBulkBusy(true)
-    try {
-      setPreview(await previewUniwareCreate(previewable.map((x) => x.id)))
-    } catch (e) {
-      fail(errorText(e))
-    } finally {
-      setBulkBusy(false)
-    }
-  }
   const runCreate = async () => {
     setConfirmCreate(false)
     setBulkBusy(true)
@@ -350,7 +349,7 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
   // Header Newest / Oldest + Sort by channel (Filters panel): the table, the downloads and the line items follow this order.
   const ordered = useMemo(() => orderRows(s.filtered, s.filters, { poDate: (r) => r.poDate, processedAt: (r) => r.processedIso }), [s.filtered, s.filters])
   const linePos = picked.length ? picked : ordered
-  const tooManyLines = linePos.length > LINE_ITEMS.MAX
+  const tooManyLines = linePos.length > LINE_ITEMS.ALL_MAX
   const downloadLines = async (kind: 'csv' | 'excel') => {
     setBulkBusy(true)
     try {
@@ -364,7 +363,7 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
       setBulkBusy(false)
     }
   }
-  const linesHint = tooManyLines ? T.TOO_MANY(LINE_ITEMS.MAX, linePos.length, picked.length > 0) : T.HINT
+  const linesHint = tooManyLines ? T.TOO_MANY(LINE_ITEMS.ALL_MAX, linePos.length, picked.length > 0) : T.HINT
   const linesGroup = T.GROUP_LINES(linePos.length, picked.length > 0)
   const tableRows = linePos
   const downloadItems: DownloadItem[] = [
@@ -388,8 +387,9 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
           <DownloadMenu busy={bulkBusy}
             label={T.POS_BUTTON(tableRows.length)} title={T.POS_HINT} items={downloadItems} />
         }
-        primary={canEdit && (picked.length > 0 || verify.required) ? (
-          <span className="pf-tab-in inline-flex flex-wrap gap-2">
+        selectedCount={picked.length} onClearSelection={() => { setSelected(new Set()); setConfirmCreate(false) }} selectionAt="left"
+        primary={canEdit && verify.required ? (
+          <span className="inline-flex flex-wrap gap-2">
             {verify.required && (
               <>
                 <input ref={fileInput} type="file" accept={VERIFY_UPLOAD.ACCEPT} className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void readVerified(f) }} />
@@ -399,60 +399,20 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
                 </button>
               </>
             )}
-            {picked.length > 0 && <button onClick={() => void bulk('csv')} disabled={bulkBusy || unverifiedPicked > 0} title={unverifiedPicked ? VERIFY_TEXT.BLOCKED(unverifiedPicked) : undefined} className="pf-press inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] bg-primary px-3 text-[13px] font-semibold text-white hover:opacity-90 disabled:opacity-60">
-              <DownloadIcon className="size-4" />{UNIWARE_TEXT.BULK_DOWNLOAD(picked.length)}
-            </button>}
-            {previewable.length > 0 && (
-              <button onClick={() => void runPreview()} disabled={bulkBusy || previewable.length > UNIWARE_CREATE_TEXT.MAX}
-                title={previewable.length > UNIWARE_CREATE_TEXT.MAX ? UNIWARE_CREATE_TEXT.TOO_MANY(UNIWARE_CREATE_TEXT.MAX) : UNIWARE_PREVIEW_TEXT.BUTTON_HINT}
-                className="pf-press inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-line px-3 text-[13px] font-semibold text-ink-900 hover:bg-alt disabled:opacity-60">
-                <Eye className="size-4" />{UNIWARE_PREVIEW_TEXT.BUTTON(previewable.length)}
-              </button>
-            )}
-            {creates.enabled && creatable.length > 0 && (
-              <button onClick={() => setConfirmCreate(true)} disabled={bulkBusy || creatable.length > UNIWARE_CREATE_TEXT.MAX}
-                title={creatable.length > UNIWARE_CREATE_TEXT.MAX ? UNIWARE_CREATE_TEXT.TOO_MANY(UNIWARE_CREATE_TEXT.MAX) : UNIWARE_CREATE_TEXT.BUTTON_HINT}
-                className="pf-press inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-primary px-3 text-[13px] font-semibold text-primary hover:bg-primary/10 disabled:opacity-60">
-                <UploadIcon className="size-4" />{UNIWARE_CREATE_TEXT.BUTTON(creatable.length)}
-              </button>
-            )}
-            {markable.length > 0 && (
-              <button onClick={() => void bulk('mark')} disabled={bulkBusy} className="pf-press inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] bg-ok px-3 text-[13px] font-semibold text-white hover:opacity-90 disabled:opacity-60">
-                <UploadIcon className="size-4" />{UNIWARE_TEXT.BULK_MARK(markable.length)}
-              </button>
-            )}
           </span>
         ) : undefined}
-        selectedCount={picked.length} onClearSelection={() => setSelected(new Set())} />
+      />
       <Reveal open={s.open}><FilterPanel defs={defs} value={s.filters} onApply={s.setFilters} onClose={() => s.setOpen(false)} /></Reveal>
-      <OutsideStrip kind="processed" filters={s.filters} setFilters={s.setFilters} canEdit={canEdit} liveTick={liveTick} />
       {outsideGuard.dialog}
-      <OutsideBulkBar findings={picked.flatMap((r) => (r.outside ? [r.outside] : []))} canEdit={canEdit} onDone={(m) => { setSelected(new Set()); done(m) }} />
       {!s.open && <FilterChips defs={defs} value={s.filters} onChange={s.setFilters} />}
       {/* What still has to go to Uniware: click to show only those. */}
-      {(pending > 0 || waiting > 0 || toVerifyCount > 0) && (
+      {(
         <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
           {toVerifyCount > 0 && <button onClick={() => s.setFilters({ ...s.filters, check: [VERIFY_TEXT.TO_VERIFY] })} className="pf-press rounded-full bg-crit-soft px-3 py-1 font-semibold text-crit hover:opacity-90">{VERIFY_TEXT.TO_VERIFY_CHIP(toVerifyCount)}</button>}
           {pending > 0 && <button onClick={() => s.setFilters({ ...s.filters, uniware: [UNIWARE_STATE_LABEL.pending] })} className="pf-press rounded-full bg-warn-soft px-3 py-1 font-semibold text-warn hover:opacity-90">{pending} not downloaded</button>}
           {waiting > 0 && <button onClick={() => s.setFilters({ ...s.filters, uniware: [UNIWARE_STATE_LABEL.downloaded] })} className="pf-press rounded-full bg-info-soft px-3 py-1 font-semibold text-info hover:opacity-90">{waiting} downloaded, not in Uniware</button>}
+          <OutsideStrip compact kind="processed" filters={s.filters} setFilters={s.setFilters} canEdit={canEdit} liveTick={liveTick} />
           <span className="text-ink-400">These stay here until they are marked uploaded; then they show in PO Overview.</span>
-        </div>
-      )}
-      {picked.length > LINE_ITEMS.MAX && (
-        <div className="pf-tab-in flex items-center gap-2 rounded-[var(--radius)] bg-warn-soft px-3 py-2 text-[12.5px] text-warn"><AlertTriangle className="size-4" />{T.TOO_MANY(LINE_ITEMS.MAX, picked.length, true)}</div>
-      )}
-      {canEdit && unverifiedPicked > 0 && (
-        <div className="pf-tab-in flex items-center gap-2 rounded-[var(--radius)] bg-warn-soft px-3 py-2 text-[12.5px] text-warn"><AlertTriangle className="size-4" />{VERIFY_TEXT.BLOCKED(unverifiedPicked)}</div>
-      )}
-      {preview && <UniwareCreatePreview items={preview.items} createEnabled={preview.createEnabled} onClose={() => setPreview(null)} />}
-      {confirmCreate && creatable.length > 0 && (
-        <div className="pf-tab-in space-y-2 rounded-[var(--radius)] border border-warn/50 bg-warn-soft px-3 py-2.5 text-[12.5px] text-ink-900">
-          <div className="font-semibold">{UNIWARE_CREATE_TEXT.CONFIRM_TITLE(creatable.length)}</div>
-          <div className="text-ink-600">{UNIWARE_CREATE_TEXT.CONFIRM_BODY}</div>
-          <div className="flex gap-2">
-            <button onClick={() => void runCreate()} disabled={bulkBusy} className="pf-press inline-flex h-8 items-center gap-1.5 rounded-[var(--radius)] bg-primary px-3 text-[12.5px] font-semibold text-white hover:opacity-90 disabled:opacity-50"><UploadIcon className="size-4" />{UNIWARE_CREATE_TEXT.CONFIRM}</button>
-            <button onClick={() => setConfirmCreate(false)} className="rounded-[var(--radius)] px-3 text-[12.5px] text-ink-600 hover:bg-alt">{UNIWARE_CREATE_TEXT.CANCEL}</button>
-          </div>
         </div>
       )}
       {verifying && <div className="pf-tab-in rounded-[var(--radius)] bg-alt px-3 py-2 text-[12.5px] text-ink-600">{verifying}</div>}
@@ -472,12 +432,38 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
           </div>
         </div>
       )}
-      {note && (
-        <div className={`pf-tab-in flex items-start gap-2 rounded-[var(--radius)] px-3 py-2 text-[12.5px] ${note.tone === 'ok' ? 'bg-ok-soft text-ok' : 'bg-crit-soft text-crit'}`}>
-          {note.tone === 'ok' ? <Check className="mt-0.5 size-4 shrink-0" /> : <AlertTriangle className="mt-0.5 size-4 shrink-0" />}
-          <span className="flex-1">{note.text}</span>
-          <button onClick={() => setNote(null)}><XIcon className="size-4" /></button>
-        </div>
+      <FloatingNote text={note?.text} tone={note?.tone === 'ok' ? 'ok' : 'crit'} onClose={() => setNote(null)} />
+      {canEdit && (
+        <ActionBar count={picked.length} showCount={false} onClear={() => { setSelected(new Set()); setConfirmCreate(false) }}>
+          {confirmCreate && creatable.length > 0 ? (
+            <>
+              <span className="font-semibold text-ink-900">{UNIWARE_CREATE_TEXT.CONFIRM_TITLE(creatable.length)}</span>
+              <span className="max-w-[460px] truncate text-ink-600" title={UNIWARE_CREATE_TEXT.CONFIRM_BODY}>{UNIWARE_CREATE_TEXT.CONFIRM_BODY}</span>
+              <button onClick={() => void runCreate()} disabled={bulkBusy} className="pf-press inline-flex h-8 items-center gap-1.5 rounded-[var(--radius)] bg-primary px-3 text-[12.5px] font-semibold text-white hover:opacity-90 disabled:opacity-50"><UploadIcon className="size-4" />{UNIWARE_CREATE_TEXT.CONFIRM}</button>
+            <button onClick={() => setConfirmCreate(false)} className="rounded-[var(--radius)] px-3 text-[12.5px] text-ink-600 hover:bg-alt">{UNIWARE_CREATE_TEXT.CANCEL}</button>
+            </>
+          ) : (
+            <>
+            {<button onClick={() => void bulk('csv')} disabled={bulkBusy || unverifiedPicked > 0} title={unverifiedPicked ? VERIFY_TEXT.BLOCKED(unverifiedPicked) : undefined} className="pf-press inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] bg-primary px-3 text-[13px] font-semibold text-white hover:opacity-90 disabled:opacity-60">
+              <DownloadIcon className="size-4" />{UNIWARE_TEXT.BULK_DOWNLOAD(picked.length)}
+            </button>}
+            {creates.enabled && creatable.length > 0 && (
+              <button onClick={() => setConfirmCreate(true)} disabled={bulkBusy || creatable.length > UNIWARE_CREATE_TEXT.MAX}
+                title={creatable.length > UNIWARE_CREATE_TEXT.MAX ? UNIWARE_CREATE_TEXT.TOO_MANY(UNIWARE_CREATE_TEXT.MAX) : UNIWARE_CREATE_TEXT.BUTTON_HINT}
+                className="pf-press inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-primary px-3 text-[13px] font-semibold text-primary hover:bg-primary/10 disabled:opacity-60">
+                <UploadIcon className="size-4" />{UNIWARE_CREATE_TEXT.BUTTON(creatable.length)}
+              </button>
+            )}
+            {markable.length > 0 && (
+              <button onClick={() => void bulk('mark')} disabled={bulkBusy} className="pf-press inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] bg-ok px-3 text-[13px] font-semibold text-white hover:opacity-90 disabled:opacity-60">
+                <UploadIcon className="size-4" />{UNIWARE_TEXT.BULK_MARK(markable.length)}
+              </button>
+            )}
+              {unverifiedPicked > 0 && <BarWarn>{VERIFY_TEXT.BLOCKED(unverifiedPicked)}</BarWarn>}
+              <OutsideBulkBar compact findings={picked.flatMap((r) => (r.outside ? [r.outside] : []))} canEdit={canEdit} onDone={(m) => { setSelected(new Set()); done(m) }} />
+            </>
+          )}
+        </ActionBar>
       )}
       {state.error ? (
         <div className="flex items-center gap-3 rounded-[var(--radius)] border border-crit/30 bg-crit-soft px-4 py-3 text-[13px] text-crit">
@@ -519,9 +505,12 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
               sortValue: (r) => (stateOf(r.handoff) === UNIWARE_STATE.UPLOADED ? -1 : r.waitingDays * 2 + (stateOf(r.handoff) === UNIWARE_STATE.PENDING ? 1 : 0)),
               sortHint: UNIWARE_TEXT.SORT_HINT,
             },
+            // Re-punch (2026-11-03): Uniware refused the sale order -> new code (+ edits) through Approvals
+            { label: SO_TEXT.COLUMN, render: (r: ProcessedRow) => <RepunchCell row={r} canEdit={canEdit} canDecide={mayDecideSo} onOpen={() => setRepunchOpen(r.id)} onDone={done} onFail={fail} /> },
           ]} />
       )}
       {verifyOpen && <VerifyPanel uploadId={verifyOpen} canEdit={canEdit} onClose={() => setVerifyOpen(null)} onDone={done} />}
+      {repunchOpen && <RepunchPanel uploadId={repunchOpen} canEdit={canEdit} onClose={() => setRepunchOpen(null)} onDone={done} />}
     </div>
   )
 }
@@ -552,6 +541,57 @@ function CheckCell({ row, canEdit, onOpen }: { row: ProcessedRow; canEdit: boole
   return (
     <button type="button" onClick={onOpen} title={VERIFY_TEXT.CLICK_TO(action)} className={`${CHIP} bg-warn-soft text-warn`}>
       <AlertTriangle className="size-3" />{VERIFY_TEXT.TO_VERIFY}<ArrowRight className="size-3" />
+    </button>
+  )
+}
+
+/**
+ * Sale order actions (2026-12-16): waiting for approval (amber); cancelled from POST FG (closed); re-punched with the old
+ * code waiting for its Uniware cancel (COPT ticks "Cancelled in Uniware"); else Cancel / Re-punch for editors, with a
+ * red "Cancelled in Uniware" when Uniware says so.
+ */
+function RepunchCell({ row, canEdit, canDecide, onOpen, onDone, onFail }: {
+  row: ProcessedRow; canEdit: boolean; canDecide: boolean; onOpen: () => void; onDone: (text: string) => void; onFail: (text: string) => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const label = soButtonLabel(useSoSettings().data)
+  const so = row.soAction
+  // One chip per state, the same height as the Check column's (2026-12-16 polish: blend with the table).
+  if (row.repunchPending) {
+    return (
+      <button type="button" onClick={onOpen} title={`${REPUNCH_TEXT.WAITING_HINT} · ${VERIFY_TEXT.VIEW}`} className={`${SO_CHIP_BTN} bg-warn-soft text-warn`}>
+        <RotateCcw className="size-3" />{REPUNCH_TEXT.WAITING}
+      </button>
+    )
+  }
+  if (so?.action === 'cancel') return <span title={SO_TEXT.CLOSED_HINT(so.code)} className={`${SO_CHIP} bg-slate-100 text-slate-600`}>{SO_TEXT.CLOSED}</span>
+  if (soWaiting(so)) {
+    const handDone = () => {
+      if (!window.confirm(SO_TEXT.HAND_DONE_CONFIRM(so.code))) return
+      setBusy(true)
+      soCancelledByHand(so.id).then(() => onDone(SO_TEXT.HAND_DONE_OK(so.code)), (e: unknown) => onFail(e instanceof Error ? e.message : String(e))).finally(() => setBusy(false))
+    }
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        <span title={so.error ?? SO_TEXT.WAITING_CANCEL_HINT(so.code, so.newCode)} className={`${SO_CHIP} bg-warn-soft text-warn`}>{SO_TEXT.WAITING_CANCEL}</span>
+        {canDecide && (
+          <button type="button" onClick={handDone} disabled={busy} title={SO_TEXT.HAND_DONE} aria-label={SO_TEXT.HAND_DONE} className={SO_TICK_BTN}><CheckCheck className="size-3.5" /></button>
+        )}
+      </span>
+    )
+  }
+  // Settings > Sale orders: both switched off = no button (the states above still show)
+  const may = canEdit && !!row.saleOrder && !!label
+  if (row.uniwareCancelled) {
+    const hint = SO_TEXT.UNIWARE_CANCELLED_HINT(row.uniwareCancelled.code)
+    return may
+      ? <button type="button" onClick={onOpen} title={hint} className={`${SO_CHIP_BTN} bg-crit-soft text-crit`}>{SO_TEXT.UNIWARE_CANCELLED}<ArrowRight className="size-3" /></button>
+      : <span title={hint} className={`${SO_CHIP} bg-crit-soft text-crit`}>{SO_TEXT.UNIWARE_CANCELLED}</span>
+  }
+  if (!may) return <span className="text-ink-400">—</span>
+  return (
+    <button type="button" onClick={onOpen} title={SO_TEXT.BUTTON_HINT} className={`${SO_CHIP_BTN} bg-alt text-ink-600 hover:text-primary`}>
+      <RotateCcw className="size-3" />{label}
     </button>
   )
 }

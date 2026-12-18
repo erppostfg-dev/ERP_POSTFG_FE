@@ -28,6 +28,7 @@ export const D2C_ENDPOINT = {
   CREATE_SO: '/d2c-transfers/create-so',
   JOB: (jobId: string) => `/d2c-transfers/jobs/${encodeURIComponent(jobId)}`,
   CLOSE_SHORT: (id: string) => `${one(id)}/close-short`,
+  REPUNCH_SO: (id: string) => `${one(id)}/repunch-so`,
   /* Phase 6: the Uniware status sync. */
   SYNC: '/d2c-transfers/sync',
   SYNC_STATUS: '/d2c-transfers/sync-status',
@@ -240,6 +241,7 @@ export const D2C_TEXT = {
   STOCK_SHORT: 'Not enough stock: Uniware may leave part of the order unfulfillable. You can still go on.',
   STOCK_SHORT_TOGETHER: 'Enough for this transfer alone, not for all selected transfers together',
   CREATE_SO_HELP: 'Each transfer is sent on its own. A refused one stays a draft you can fix and send again; the same SO number is reused, so Uniware never gets it twice.',
+  REPUNCH_HELP: 'The sale order was cancelled in Uniware. A new sale order is created with a new SO number; the reference ID stays the same and the cancelled one stays in the history. Not possible once an inward PO exists.',
   CLOSE_SHORT_HELP: 'Every sale order line still open in Uniware is cancelled. Lines Uniware cancels are cut to what was dispatched; lines it refuses (e.g. already packed) stay as they are and are listed.',
   CANCEL_WITH_SO: 'Its sale order lines are cancelled in Uniware first; if Uniware refuses, nothing changes here.',
   SEARCH: 'Search transfer ID, reference, SO, invoice, SKU…',
@@ -264,7 +266,7 @@ export const D2C_TEXT = {
   PO_APPROVAL: 'Waiting for the warehouse to approve it in Uniware',
   VARIANCE_HELP: 'Received is not equal to dispatched on this invoice. Say why: the transfer closes once every variance has a reason. A saved reason can be changed later; every change is kept in the history.',
   GRN_PENDING: 'GRN not complete yet',
-  UPLOAD_HELP: 'One row per SKU. Columns: Date, To, From, SKU, Qty, Priority, Remark, Separate (the first five are required). Every row is an internal transfer of McaffeineB2C. Rows with the same To, From, Date, Priority and Remark become one order (one sale order in Uniware); Separate = Yes or 1 gives that SKU its own order. The PO number is always made: To|Date|Serial|first 2 letters of Priority, e.g. mCaff_Mumbai2|10Dec2026|01|P1. Priority blank = P2. Dates are read day first (10-12-2026, 10/12/2026, 10-Dec-2026). The template\'s sample rows use dummy SKUs: replace them. Import is all or nothing.',
+  UPLOAD_HELP: 'One row per SKU. Columns: Date, To, From, SKU, Qty, Priority, Remark, Separate, Channel (the first five are required). Channel: the transfer channel (McaffeineB2C, KOL_WAREHOUSE, MUM_WAREHOUSE2, GGN_WAREHOUSE, ...); blank = McaffeineB2C, or the warehouse channel that has the To location. Rows with the same To, From, Date, Priority and Remark become one order (one sale order in Uniware); Separate = Yes or 1 gives that SKU its own order. The PO number is always made: To|Date|Serial|first 2 letters of Priority, e.g. mCaff_Mumbai2|10Dec2026|01|P1. Priority blank = P2. Dates are read day first (10-12-2026, 10/12/2026, 10-Dec-2026). The template\'s sample rows use dummy SKUs: replace them. Import is all or nothing.',
 } as const
 
 /** Inward PO dates (user, 2026-11-12): PO date = the day it is created; expiry = PO date + this many days (as the backend). */

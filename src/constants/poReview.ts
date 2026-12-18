@@ -340,9 +340,121 @@ export const APPROVAL_ERROR = {
  * What kind of approval a submission is (POST_FG APPROVAL_KIND, 2026-11-02): from review = only this PO changes;
  * master update = a price check line changes our master (channel SKU rate / MRP) on approval. More kinds come later.
  */
-export const APPROVAL_KIND = { REVIEW: 'review', MASTER_UPDATE: 'master_update' } as const
+export const APPROVAL_KIND = { REVIEW: 'review', MASTER_UPDATE: 'master_update', REPUNCH: 'repunch', CANCEL: 'cancel' } as const
 export type ApprovalKind = (typeof APPROVAL_KIND)[keyof typeof APPROVAL_KIND]
-export const APPROVAL_KIND_LABEL: Record<ApprovalKind, string> = { review: 'From review', master_update: 'Master update' }
+export const APPROVAL_KIND_LABEL: Record<ApprovalKind, string> = { review: 'From review', master_update: 'Master update', repunch: 'Re-punch', cancel: 'Cancel sale order' }
+
+/*
+ * Cancel / re-punch a sale order from POST FG (2026-12-16, user: "we create the sale order here, so re-punch or cancel
+ * both from POST FG, for bulk and B2B"): asked from Processed / the bulk order, decided by COPT (or admin / developer).
+ * The old code must be cancelled in Uniware (by POST FG when switched on, else by hand); until then a re-punched code
+ * stays locked. Cancel closes the PO with the chosen PO Overview status.
+ */
+export const SO_DECIDER_ROLES = ['admin', 'developer'] as const
+export const SO_DECIDER_TEAM = 'copt'
+export const SO_OPEN_STATUSES = ['queued', 'cancelling', 'by_hand'] as const
+export const SO_TEXT = {
+  COLUMN: 'Cancel / Re-punch',
+  BUTTON: 'Cancel / Re-punch',
+  BUTTON_HINT: 'Cancel this sale order, or re-punch it under a new code: goes to COPT for approval',
+  MODE_REPUNCH: 'Re-punch',
+  MODE_CANCEL: 'Cancel sale order',
+  CANCEL_TITLE: 'Cancel sale order',
+  CODE: 'Sale order code',
+  CANCEL_STATUS: 'Cancel status (PO Overview)',
+  CANCEL_STATUS_PICK: 'Pick the cancel status',
+  NOTE: 'Note',
+  CANCEL_NOTE_PLACEHOLDER: 'Why it is cancelled (channel cancelled the PO, low value…)',
+  CANCEL_HINT: 'After COPT approves: the PO closes with this status, and the sale order is cancelled in Uniware (by POST FG when switched on, else by hand).',
+  SEND_CANCEL: 'Send cancel for approval',
+  SENDING: 'Sending…',
+  CANCEL_SENT: (po: string) => `Cancel of PO ${po} sent for approval`,
+  CANCEL_APPROVED: (po: string, code: string) => `PO ${po}: sale order ${code} cancelled in POST FG`,
+  UNIWARE_LINE: (u: { seen: boolean; status: string | null; cancelled: boolean; dispatched: boolean }) =>
+    !u.seen ? 'Uniware: not seen yet' : u.dispatched ? `Uniware: ${u.status ?? ''}, dispatched` : `Uniware: ${u.status ?? 'found'}`,
+  REPUNCH_RULE: 'The old code is cancelled in Uniware first; the new code unlocks once that is done.',
+  BULK_NOTE: 'Bulk order: the re-punch keeps the same lines and address, only the code changes.',
+  CLOSED: 'Cancelled',
+  CLOSED_HINT: (code: string) => `Sale order ${code} was cancelled from POST FG`,
+  WAITING_CANCEL: 'Waiting for Uniware cancel',
+  WAITING_CANCEL_HINT: (old: string, next: string | null) => `${old} must be cancelled in Uniware${next ? ` before ${next} can go in` : ''}. Cancel it in Uniware, then tick "Cancelled in Uniware".`,
+  HAND_DONE: 'Cancelled in Uniware',
+  HAND_DONE_CONFIRM: (code: string) => `Did you cancel ${code} in Uniware? The new code unlocks.`,
+  HAND_DONE_OK: (code: string) => `${code} marked as cancelled in Uniware`,
+  UNIWARE_CANCELLED: 'Cancelled in Uniware',
+  UNIWARE_CANCELLED_HINT: (code: string) => `${code} is cancelled in Uniware (not from POST FG): pick Re-punch or Cancel`,
+  PORTAL_CANCELLED: 'The sale order was cancelled in Uniware; our team is checking it.',
+  BUTTON_REPUNCH: 'Re-punch',
+  BUTTON_CANCEL: 'Cancel sale order',
+  REPUNCH_NOW: 'Re-punch now',
+  CANCEL_NOW: 'Cancel now',
+  DIRECT_HINT: 'Approval is switched off in Settings: this applies at once.',
+  ALL_OFF: 'Re-punch and Cancel are switched off (Users & Roles > Settings > Sale orders).',
+  REPUNCH_DONE: (po: string, code: string) => `PO ${po}: re-punched as ${code}`,
+  CANCEL_DONE: (po: string) => `PO ${po}: sale order cancelled`,
+} as const
+
+/** Users & Roles > Settings > Sale orders (2026-12-16). */
+export const SO_SETTINGS_TEXT = {
+  SUB: 'Re-punch and Cancel of sale orders made by POST FG (channel POs and bulk orders). Off = the button is hidden and the request is refused. Approval off = COPT / admin / developer act at once; anyone else still sends it to Approvals. The old code must still be cancelled in Uniware before a re-punched code unlocks.',
+  REPUNCH: 'Re-punch',
+  REPUNCH_SUB: 'Give the sale order a new code (_1 to _5); B2B may change lines or location, bulk keeps its lines.',
+  CANCEL: 'Cancel sale order',
+  CANCEL_SUB: 'Close the PO with a PO Overview cancel status; the sale order is cancelled in Uniware.',
+  APPROVAL: 'Needs approval',
+  APPROVAL_ON: 'Goes to Approvals; COPT (or admin / developer) decides.',
+  APPROVAL_OFF: 'COPT / admin / developer apply it at once; others still ask.',
+  LAST: (by: string, at: string) => `Last changed by ${by} · ${at}`,
+  DEFAULTS: 'Not changed yet: everything on, approval needed.',
+  TURNED_ON: 'turned on', TURNED_OFF: 'turned off',
+  FIELD: { repunchEnabled: 'Re-punch', repunchApproval: 'Re-punch approval', cancelEnabled: 'Cancel', cancelApproval: 'Cancel approval' } as Record<string, string>,
+} as const
+
+/*
+ * Re-punch a processed PO's sale order (2026-11-03, user): Uniware refused it, so it goes in again under the same code
+ * + _1 .. _5 (added by the system), with edits where needed (location; per line SKU, qty, sale price, MRP, or remove
+ * the line; no new lines). The same checks as review run; then Approvals (kind Re-punch).
+ */
+export const REPUNCH_TEXT = {
+  BUTTON: 'Re-punch',
+  BUTTON_HINT: 'Uniware refused this sale order: give it a new code (and fix lines if needed), then send it for approval',
+  WAITING: 'Re-punch waiting',
+  WAITING_HINT: 'A re-punch of this sale order waits on the Approvals page; its CSV is locked until it is decided',
+  IN_UNIWARE_HINT: 'Marked as uploaded into Uniware: undo that mark first to re-punch',
+  TITLE: 'Re-punch sale order',
+  LOADING: 'Loading the sale order…',
+  CODE: 'Sale order code',
+  CODE_HINT: (n: number, max: number) => `Added by the system: re-punch ${n} of ${max}`,
+  REASON: 'Reason',
+  REASON_PICK: 'Pick why Uniware refused it',
+  NOTE: 'Note',
+  NOTE_PLACEHOLDER: 'What Uniware said (paste the error), what you changed…',
+  NOTE_REQUIRED: 'A note is required for "Other"',
+  LOCATION: 'Delivery location',
+  LINES: 'Lines (as the sale order goes to Uniware)',
+  NO_ADD: 'Lines can be changed or removed, not added.',
+  COLS: ['#', 'Channel SKU', 'Our SKU', 'Qty', 'Sale price', 'MRP', 'Value', ''] as const,
+  REMOVE: 'Remove line',
+  RESTORE: 'Keep line',
+  REMOVED: 'removed',
+  CHECK: 'Check',
+  CHECKING: 'Checking…',
+  CHECK_HINT: 'Runs the same checks as review on your changes (nothing is saved)',
+  SEND: 'Send for approval',
+  SENDING: 'Sending…',
+  NEEDS_CHECK: 'Check the changes first',
+  ISSUES: (n: number) => `${n} issue(s) to fix before sending`,
+  NO_ISSUES: 'Checks passed',
+  ACCEPT: 'Accept with remark',
+  ACCEPT_PLACEHOLDER: 'Why it is fine',
+  CHANGES: 'What changes',
+  CODE_ONLY: 'Only the code changes (same lines): a verified PO stays verified.',
+  NEEDS_VERIFY: 'Lines or location change: the PO must be verified again after approval.',
+  TOTAL: 'Sale order value',
+  HISTORY: 'Earlier re-punches',
+  SENT: (po: string, code: string) => `Re-punch of PO ${po} sent for approval (new code ${code})`,
+  STATUS: { pending: 'Waiting', approved: 'Approved', rejected: 'Rejected', returned: 'Returned' } as Record<string, string>,
+} as const
 
 /** The Approvals Filters panel's keys = the list's query names (POST_FG APPROVAL_QUERY / PO_REVIEW_QUERY). */
 export const APPROVAL_FILTER = { CHANNEL: 'channel', KIND: 'kind', ISSUE: 'issue', SUBMITTED_BY: 'submittedBy', FROM: 'from', TO: 'to', REOPENED: 'reopened' } as const
@@ -392,7 +504,6 @@ export const UNIWARE_ENDPOINT = {
   /** Create in Uniware (2026-11-09, POST_FG UNIWARE_CREATE): queue the ticked POs / the latest request of each. */
   CREATE: `${PO_REVIEW_ENDPOINT}/uniware-create`,
   CREATE_STATES: `${PO_REVIEW_ENDPOINT}/uniware-create/states`,
-  CREATE_PREVIEW: `${PO_REVIEW_ENDPOINT}/uniware-create/preview`,
 } as const
 
 /** Days waiting (since processed, not yet in Uniware): from WARN yellow, from CRIT red, before that grey (user, 2026-10-19). */
@@ -450,29 +561,12 @@ export const UNIWARE_CREATE_TEXT = {
   POLL_MS: 4000,
 } as const
 
-/** Preview of Create in Uniware (2026-11-09): what would be sent, nothing sent or saved. */
-export const UNIWARE_PREVIEW_TEXT = {
-  BUTTON: (n: number) => `Preview in Uniware (${n})`,
-  BUTTON_HINT: 'Shows exactly what "Create in Uniware" would send for the ticked POs, or why one would not be sent. Nothing is sent and nothing is saved.',
-  TITLE: (n: number, ready: number) => `Preview: ${ready} of ${n} PO${n === 1 ? '' : 's'} would be sent to Uniware`,
-  NOTHING_SENT: 'Nothing has been sent to Uniware and nothing was saved. "Create in Uniware" sends exactly this.',
-  CREATE_OFF: 'Create in Uniware is switched off on this server: this is a preview only. Nothing has been sent and nothing was saved.',
-  NO_PHONE: 'No phone number is set for Uniware orders (UNIWARE_ORDER_PHONE): a child-warehouse bulk order without a receiver phone cannot be sent until it is set.',
-  /** 2026-12-02: B2B = no address in the request. */
-  B2B_ADDRESS: 'B2B: no address sent. Uniware takes the address of the customer code.',
-  WOULD_SEND: 'Would be sent',
-  WOULD_NOT: 'Would NOT be sent',
-  CHANNEL: 'Uniware channel', CUSTOMER: 'Customer code', FACILITY: 'Warehouse (facility)', PO_DATE: 'PO date',
-  UNITS: 'Units', TOTAL: 'Order value', GSTIN: 'Customer GSTIN', DISPLAY: 'Display order code', ADDRESS: 'Ship-to / bill-to address',
-  SKU: 'Item SKU', PRICE: 'Price / unit', VALUE: 'Value',
-  SHOW_JSON: 'Show the exact request JSON',
-  CLOSE: 'Close the preview',
-} as const
-
 /* ---- Line items download on the Processed tab (2026-10-26): every line of the ticked POs as CSV or Excel ---- */
 /** POST_FG LINE_ITEMS: route + most POs per download (keeps it under ~2 s). */
 export const LINE_ITEMS = {
-  ENDPOINT: `${PO_REVIEW_ENDPOINT}/line-items`, MAX: 100, FILE: 'po_line_items', SHEET: 'Line items',
+  ENDPOINT: `${PO_REVIEW_ENDPOINT}/line-items`, MAX: 100,
+  /** Line items for up to this many POs in one download (asked MAX per call, one call after another; 2026-12-16). */
+  ALL_MAX: 2000, FILE: 'po_line_items', SHEET: 'Line items',
   /** In Review (2026-11-03): lines as read + their open issues. */
   REVIEW_ENDPOINT: `${PO_REVIEW_ENDPOINT}/review-line-items`, REVIEW_FILE: 'in_review_line_items', REVIEW_POS_FILE: 'in_review_pos',
 } as const
@@ -490,7 +584,7 @@ export const LINE_ITEMS_TEXT = {
   GROUP_TABLE: (n: number, ticked: boolean) => `This table: ${n} ${ticked ? 'ticked' : 'shown'} row${n === 1 ? '' : 's'}`,
   TOO_MANY: (max: number, n: number, ticked: boolean) =>
     ticked
-      ? `At most ${max} POs per line items download: ${n} ticked, untick ${n - max}.`
+      ? `Line items go up to ${max} POs at a time: ${n} ticked, untick ${n - max}.`
       : `${n} POs shown: line items go up to ${max} at a time. Filter (e.g. Processed from / to) or tick up to ${max} POs. The table itself is under the arrow.`,
   DONE: (pos: number, lines: number) => `${lines} line${lines === 1 ? '' : 's'} of ${pos} PO${pos === 1 ? '' : 's'} downloaded.`,
   S3_MISSING: (n: number) => ` ${n} PO${n === 1 ? '' : 's'}: the PO file could not be read, so EAN / MRP / rate / HSN / GST are empty there.`,

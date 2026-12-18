@@ -94,6 +94,7 @@ export const SETTINGS_SECTIONS = [
   { key: 'notices', label: 'Notices', hint: 'Short notes people send each other in the bell (kept 2 days)' },
   { key: 'bulk-orders', label: 'Bulk Orders', hint: 'Bulk Orders portal: proof of payment check per order type' },
   { key: 'open-po-working', label: 'Open PO Working', hint: 'The planning team email (To / CC, text, when), who hears about requests in the bell, and picklists in Uniware' },
+  { key: 'sale-orders', label: 'Sale orders', hint: 'Re-punch / Cancel of sale orders: on or off, and whether each needs approval' },
   // DUMMY group (pages/SettingsDummy.tsx): only to see the layout; nothing is saved. (Notifications became the Email tab.)
   { key: 'review-rules', label: 'PO review rules', hint: 'Dummy: tolerances and approval', dummy: true },
 ] as const

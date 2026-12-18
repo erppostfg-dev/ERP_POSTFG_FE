@@ -15,6 +15,8 @@ const COLS: [string, (r: LineItemRow) => string | number | null | undefined][] =
   ['Qty', (r) => r.qty], ['Free Qty', (r) => r.freeQty], ['Channel MRP', (r) => r.channelMrp], ['Our MRP', (r) => r.ourMrp], ['Our Rate', (r) => r.ourRate],
   ['Landing Rate', (r) => r.landingRate], ['Unit Cost', (r) => r.unitCost], ['GST %', (r) => r.gstPercent], ['Line Total', (r) => r.lineTotal],
   ['Margin', (r) => r.margin], ['GMV', (r) => r.gmv], ['PO Value', (r) => r.poValue], ['Is Verified', (r) => (r.isVerified ? 'True' : 'False')],
+  // 2026-12-17: the SKU is Discontinued on the shared SKU list (a label only)
+  ['Discontinued', (r) => (r.discontinued ? 'Yes' : 'No')],
 ]
 
 /** Columns that are codes: always text in Excel, so no digit or leading zero is lost. */
