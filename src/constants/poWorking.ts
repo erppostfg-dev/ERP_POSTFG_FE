@@ -22,6 +22,15 @@ export const PO_WORKING_ENDPOINT = {
   ENGINE_PO: (uid: number) => `${BASE}/engine/pos/${uid}`,
   SKU_SHORT: `${BASE}/sku-short`,
   SKU_SHORT_POS: `${BASE}/sku-short/pos`,
+  TRANSFERS: `${BASE}/transfers`,
+  MFG_REQUESTS: `${BASE}/mfg-requests`,
+  MFG_REQUEST_CANCEL: (id: number) => `${BASE}/mfg-requests/${id}/cancel`,
+  MFG_REQUEST_REPLY: (id: number) => `${BASE}/mfg-requests/${id}/reply`,
+  PLANNING_SETTINGS: `${BASE}/planning/settings`,
+  PLANNING_SEND: `${BASE}/planning/send`,
+  PICKLISTS: `${BASE}/picklists`,
+  PICKLIST_PREVIEW: `${BASE}/picklists/preview`,
+  PICKLIST_SETTINGS: `${BASE}/picklists/settings`,
   FINAL_ACTIONS: `${BASE}/final-actions`,
   FINAL_ACCEPT: `${BASE}/final-actions/accept`,
   FINAL_PO: (uid: number) => `${BASE}/final-actions/pos/${uid}`,
@@ -29,6 +38,8 @@ export const PO_WORKING_ENDPOINT = {
   CAPACITY: `${BASE}/capacity`,
   CAPACITY_POS: `${BASE}/capacity/pos`,
   PACKAGES_PO: (uid: number) => `${BASE}/packages/pos/${uid}`,
+  ESCALATIONS: `${BASE}/escalations`,
+  DATES: `${BASE}/dates`,
 } as const
 
 /** Admin / developer may always edit (the backend checks the same); anyone else needs Editor on the page. */
@@ -53,7 +64,7 @@ export interface OpwField {
   /** yesNo = Yes / No (saved as 1 / 0; empty = not set); date = a day (yyyy-mm-dd; the file may also hold dd-mm-yyyy or an Excel date). */
   kind: 'int' | 'oneOf' | 'text' | 'yesNo' | 'date'
   /** oneOf: a list from GET /options. */
-  list?: 'poTypes' | 'rateCities'
+  list?: 'poTypes' | 'rateCities' | 'deliveryTypes'
   min?: number
   max?: number
   required?: boolean
@@ -92,6 +103,9 @@ export const OPW_MASTERS: OpwMasterDef[] = [
       { key: 'channelGroup', label: 'Channel group', kind: 'text', max: 50, help: 'e.g. Quick Commerce, Offline (as in the planners\' sheet)' },
       // minimum fill % hidden (user 2026-12-08: no minimum fill; DB column kept)
       { key: 'partialAllowed', label: 'Partial dispatch allowed', kind: 'yesNo', help: 'Yes / No: No = only the full PO can go' },
+      // board 2026-12-15 (user): inputs, never in code
+      { key: 'deliveryType', label: 'Delivery', kind: 'oneOf', list: 'deliveryTypes', help: 'Drop-in = we deliver to the channel; Pickup = the channel collects from us (no transit days). Empty = Drop-in' },
+      { key: 'assumeAppointmentDays', label: 'Days to assume (no appointment)', kind: 'int', ...TAT, help: 'A PO with no appointment gets PO date + these days as a projected appointment (e.g. Blinkit 9, others 10, pickup 5). Empty = closing TAT' },
     ],
     extra: [{ key: 'masterChannelType', label: 'Type in Masters' }],
     rowLabel: (r) => text(r.channel),
@@ -136,7 +150,7 @@ export const OPW_MASTERS: OpwMasterDef[] = [
   },
   {
     type: OPW_MASTER.CITIES, label: 'Cities', owner: 'Logistics',
-    sub: 'The rate city of a delivery city (spelt as on the channel locations; one row per spelling). Used when the location\'s pincode is not in Pincodes.',
+    sub: 'The rate city of a delivery city (spelt as on the channel locations; one row per spelling). Used when the location\'s pincode is not in Pincodes. A STATE name here (e.g. Odisha) is the last try for any pincode of that state.',
     keys: [{ key: 'city', fileKey: 'city', label: 'City', pick: 'text', help: 'City as written on the channel locations' }],
     fields: [{ key: 'rateCity', label: 'Rate city', kind: 'oneOf', list: 'rateCities', required: true, help: 'A rate city from the Rate cities list' }],
     extra: [{ key: 'locations', label: 'Locations' }],
@@ -302,12 +316,71 @@ export const OPW_PO_TEXT = {
   DONE_IN_UNIWARE: (n: number) => `${n.toLocaleString('en-IN')} POs already dispatched or cancelled in Uniware are not shown (nothing left to send), even where PO Overview still shows them open.`,
   STOCK_AS_OF: (d: string) => `Uniware open orders as of ${d}`,
   NO_STOCK: 'Uniware open orders: not loaded yet (Daily stock tab)',
+  /** 2026-12-17: newest stock file older than 1 day = the plan uses old stock. */
+  STOCK_STALE: (d: string, days: number) => `Stock is from ${d} (${days} days old): the newest Uniware daily file has not arrived, so these recommendations use old stock. Check the Daily stock tab.`,
   STEP: (n: number) => `Comes with step ${n}`,
 } as const
 /** Where each PO's deadline came from (backend OPW_OPEN.DEADLINE). */
 export const OPW_DEADLINE_LABEL: Record<string, string> = {
-  appointment: 'Appointment', first_appointment: 'First appt (COPT)', expiry: 'PO expiry', closing_tat: 'PO date + closing TAT', none: 'No date',
+  appointment: 'Appointment', first_appointment: 'First appt (COPT)', needed_by: 'Needed by (bulk order)', projected: 'Projected (no appointment)', expiry: 'PO expiry', closing_tat: 'PO date + closing TAT', none: 'No date',
 }
+
+/** Board 2026-12-15, rollout step A 2026-12-16: Critical / Priority / Normal (backend opw-dates.ts planDates). */
+export const OPW_CLASS: Record<string, { label: string; tone: 'crit' | 'warn' | 'neutral'; rank: number; help: string }> = {
+  critical: { label: 'Critical', tone: 'crit', rank: 0, help: 'Must leave today, only Air still reaches the appointment, or no mode reaches it' },
+  priority: { label: 'Priority', tone: 'warn', rank: 1, help: 'Escalated, no spare day before dispatch, or work starts today for a dispatch in 1-2 days' },
+  normal: { label: 'Normal', tone: 'neutral', rank: 2, help: 'Everything else' },
+}
+
+/** Rollout step A (2026-12-16): working / dispatch dates and the recommended mode. */
+export const OPW_DATE_TEXT = {
+  WORKING: 'Working date',
+  DISPATCH: 'Dispatch date',
+  READY: 'Ready by',
+  EDITED: 'Edited',
+  RESET: 'Reset to calculated',
+  EDIT_HINT: 'Click to change the date',
+  SAVING: 'Saving…',
+  PICK_TODAY_OR_LATER: 'Enter a whole date, today or later (Enter saves, Esc cancels)',
+  CALC: (d: string, by: string | null, at: string) => `Calculated: ${d}
+Edited by ${by ?? 'someone'} · ${new Date(at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+Kept until the appointment changes`,
+  CRITICAL: { dispatch_today: 'Dispatch today', air_only: 'Air only', appointment_at_risk: 'Appointment at risk' } as Record<string, string>,
+  NO_MODE: 'No mode meets the date',
+  NO_MODE_HELP: 'No transport mode reaches the appointment from the dispatch date: ask for an appointment change',
+  APPROVAL: 'needs approval',
+  APPROVAL_HELP: 'Air is the only mode that still reaches the appointment: logistics must approve the cost',
+  WAS: (from: string, why: string) => `was ${from}: ${why}`,
+  NO_LANE: 'No lane',
+  NO_LANE_HELP: 'No lane for this warehouse x rate city (Masters & settings > Lanes)',
+  PICKUP_HELP: 'Pickup: the channel collects. Ready by = appointment - 1 day, working = appointment - 2 days.',
+  SAVED: 'Saved. The plan runs again in a minute.',
+  APPOINTMENT: 'Appointment date',
+  PO_DATE: 'PO date',
+  CRITICAL_PREFIX: 'Critical · ',
+} as const
+export const OPW_CLASS_TEXT = {
+  COLUMN: 'Class',
+  NONE: '—',
+  FACT: 'Class',
+  ESCALATED: 'Escalated',
+  ESCALATE: 'Escalate',
+  TAKE_BACK: 'Take back escalation',
+  NOTE_LABEL: 'Why (required)',
+  NOTE_HINT_ON: 'e.g. Channel escalated by mail / KAM asked',
+  NOTE_HINT_OFF: 'e.g. Sorted with the channel',
+  NOTE_MAX: 500,
+  SAVE_ON: 'Escalate PO',
+  SAVE_OFF: 'Take back',
+  SAVING: 'Saving...',
+  HELP: 'An escalated PO becomes Priority: stock goes to it before Normal POs. The plan runs again in a minute.',
+  BY: (by: string | null, at: string) => `${by ?? 'Someone'} · ${new Date(at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}`,
+  SUMMARY: 'priority',
+  /** Tester 2026-12-16: Uniware has every unit allocated: no class, out of 'due' / critical counts, dispatch date kept. */
+  IN_UNIWARE: 'In Uniware', SHIP_BY: 'In Uniware: ship by this date',
+  PROJECTED_CELL: (days: number | null) => `Projected · PO date + ${days ?? '?'}d`,
+  PICKUP_HELP: 'Pickup: the channel collects from our warehouse, so the PO must be ready on the deadline itself (no transit days).',
+} as const
 
 /** Engine tags (backend OPW_ENGINE.TAG): label, badge tone, what it means. */
 export const OPW_TAG: Record<string, { label: string; tone: 'ok' | 'warn' | 'crit' | 'info' | 'neutral' | 'primary'; help: string }> = {
@@ -346,7 +419,8 @@ export const OPW_SKU_TEXT = {
   EMPTY_SUB: 'The shelf covers every open PO in this window.',
   RUN: (day: string | null, data: string | null) => `Plan of ${day ?? '—'} on Uniware data of ${data ?? '—'}`,
   SEARCH: 'SKU code or name…',
-  DRR: 'Channel DRR / days of cover comes later (backlog C15)',
+  DRR: 'DRR = net units sold per day over the last 7 days (all channels); days of cover = on shelf / DRR',
+  DRR_NONE: 'No sale of this SKU in the last 7 days (or the sales table could not be read)',
   POS_SUB: 'Open POs that need this SKU here, in the order the engine gives out stock.',
   POS_TRUNCATED: (n: number) => `Showing the first ${n} POs.`,
   ADD_VIRTUAL: 'Add virtual stock',
@@ -487,3 +561,144 @@ export const OPW_PACK_TEXT = {
   NOT_READY: 'Not ready for Logistics yet',
   FILTER: 'Stage',
 } as const
+
+/** Rollout step B (2026-12-16): the chip rows over the PO list. */
+export const OPW_SCOPE_TEXT = {
+  WAREHOUSE: 'Warehouse',
+  CHANNEL: 'Channel',
+  NO_WAREHOUSE: 'No warehouse',
+  NO_CHANNEL: 'No channel',
+  NOT_MOTHER: 'Not a mother warehouse',
+  DEADLINE_FROM: 'Deadline from',
+} as const
+
+/** Rollout step C (2026-12-16): the outcome columns (PRD 6), in this order; help = how each is worked out. */
+export const OPW_OUTCOME_TEXT = {
+  PO_QTY: 'PO qty', PO_VALUE: 'PO value', GMV: 'GMV value', AVAILABLE: 'Available qty', LOSS: 'Loss',
+  FILL_NOW: 'Current fill rate', FILL_HOLD: 'Fill if hold', HOLD_DAYS: 'Hold days', WHY_HOLD: 'Why hold', CANCEL: 'Cancel',
+  HELP: {
+    PO_QTY: 'Open qty on the PO: ordered minus what is already sent or cancelled in Uniware',
+    PO_VALUE: 'PO qty x PO price',
+    GMV: 'PO qty x MRP (MRP = the PO line GMV / qty)',
+    AVAILABLE: 'Units on the shelf for this PO once stock is split to lose the least money',
+    LOSS: 'If nothing more arrives: short qty x PO price (red), short qty x MRP (grey). Short = PO qty - available',
+    FILL_NOW: '(Already sent + available) x MRP / GMV of the full PO',
+    FILL_HOLD: '(Already sent + available + held) x MRP / GMV of the full PO; blank when there is nothing to hold for',
+    HOLD_DAYS: 'Days until the held stock can leave; blank when holding would miss the dispatch date',
+    WHY_HOLD: 'Stock arriving in time: a transfer from another warehouse or a new inward from a manufacturer',
+    CANCEL: 'PO qty - (available + held) and its loss at PO price',
+  },
+  NOT_RUN: 'Comes with the next recommendations run',
+  NO_MRP: (n: number) => `${n} line(s) have no MRP: their GMV is counted as 0`,
+  FILL_SUMMARY: 'fill rate (GMV)',
+  EXPORT_LOSS_GMV: 'Loss at GMV', EXPORT_HOLD_QTY: 'Why hold (qty)', EXPORT_CANCEL_LOSS: 'Cancel loss',
+} as const
+
+/** Rollout step D (2026-12-16): SKU contribution + the warehouse-wise view (PRD 11). */
+/** Rollout item 8 (2026-12-16): Transfers tab, read only until the D2C transfer link is agreed with its owner. */
+/** Rollout item 7 (2026-12-16): tick POs in the SKU short drawer -> send their short qty to a manufacturer / cancel it. */
+export const OPW_MFG_TEXT = {
+  SELECT_ALL: 'Select all short', SELECT_ALL_HELP: 'Late POs (last dispatch passed) are left out: tick them one by one',
+  SELECTED: (pos: number, units: string, value: string, gmv: string) => `${pos} PO${pos === 1 ? '' : 's'} · ${units} short unit${units === '1' ? '' : 's'} · ${value} at PO price · ${gmv} GMV`,
+  NONE: 'Tick the POs whose short qty you want to act on',
+  SEND: 'Ask planning', CANCEL_SHORT: 'Cancel short qty',
+  SEND_TITLE: 'Ask the planning team for this SKU', SEND_SUB: 'The planning team gets SKU, qty and needed-by by email (set in Users & Roles > Settings > Open PO Working) and answers in POST_FG. Until then the recommendations count it as stock coming on the needed-by day.',
+  QTY: 'Qty', NEEDED_BY: 'Needed by', NEEDED_HELP: (putaway: number) => `Earliest last dispatch of the ticked POs that has not passed, minus ${putaway} putaway day(s)`,
+  DELIVER_TO: 'Deliver to', NOTE: 'Note (optional)',
+  CANCEL_TITLE: 'Cancel the short qty', CANCEL_SUB: 'Final action Cancel short qty on each ticked PO (a decision record only). Not the recommendation = a reason and a remark.',
+  REASON: 'Reason (when not the recommendation)', REMARK: 'Remark',
+  SAVED_SEND: 'Asked: the planning team gets it by email (now or with the next summary); the recommendations count it in a few seconds',
+  SAVED_CANCEL: (ok: number, failed: number) => `Cancel short qty saved on ${ok} PO(s)${failed ? `, ${failed} failed (see below)` : ''}`,
+  REQUESTS: 'Requests to planning', REQ_LINE: (qty: string, by: string, who: string) => `${qty} units by ${by} · ${who}`,
+  REQ_CANCEL: 'Cancel request', REQ_CANCELLED: 'Cancelled',
+} as const
+
+/** 2026-12-17: Planning requests tab (the planning team's page; link in their email) + the settings section. */
+export const OPW_PLANNING_TEXT = {
+  HELP: 'Planners ask for short SKUs from the SKU short tab (Ask planning). The planning team gets SKU, qty and needed-by by email and answers here: the day and qty the stock reaches the warehouse, or that they cannot make it. The recommendations count the planned qty on that day; Cannot = short again. Whoever asked hears the answer in the bell.',
+  FILTER: 'Show',
+  FILTERS: { open: 'Waiting for an answer', planned: 'Planned', cannot: 'Cannot make it', cancelled: 'Cancelled', all: 'All' },
+  SEARCH: 'Search SKU / product / warehouse',
+  EMPTY_TITLE: 'No requests here', EMPTY_SUB: 'Requests come from the SKU short tab: tick the short POs and press Ask planning.',
+  SEND_NOW: (n: number) => `Email ${n} waiting to planning now`, SENT: (n: number, u: string) => `Emailed ${n} request${n === 1 ? '' : 's'} (${u} units) to the planning team`,
+  NOT_MAILED: 'Not emailed yet', MAILED: (at: string) => `Emailed ${at}`,
+  ANSWER: 'Answer', CHANGE: 'Change answer',
+  REPLY_TITLE: 'Planning answer', REPLY_SUB: 'When the stock reaches the warehouse and how much. The recommendations count it on that day.',
+  PLANNED: 'We will make it', CANNOT: 'Cannot make it', PLANNED_DATE: 'Reaches the warehouse on', PLANNED_QTY: 'Qty', NOTE: 'Note (optional)',
+  SAVED: 'Answer saved: the recommendations run again in a few seconds; whoever asked is told in the bell',
+  STATUS: { planned: (q: string, d: string) => `Planned: ${q} by ${d}`, cannot: 'Cannot make it', open: 'Waiting for planning', cancelled: 'Cancelled' },
+  COLS: { sku: 'SKU', product: 'Product', warehouse: 'Warehouse', qty: 'Qty', neededBy: 'Needed by', asked: 'Asked by', mailed: 'Email', answer: 'Planning answer' },
+} as const
+
+export const OPW_PLANNING_SETTINGS_TEXT = {
+  SUB: 'The email to the planning team for SKUs Open PO Working needs, and who hears about it in the bell. The planning team answers on the Planning requests tab of Open PO Working (the email has the link): give them a role with Edit on Open PO Working.',
+  EMAILS: 'Email the planning team', EMAILS_HINT: 'Off = no email; the roles below still hear about new requests in the bell',
+  TO: 'To', CC: 'CC', ADDRESS_HINT: 'Type an address and press Enter (paste several separated by commas)', ADD: 'Add',
+  WHEN: 'When to send', EACH: 'One email per request, at once', SUMMARY: 'One summary of all new requests at these times (IST)',
+  TIME_ADD: 'Add time', TIMES_HINT: 'Requests after the last time wait for the next one (or Email now on the Planning requests tab)',
+  SUBJECT: 'Subject', BODY: 'Email text', PLACEHOLDERS: 'Filled in when sent:',
+  PLACEHOLDER_HELP: { '{count}': 'number of SKU lines', '{units}': 'total units', '{list}': 'the table SKU · Qty · Needed by (keep it)', '{link}': 'link to the Planning requests tab', '{sender}': 'who pressed Email now (else POST_FG)', '{date}': "today's date" } as Record<string, string>,
+  RESET: 'Back to the prefilled text',
+  PLANNING_ROLES: 'Bell: who hears about new requests', REPLY_ROLES: 'Bell: who hears the planning answer (the person who asked always does)', ROLES_PLACEHOLDER: 'Pick roles',
+  SAVE: 'Save', SAVED: 'Saved', DISCARD: 'Discard', UNSAVED: 'Unsaved changes', WAITING: (n: number) => `${n} request${n === 1 ? '' : 's'} not emailed yet`,
+} as const
+
+export const OPW_TRANSFER_TEXT = {
+  NOT_RUN_TITLE: 'No recommendations yet', NOT_RUN_SUB: 'Run the recommendations on the PO level first.',
+  EMPTY_TITLE: 'No transfers suggested', EMPTY_SUB: 'The engine found no stock worth moving between mother warehouses in time.',
+  RUN: (run: string, data: string) => `Recommendations of ${run} · stock of ${data}`,
+  SEARCH: 'Search SKU / product / PO',
+  CREATE: 'Create D2C internal transfer', CREATE_SOON: 'Raising these as D2C internal transfers comes once the D2C transfers link is agreed. Until then, use the list or Excel.',
+  LATE: 'Arrives after the earliest PO last dispatch day',
+  LEFT_NEG: 'The source would go below its own open POs: check before moving',
+  POS_SUB: 'POs this transfer covers, earliest last dispatch first',
+  STATUS: { suggested: 'Suggested' } as Record<string, string>,
+  HELP: 'Every transfer the recommendations suggest, one row per route and SKU. Value saved = loss avoided at PO price (GMV at MRP below). Left at source = shelf at the source minus its own POs and every transfer out.',
+} as const
+
+export const OPW_SKU_PIVOT_TEXT = {
+  SHARE: '% of PO',
+  SHARE_HELP: "The SKU's share of the PO's GMV at MRP: the bigger it is, the more its shortage hurts the fill rate",
+  TOTAL: 'Total short',
+  CELL_HELP: 'short / on shelf. Click to see the POs that need it here',
+  SPARE: (qty: number) => `${qty.toLocaleString('en-IN')} on the shelf, not short here: a transfer could help`,
+  BY_WAREHOUSE: 'By warehouse',
+  ONE_PER_ROW: 'One row per SKU, a column per warehouse. Pick one warehouse for the full list.',
+} as const
+
+/** Item 9 (2026-12-17): picklists in Uniware (preview dialog on the Open POs tab + Settings > Open PO Working card). */
+export const OPW_PICKLIST_TEXT = {
+  BUTTON: (n: number) => `Picklist in Uniware (${n})`,
+  TITLE: 'Picklist in Uniware',
+  SUB: 'Read from Uniware just now. Ready POs go into one picklist; a shipping package is made first where stock is allocated but not packed. The rest are left out with the reason.',
+  READING: 'Reading the sale orders from Uniware…',
+  WAREHOUSE: (wh: string) => `Warehouse ${wh}`,
+  DEST: { INVOICING: 'Direct to invoicing', STAGING: 'Direct to staging', STAGING_TO_INVOICING: 'Staging to invoicing' } as Record<string, string>,
+  STATE: {
+    ready: 'Ready', needs_package: 'Package made first', picked: 'Already picking', not_allocated: 'No stock allocated',
+    not_in_uniware: 'Not in Uniware', no_code: 'No sale order', other_warehouse: 'Other warehouse', error: 'Could not read',
+  } as Record<string, string>,
+  COLS: { po: 'PO number', channel: 'Channel', so: 'Sale order', state: 'In the picklist?', why: 'Why / packages', units: 'Units' },
+  CAN_GO: (n: number, units: string) => `${n} PO(s), ${units} units go into the picklist`,
+  NONE: 'None of these POs can go into a picklist now.',
+  OFF: 'Creating picklists is switched off on this server (OPW_PICKLIST_ENABLED). This preview only reads.',
+  NO_RIGHT: 'You need the special permission "Open PO Working: picklists in Uniware" to create it.',
+  CREATE: 'Create picklist in Uniware',
+  CREATING: 'Creating in Uniware…',
+  CONFIRM: 'This writes into Uniware: shipping packages and a picklist. It cannot be undone from POST_FG (the warehouse cancels in Uniware). Go ahead?',
+  DONE: (code: string | null) => `Picklist ${code ?? ''} created in Uniware.`,
+  FAILED_TITLE: 'Picklist not created.',
+  DONE_WITH_NOTES: 'Created, with notes:',
+  READ_ERRORS: (n: number) => `${n} PO(s) could not be read from Uniware: the reason is on each row. Nothing was written.`,
+  ROW_FAILED: 'Not done',
+  // settings card
+  S_TITLE: 'Picklists in Uniware',
+  S_SUB: 'Planners tick POs on Open PO Working > Picklist in Uniware. Who may create = the special permission "Open PO Working: picklists in Uniware" (Roles tab).',
+  S_SWITCH: (on: boolean) => (on ? 'Server switch: ON (creating writes into Uniware)' : 'Server switch: OFF (preview only). Turned on by the developer in the server settings (OPW_PICKLIST_ENABLED).'),
+  S_DEST: 'Picklist goes to',
+  S_MAX: 'Most POs in one picklist',
+  S_SAVE: 'Save',
+  S_SAVED: 'Saved',
+  S_RECENT: 'Last picklists',
+  S_NONE: 'No picklist created from POST_FG yet.',
+}

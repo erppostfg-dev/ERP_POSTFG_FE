@@ -8,6 +8,8 @@ export type OpwRow = Record<string, unknown> & { id: number | null; isActive: bo
 
 export interface OpwOptions {
   poTypes: string[]
+  /** Board 2026-12-15: channel rule Delivery (Drop-in / Pickup). Older servers: absent. */
+  deliveryTypes?: string[]
   /** Switched-on rate cities (logistics' TAT cities). */
   rateCities: string[]
   channels: { id: number; name: string }[]
@@ -82,9 +84,15 @@ export interface OpwOpenPo {
   uid: number; poNumber: string; poDate: string | null; ageDays: number | null
   channel: string; group: string; poType: string | null; priority: number | null
   location: string | null; city: string | null; pincode: string | null; rateCity: string | null
+  /** Where the rate city came from: location pincode / city, the bulk order's own address, or the D2C location's name. */
+  rateCityFrom?: string | null
   warehouse: string | null; isMother: boolean; status: string; statusPlanning: string | null; statusWarehouse: string | null
   currentAppointment: string | null; firstAppointment: string | null; expiry: string | null
   deadline: string | null; deadlineSource: string; closingTatDays: number | null
+  /** Board 2026-12-15: Drop-in / Pickup, the channel's days to assume, why the deadline is projected (null = not projected). */
+  delivery?: string; assumeDays?: number | null; projectedNote?: string | null
+  /** Board 2026-12-15: the PO's current escalation (null = not escalated). */
+  escalation?: { note: string; by: string | null; at: string } | null
   laneMode: string | null; laneDays: number | null; criticalDispatch: string | null
   orderedQty: number; orderedValue: number; lines: number; saleOrderCode: string | null
   /** PO Overview Pick List No (typed by the warehouse; "/ PP" = partial picklist). */
@@ -96,7 +104,21 @@ export interface OpwOpenPo {
   final: OpwFinal | null
   /** Step 9: stage + packages from Uniware (read only). */
   pack: OpwPack
+  /** Rollout step A (2026-12-16): working / dispatch dates, mode, class worked out live (backend opw-dates.ts). */
+  dates: OpwDatePlan
+  /** The mode the last engine run had, when it differs now ('was PTL: appointment moved'). */
+  modeChange: { from: string; why: string } | null
 }
+export interface OpwDateEdit { date: string; by: string | null; at: string }
+export interface OpwDatePlan {
+  workingDate: string | null; dispatchDate: string | null; calcWorking: string | null; calcDispatch: string | null
+  workingEdit: OpwDateEdit | null; dispatchEdit: OpwDateEdit | null
+  pickup: boolean; mode: string | null; modeDays: number | null; needsApproval: boolean; noMode: boolean; noLane: boolean
+  /** Why Critical: dispatch_today / air_only / appointment_at_risk (empty = not critical). */
+  critical: string[]
+  poClass: 'critical' | 'priority' | 'normal'; classReason: string
+}
+export type OpwDateField = 'working' | 'dispatch'
 export interface OpwOpenPos {
   today: string; maxAgeDays: number; stock: { loadId: number; dataDay: string | null } | null; truncated: boolean
   /** POs left out because Uniware already finished them (dispatched / complete / cancelled; 2026-12-09). */
@@ -112,6 +134,19 @@ export const refreshOpwStock = () => send<{ loadId: number | null; dataDay: stri
 export interface OpwEngineBrief {
   tag: string; recommended: string | null; dispatchDay: string | null; mode: string | null; sendUnits: number; sendValue: number
   lossValue: number; remainingUnits: number; remainingValue: number; fillPct: number | null; missing: number
+  /** Board 2026-12-15: critical / priority / normal (null = not worked, or a run before the class existed). */
+  poClass?: string | null; classReason?: string | null
+  /** Rollout step C (2026-12-16): the ten outcome numbers (null = not worked, or a run before step C). */
+  outcome?: OpwOutcome | null
+}
+/** Backend opw-outcome.ts: fill rates are % on GMV at MRP against the full PO (null = no MRP known). */
+export interface OpwOutcome {
+  poQty: number; poValue: number; gmvValue: number; availableQty: number; lossPo: number; lossGmv: number
+  fillNow: number | null; fillIfHold: number | null
+  holdQty: number; holdDays: number | null; holdSources: { kind: string; label: string; qty: number; day: string | null }[]
+  cancelQty: number; cancelLoss: number; missingMrp: number
+  /** GMV of the full PO and of what is sent + available (channel fill = sum filled / sum full). */
+  fullGmv: number; filledGmv: number
 }
 export interface OpwEngineSummary {
   pos: number; byTag: Record<string, { pos: number; lossValue: number; remainingValue: number }>; recommended: Record<string, number>
@@ -136,6 +171,8 @@ export interface OpwEngineOption {
 }
 export interface OpwEngineLine {
   sku: string; ordered: number; done: number; cancelled: number; remaining: number; unitPrice: number; now: number
+  /** Rollout step C: MRP per unit (null / missing = unknown or a run before step C). */
+  mrp?: number | null
   coming: { day: string; qty: number; what: string; ref: string | null }[]; transfers: { from: string; qty: number }[]; short: number
 }
 export interface OpwEnginePo {
@@ -155,22 +192,70 @@ export interface OpwSkuShortRow {
   required: number; onShelf: number; grossShort: number; fromShelf: number
   coming: number; comingNext: { day: string; ref: string | null } | null; virtual: number; transfer: number; transferFrom: string[]
   netShort: number; shortValue: number; coverage: number
+  /** Rollout step D: net short x MRP (0 on a run before step C). */
+  shortGmv?: number
   latePurchase: { units: number; codes: string[] } | null
   virtualEntry: { id: number; qty: number; receivedBy: string; note: string | null; isActive: boolean; passed: boolean } | null
   remark: { id: number; remark: string | null } | null
   action: string
+  /** 17 Dec DRR first version: net units / day of the last 7 days (all channels), days the shelf lasts (missing on an older backend). */
+  drr?: number | null; coverDays?: number | null; drrChannels?: { channel: string; drr: number }[]
 }
 export interface OpwSkuShort {
   window: string; today: string; weekEnd: string; nextEnd: string
   run: { id: number; runDay: string | null; dataDay: string | null } | null
+  drr?: { from: string; to: string; days: number; ok: boolean }
   counts: { all: number; week: number; next: number }
   warehouses: { code: string; count: number }[]
   rows: OpwSkuShortRow[]
+  /** Rollout step D: shelf stock of the SKUs shown at every mother warehouse with open POs (also where not short). */
+  shelf?: { warehouse: string; sku: string; qty: number }[]
 }
 export interface OpwSkuShortPo {
   uid: number; poNumber: string; channel: string | null; tag: string; lastDispatch: string | null; remaining: number; unitPrice: number
   fromShelf: number; coming: number; virtual: number; transfer: number; short: number; shortValue: number
+  /** Rollout item 7: short x MRP (missing on an older backend). */
+  shortGmv?: number
 }
+/** Rollout item 8: GET /po-working/transfers (one row per route x SKU, from the newest engine run). */
+export interface OpwTransferPo { uid: number; poNumber: string; channel: string | null; lastDispatch: string | null; qty: number }
+export interface OpwTransferRow {
+  from: string; to: string; sku: string; productName: string | null; qty: number; poCount: number; pos: OpwTransferPo[]; channels: string[]
+  valueSaved: number; gmvSaved: number; transferDays: number; arrivesBy: string; firstDispatch: string | null; onTime: boolean
+  shelfAtSource: number; leftAtSource: number; status: string
+}
+export interface OpwTransfers { today: string; run: { id: number; runDay: string | null; dataDay: string } | null; rows: OpwTransferRow[]; lanes: number }
+/** Rollout item 7: manufacturer requests (own table; the engine counts a 'requested' one as stock coming). */
+export interface OpwMfgRequest {
+  id: number; warehouse: string; sku: string; productName?: string | null; qty: number; neededBy: string; manufacturer: string | null; poUids: number[]; note: string | null
+  /** 2026-12-17 planning team: emailed when, their answer (planned / cannot), date, qty, note, who, when. */
+  mailedAt?: string | null; planningStatus?: 'planned' | 'cannot' | null; plannedDate?: string | null; plannedQty?: number | null
+  planningNote?: string | null; repliedByEmail?: string | null; repliedAt?: string | null
+  /** requested | cancelled */
+  status: string; userId: number | null; byEmail: string | null; createdAt: string; cancelledAt: string | null
+}
+export const getOpwMfgRequests = (p: { warehouse?: string; sku?: string; status?: string }, signal?: AbortSignal) =>
+  api<{ requests: OpwMfgRequest[]; putawayDays: number }>(`${E.MFG_REQUESTS}?${new URLSearchParams(Object.entries(p).filter((e): e is [string, string] => !!e[1])).toString()}`, { signal })
+export const createOpwMfgRequest = (body: { warehouse: string; sku: string; qty: number; neededBy: string; poUids: number[]; note?: string }) =>
+  send<{ request: OpwMfgRequest }>(E.MFG_REQUESTS, 'POST', body)
+export const cancelOpwMfgRequest = (id: number) => send<{ request: OpwMfgRequest }>(E.MFG_REQUEST_CANCEL(id), 'POST', {})
+
+/** 2026-12-17: the planning team answers a request (planned date + qty, or cannot). */
+export type OpwPlanningReply = { status: 'planned'; plannedDate: string; plannedQty: number; note?: string } | { status: 'cannot'; note?: string }
+export const replyOpwMfgRequest = (id: number, body: OpwPlanningReply) => send<{ id: number }>(E.MFG_REQUEST_REPLY(id), 'POST', body)
+
+/** Planning email settings (Users & Roles > Settings > Open PO Working; admin / developer). */
+export interface OpwPlanningSettings {
+  emails: boolean; to: string[]; cc: string[]; subject: string; body: string; mode: 'each' | 'summary'; times: string[]; planningRoles: string[]; replyRoles: string[]
+}
+export type OpwPlanningAnswer = { settings: OpwPlanningSettings; defaults: OpwPlanningSettings; placeholders: string[]; waiting: number }
+export const getOpwPlanningSettings = (signal?: AbortSignal) => api<OpwPlanningAnswer>(E.PLANNING_SETTINGS, { signal })
+export const saveOpwPlanningSettings = (body: Partial<OpwPlanningSettings>) => send<OpwPlanningAnswer>(E.PLANNING_SETTINGS, 'PUT', body)
+/** The requests not emailed yet, in one email now (editors of the page). */
+export const sendOpwPlanningNow = () => send<{ sent: number; units: number }>(E.PLANNING_SEND, 'POST', {})
+
+export const getOpwTransfers = (signal?: AbortSignal) => api<OpwTransfers>(E.TRANSFERS, { signal })
+
 export const getOpwSkuShort = (window: string, signal?: AbortSignal) => api<OpwSkuShort>(`${E.SKU_SHORT}?${new URLSearchParams({ window }).toString()}`, { signal })
 export const getOpwSkuShortPos = (p: { warehouse: string; sku: string; window: string }, signal?: AbortSignal) =>
   api<{ window: string; warehouse: string; sku: string; pos: OpwSkuShortPo[]; truncated?: boolean }>(`${E.SKU_SHORT_POS}?${new URLSearchParams(p).toString()}`, { signal })
@@ -193,6 +278,12 @@ export interface OpwAccuracy {
   byReason: { reason: string; count: number }[]
   byAction: { recommended: string; label: string; total: number; accepted: number; acceptedPct: number | null }[]
 }
+/** Board 2026-12-15: escalate a PO (= Priority on the next run) or take it back; a note both ways. */
+/** Rollout step A: set a PO's working / dispatch date (date null = back to the calculated one). Editors. */
+export const setOpwDate = (body: { uid: number; field: OpwDateField; date: string | null }) =>
+  send<{ uid: number; poNumber: string; field: OpwDateField; date: string | null; changed: boolean; plan: OpwDatePlan }>(E.DATES, 'POST', body)
+export const escalateOpwPo = (body: { uid: number; escalated: boolean; note: string }) =>
+  send<{ uid: number; poNumber: string; escalated: boolean; changed: boolean }>(E.ESCALATIONS, 'POST', body)
 export const takeOpwFinalAction = (body: OpwFinalBody) => send<{ final: OpwFinalBrief | null }>(E.FINAL_ACTIONS, 'POST', body)
 export const acceptOpwRecommended = (runId: number, uids: number[]) =>
   send<{ saved: number; skipped: { uid: number; poNumber: string | null; why: string }[] }>(E.FINAL_ACCEPT, 'POST', { runId, uids })
@@ -231,3 +322,22 @@ export interface OpwUniState {
 }
 export const getOpwPackages = (uid: number, signal?: AbortSignal) => api<{ uid: number; syncAt: string | null; state: OpwUniState | null }>(E.PACKAGES_PO(uid), { signal })
 
+// ---- item 9: picklists in Uniware (2026-12-17) ----
+export type OpwPicklistDestination = 'INVOICING' | 'STAGING' | 'STAGING_TO_INVOICING'
+export interface OpwPicklistSettings { destination: OpwPicklistDestination; maxPos: number }
+export interface OpwPicklistRow {
+  uid: number; poNumber: string; channel: string; warehouse: string; saleOrderCode: string | null
+  state: 'ready' | 'needs_package' | 'picked' | 'not_allocated' | 'not_in_uniware' | 'no_code' | 'other_warehouse' | 'error'
+  reason: string | null; packages: string[]; items: string[]; units: number; made?: string; error?: string
+}
+export interface OpwPicklistPreview { enabled: boolean; warehouse: string | null; destination: OpwPicklistDestination; rows: OpwPicklistRow[]; canGo: number; units: number }
+export interface OpwPicklistRun {
+  id: number; warehouse?: string; facilityCode?: string; destination: string; status: 'running' | 'created' | 'failed'
+  poUids: number[]; lines: OpwPicklistRow[] | null; packageCodes: string[] | null; picklistCode: string | null; error: string | null
+  createdAt: string; finishedAt: string | null; byEmail?: string | null
+}
+export const getOpwPicklists = (signal?: AbortSignal) =>
+  api<{ enabled: boolean; settings: OpwPicklistSettings; destinations: OpwPicklistDestination[]; runs: OpwPicklistRun[] }>(E.PICKLISTS, { signal })
+export const previewOpwPicklist = (poUids: number[]) => send<OpwPicklistPreview>(E.PICKLIST_PREVIEW, 'POST', { poUids })
+export const createOpwPicklist = (poUids: number[]) => send<{ run: OpwPicklistRun }>(E.PICKLISTS, 'POST', { poUids })
+export const saveOpwPicklistSettings = (body: Partial<OpwPicklistSettings>) => send<OpwPicklistSettings>(E.PICKLIST_SETTINGS, 'PUT', body)
