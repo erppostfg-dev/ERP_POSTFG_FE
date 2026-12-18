@@ -146,16 +146,17 @@ export const INTRANSIT_TEXT = {
   OFFLINE: 'The server could not be reached: showing the copy saved in this browser.',
   HIDDEN_ROWS: (n: number) => `${n.toLocaleString('en-IN')} rows marked Consider? = No are hidden.`,
   NOT_IN_MASTER: 'not in master',
+  /** The link to Planning Analytics (the old Dashboard pill), for people who see it (2026-12-16). */
+  DASHBOARD_LINK: 'Dashboard →',
 } as const
 
 /**
  * The page's two reports (2026-12-02): B2C = the in-transit report as before; B2B = quick-commerce channels (?report=b2b).
- * Dashboard (2026-12-13, ?report=dashboard): both reports' figures for a day, their splits and trend (intransit/dashboard).
+ * The Dashboard pill (2026-12-13, ?report=dashboard) moved to Demand Planning > Analytics (2026-12-16): the old link opens it.
  */
 export const INTRANSIT_REPORTS = [
   { key: 'b2c', label: 'B2C' },
   { key: 'b2b', label: 'B2B (quick-commerce)' },
-  { key: 'dashboard', label: 'Dashboard' },
 ] as const
 export type IntransitReport = (typeof INTRANSIT_REPORTS)[number]['key']
 export const INTRANSIT_REPORT_PARAM = 'report'
@@ -315,14 +316,6 @@ export const WH_TABLE = {
 /** Its endpoints, under INTRANSIT_ENDPOINT (POST_FG INTRANSIT_ROUTES.DASHBOARD_*). */
 export const DASH_ENDPOINTS = { DAY: '/dashboard/day', TREND: '/dashboard/trend', BRANDS: '/dashboard/brands' } as const
 
-export const DASH_TABS = [
-  { key: 'overview', label: 'Overview' },
-  { key: 'splits', label: 'Splits' },
-  { key: 'trend', label: 'Trend' },
-  { key: 'sku', label: 'SKU & issues' },
-] as const
-export type DashTab = (typeof DASH_TABS)[number]['key']
-
 export const DASH_SCOPES = [
   { key: 'both', label: 'Both' },
   { key: 'b2c', label: 'B2C' },
@@ -336,15 +329,6 @@ export const DASH_METRICS = [
   { key: 'cogs', label: 'COGS' },
 ] as const
 export type DashMetric = (typeof DASH_METRICS)[number]['key']
-
-export type DashSplitBy = 'group' | 'entity' | 'channel' | 'brand'
-/** The Splits tab's ways to group (B2B: Entity / Brand only when the build saved its Sheet35(2)). */
-export const DASH_SPLITS: Record<'b2c' | 'b2b', { key: DashSplitBy; label: string }[]> = {
-  b2c: [{ key: 'group', label: 'WH row' }, { key: 'entity', label: 'Entity' }, { key: 'channel', label: 'Channel Name' }, { key: 'brand', label: 'Brand' }],
-  b2b: [{ key: 'group', label: 'Channel' }, { key: 'entity', label: 'Entity' }, { key: 'brand', label: 'Brand' }],
-}
-/** "All stock types" in the Splits tab's filter. */
-export const DASH_ALL_STOCK = 'all'
 
 /** The B2C WH table's rows in the mail's order (POST_FG stages/wh-summary.ts WH_ROWS). */
 export const DASH_WH_ROWS = [
@@ -361,15 +345,13 @@ export const DASH_QC_CHANNELS = ['Zepto', 'Blinkit', 'Instamart', 'Nykaa', 'Purp
 export const DASH_STOCK = { SOH: 'SOH', INTRANSIT: 'Intransit', UNSYNCED: 'Unsynced' } as const
 
 /**
- * The B2C PO stages shown on the "PO stage (shipment units)" strip: Summary_Dashboard rows (Final Status, Total Units of
- * the shipments, before the combo split; POST_FG stages/shipments.ts STATUS_ORDER) - not the SKU-level stock.
+ * The B2C Summary_Dashboard (Final Status, Total Units of the shipments, before the combo split; POST_FG
+ * stages/shipments.ts STATUS_ORDER): its TOTAL INTRANSIT row and columns. Planning Analytics reads the stages from it
+ * (PA_STAGES, PA_B2C_STATUS) - not the SKU-level stock.
  */
-export const B2C_PO_STAGES = ['PO Created', 'Working', 'Working Hold', 'RTS', 'Intransit', 'Manual Check'] as const
 export const B2C_PO_TOTAL = 'TOTAL INTRANSIT'
 export const B2C_SUMMARY_COLS = { STATUS: 'Final Status', UNITS: 'Total Units', SHIPMENTS: 'Shipments' } as const
 
-/** Trend: the default and longest span (POST_FG DASH_TREND DAYS_DEFAULT / DAYS_MAX). */
-export const DASH_TREND_DAYS = { DEFAULT: 30, MAX: 90, CHOICES: [14, 30, 60, 90] } as const
 /** Days of the day ribbon on top. */
 export const DASH_RIBBON_DAYS = 14
 
@@ -397,9 +379,6 @@ export const DASH_BRAND = {
   /** A SKU with no brand in the SKU master: guessed from its code (user 2026-12-13), the same rules as POST_FG DASH_BRAND.PREFIX_RULES. */
   PREFIX_RULES: [[/^HYP/i, 'Hyphen'], [/^(MCAF|MCF)/i, 'mCaffeine'], [/MCAF/i, 'mCaffeine']] as [RegExp, string][],
 } as const
-
-/** Chart colours (stock types / lines), in order. */
-export const DASH_COLORS = ['#4f46e5', '#0ea5e9', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6', '#64748b', '#ec4899'] as const
 
 /** The dashboard's words. */
 export const DASH_TEXT = {

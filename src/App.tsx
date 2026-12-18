@@ -17,7 +17,7 @@ import D2cTransfers from './pages/ops/D2cTransfers'
 import AmazonInbound from './pages/ops/AmazonInbound'
 import InventoryCalc from './pages/dp/InventoryCalc'
 import DrrAging from './pages/dp/DrrAging'
-import DPAnalytics from './pages/dp/DPAnalytics'
+import PlanningAnalytics from './pages/dp/analytics/PlanningAnalytics'
 import IntransitStock from './pages/dp/IntransitStock'
 import RepunchAnalytics from './pages/repunch/RepunchAnalytics'
 import RepunchExplorer from './pages/repunch/RepunchExplorer'
@@ -120,7 +120,7 @@ export default function App() {
     [PATHS.INVENTORY, <InventoryCalc />],
     [PATHS.INTRANSIT_STOCK, <IntransitStock />],
     [PATHS.DRR_AGING, <DrrAging />],
-    [PATHS.PLANNING_ANALYTICS, <DPAnalytics />],
+    [PATHS.PLANNING_ANALYTICS, <PlanningAnalytics />],
     [PATHS.REPUNCH_ANALYTICS, <RepunchAnalytics />],
     [PATHS.REPUNCH_EXPLORER, <RepunchExplorer />],
     [PATHS.REPUNCH_ENGINE, <RepunchEngine />],

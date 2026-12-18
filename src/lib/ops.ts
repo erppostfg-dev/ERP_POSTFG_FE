@@ -1,5 +1,5 @@
 // Ops + Demand Planning mock data layered on top of data.ts
-import { computeInventory, overallInventory, type Channel } from './data'
+import { overallInventory } from './data'
 
 // ---- deterministic pseudo-random -------------------------------------
 let seed = 7
@@ -186,13 +186,3 @@ export const DRR_HISTORY = Array.from({ length: 12 }, (_, w) => {
   for (const r of DRR_ROWS) row[`${r.sku}__aging`] = Math.round(r.aging * (1.3 - w * 0.03 + rnd() * 0.1))
   return row
 })
-
-export const channelInventory = () => {
-  const m = new Map<string, { channel: Channel; skus: number; soh: number; inTransit: number; drr: number }>()
-  for (const r of computeInventory()) {
-    const e = m.get(r.channel) ?? { channel: r.channel, skus: 0, soh: 0, inTransit: 0, drr: 0 }
-    e.skus += 1; e.soh += r.soh; e.inTransit += r.inTransit; e.drr += r.drr
-    m.set(r.channel, e)
-  }
-  return [...m.values()].map((e) => ({ ...e, aging: Math.round((e.soh + e.inTransit) / e.drr) }))
-}
