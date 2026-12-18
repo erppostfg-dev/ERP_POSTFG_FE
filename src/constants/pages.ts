@@ -33,6 +33,13 @@ export const PATHS = {
   DRR_AGING: '/planning/drr-aging',
   INTRANSIT_STOCK: '/planning/intransit-stock',
   PLANNING_ANALYTICS: '/planning/analytics',
+  /** D2C Repunching (2026-12-17): Abhiraj's Repunch Console inside POST_FG (constants/d2cRepunch.ts). */
+  D2C_REPUNCH: '/d2c-repunch',
+  REPUNCH_ANALYTICS: '/d2c-repunch/analytics',
+  REPUNCH_EXPLORER: '/d2c-repunch/explorer',
+  REPUNCH_ENGINE: '/d2c-repunch/engine',
+  REPUNCH_RAPID: '/d2c-repunch/rapid',
+  REPUNCH_RUNS: '/d2c-repunch/runs',
   APPROVALS: '/approvals',
   /** Users & Roles (2026-10-15): backend page key /admin (admin / developer). */
   ADMIN: '/admin',
@@ -63,6 +70,8 @@ const LIVE_PAGES: ReadonlySet<string> = new Set<string>([
   PATHS.OPS_ANALYTICS, // GET /analytics/po-received (2026-12-15)
   PATHS.PLANNING_ANALYTICS, // GET /intransit/dashboard/* + Sheet35(2) worked out in the browser (2026-12-16)
   PATHS.D2C_TRANSFERS, // GET /d2c-transfers (+ /counts, /options, /:id); Uniware columns empty until phase 4-6
+  // D2C Repunching (2026-12-17): no sample data, each page says what it will do until its step is built
+  PATHS.REPUNCH_ANALYTICS, PATHS.REPUNCH_EXPLORER, PATHS.REPUNCH_ENGINE, PATHS.REPUNCH_RAPID, PATHS.REPUNCH_RUNS,
 ])
 
 /**
@@ -84,9 +93,9 @@ export const RAIL_PAGES: ReadonlySet<string> = new Set<string>([PATHS.PO_OVERVIE
 
 /** Open PO Working's tabs (2026-12-01): ?tab=skus-short = SKUs Short (was its own page). */
 export const PO_WORKING_TAB_PARAM = 'tab'
-export const PO_WORKING_TABS = { POS: 'pos', SKUS_SHORT: 'skus-short', CAPACITY: 'capacity', STOCK: 'stock', MASTERS: 'masters' } as const
+export const PO_WORKING_TABS = { POS: 'pos', SKUS_SHORT: 'skus-short', PLANNING: 'planning', TRANSFERS: 'transfers', CAPACITY: 'capacity', STOCK: 'stock', MASTERS: 'masters' } as const
 export type PoWorkingTab = (typeof PO_WORKING_TABS)[keyof typeof PO_WORKING_TABS]
-export const PO_WORKING_TAB_LABEL: Record<PoWorkingTab, string> = { pos: 'PO level', 'skus-short': 'SKU short', capacity: 'Table capacity', stock: 'Daily stock', masters: 'Masters & settings' }
+export const PO_WORKING_TAB_LABEL: Record<PoWorkingTab, string> = { pos: 'PO level', 'skus-short': 'SKU short', planning: 'Planning requests', transfers: 'Transfers', capacity: 'Table capacity', stock: 'Daily stock', masters: 'Masters & settings' }
 
 /** Where the app opens after sign-in. */
 export const HOME_PATH = PATHS.PO_OVERVIEW
@@ -137,6 +146,17 @@ export const NAV_GROUPS: NavGroup[] = [
       { path: PATHS.INTRANSIT_STOCK, label: 'In-transit Stock' },
       { path: PATHS.DRR_AGING, label: 'DRR & Aging' },
       { path: PATHS.PLANNING_ANALYTICS, label: 'Analytics' },
+    ],
+  },
+  {
+    key: PATHS.D2C_REPUNCH,
+    label: 'D2C Repunching',
+    items: [
+      { path: PATHS.REPUNCH_ANALYTICS, label: 'Analytics' },
+      { path: PATHS.REPUNCH_EXPLORER, label: 'Explorer & Lookup' },
+      { path: PATHS.REPUNCH_ENGINE, label: 'D2C Repunch Engine' },
+      { path: PATHS.REPUNCH_RAPID, label: 'Rapid Repunch' },
+      { path: PATHS.REPUNCH_RUNS, label: 'Run Monitor' },
     ],
   },
   { key: PATHS.APPROVALS, label: 'Approvals', items: [] },

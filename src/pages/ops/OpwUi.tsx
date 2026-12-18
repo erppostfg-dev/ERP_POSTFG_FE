@@ -286,3 +286,105 @@ export function OpwHeading({ title, sub, right, tone }: { title: ReactNode; sub?
     </div>
   )
 }
+
+/** One chip of an OpwChipRow: key = the value it filters on ('' allowed, e.g. No warehouse). */
+export interface OpwChipItem { key: string; label: string; count: number; dashed?: boolean; title?: string }
+
+/**
+ * A filter row of chips on ONE line (Open PO Working rollout 3, 2026-12-16): All + the items (already in their order),
+ * as many as fit the width, the rest behind '+N more' (popover with a search box and every hidden chip). Several may be
+ * picked (OR inside the row); All = none picked. A picked chip always stays on the line, even one picked from the popover.
+ * Recounts on resize. Shared by the PO level rows (warehouse, channel, recommended) and, later, the other tabs.
+ */
+export function OpwChipRow({ label, items, value, onChange, allCount, allLabel = 'All', moreLabel = (n: number) => `+${n} more` }: {
+  label: string; items: OpwChipItem[]; value: string[]; onChange: (v: string[]) => void; allCount: number
+  allLabel?: string; moreLabel?: (n: number) => string
+}) {
+  const boxRef = useRef<HTMLDivElement>(null)
+  const measureRef = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  const [widths, setWidths] = useState<number[]>([])
+  const pop = usePopover()
+  const [q, setQ] = useState('')
+  useEffect(() => { if (pop.open) setQ('') }, [pop.open])
+  const sig = items.map((i) => `${i.key}:${i.count}`).join('|')
+  useLayoutEffect(() => {
+    const el = boxRef.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth))
+    ro.observe(el); setWidth(el.clientWidth)
+    return () => ro.disconnect()
+  }, [])
+  useLayoutEffect(() => {
+    const m = measureRef.current
+    if (m) setWidths([...m.children].map((c) => (c as HTMLElement).offsetWidth))
+  }, [sig, label, allCount])
+  // widths: [label, All, ...items, more]
+  const GAP = 8
+  const shown = useMemo(() => {
+    if (!widths.length || !width) return items.map((_, i) => i)
+    const [labelW, allW, ...rest] = widths
+    const moreW = rest[rest.length - 1] ?? 80
+    const itemW = rest.slice(0, items.length)
+    const fixed = labelW + allW + 2 * GAP
+    const total = fixed + itemW.reduce((a, w) => a + w + GAP, 0)
+    if (total <= width) return items.map((_, i) => i)
+    let room = width - fixed - moreW - GAP
+    const keep = new Set<number>()
+    // picked chips first (they always stay), then the rest in order while they fit
+    items.forEach((it, i) => { if (value.includes(it.key)) { keep.add(i); room -= itemW[i] + GAP } })
+    items.forEach((it, i) => { if (!keep.has(i) && itemW[i] + GAP <= room) { keep.add(i); room -= itemW[i] + GAP } else if (!keep.has(i)) room = -1 })
+    return [...keep].sort((a, b) => a - b)
+  }, [widths, width, items, value])
+  const hidden = items.filter((_, i) => !shown.includes(i))
+  const toggle = (k: string) => onChange(value.includes(k) ? value.filter((x) => x !== k) : [...value, k])
+  const needle = q.trim().toLowerCase()
+  const inPop = needle ? hidden.filter((h) => h.label.toLowerCase().includes(needle)) : hidden
+  const chip = (it: OpwChipItem) => (
+    <OpwChip key={it.key || '-'} on={value.includes(it.key)} onClick={() => toggle(it.key)} count={it.count} dashed={it.dashed} title={it.title}>{it.label}</OpwChip>
+  )
+  return (
+    <div ref={boxRef} className="relative min-w-0">
+      {/* hidden copy used only to measure each chip's width */}
+      <div ref={measureRef} aria-hidden className="pointer-events-none invisible absolute left-0 top-0 flex gap-2 whitespace-nowrap">
+        <OpwLabel className="mr-1">{label}</OpwLabel>
+        <OpwChip on={false} onClick={() => undefined} count={allCount}>{allLabel}</OpwChip>
+        {items.map((it) => <OpwChip key={it.key || '-'} on={false} onClick={() => undefined} count={it.count} dashed={it.dashed}>{it.label}</OpwChip>)}
+        <button type="button" className="opw-chip">{moreLabel(items.length)}</button>
+      </div>
+      <div className="flex flex-nowrap items-center gap-2 whitespace-nowrap">
+        <OpwLabel className="mr-1">{label}</OpwLabel>
+        <OpwChip on={value.length === 0} onClick={() => onChange([])} count={allCount}>{allLabel}</OpwChip>
+        {shown.map((i) => chip(items[i]))}
+        {hidden.length > 0 && (
+          <div ref={pop.ref} className={`relative ${pop.open ? 'z-[44]' : 'z-[42]'}`}>
+            <button type="button" onClick={pop.toggle} aria-expanded={pop.open} className="opw-chip">
+              {moreLabel(hidden.length)}<ChevronDown className={`size-3 transition-transform duration-200 ${pop.open ? 'rotate-180' : ''}`} />
+            </button>
+            {pop.open && (
+              <Pop leaving={pop.leaving} className="!left-auto right-0 max-h-80 w-64 overflow-y-auto p-1.5">
+                <div className="sticky -top-1.5 z-10 -mx-1.5 -mt-1.5 mb-1 border-b border-line bg-surface p-1.5">
+                  <div className="flex items-center gap-1.5 rounded-md border border-line px-2 focus-within:border-primary">
+                    <Search className="size-3.5 shrink-0 text-ink-400" />
+                    <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search…" className="h-7 min-w-0 flex-1 bg-transparent text-[13px] outline-none" />
+                  </div>
+                </div>
+                {inPop.length === 0 && <div className="px-2 py-3 text-center text-[12.5px] text-ink-400">No match</div>}
+                {inPop.map((it) => (
+                  <button type="button" key={it.key || '-'} onClick={() => toggle(it.key)} title={it.title}
+                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[13px] hover:bg-alt">
+                    <span className={`flex size-4 shrink-0 items-center justify-center rounded border ${value.includes(it.key) ? 'border-primary bg-primary text-white' : 'border-line'}`}>
+                      {value.includes(it.key) && <Check className="size-3" />}
+                    </span>
+                    <span className={`min-w-0 flex-1 truncate ${it.dashed ? 'italic text-ink-600' : 'text-ink-900'}`}>{it.label}</span>
+                    <span className="tnum text-[11.5px] text-ink-400">{it.count.toLocaleString('en-IN')}</span>
+                  </button>
+                ))}
+              </Pop>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

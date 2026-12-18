@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronDown, RotateCcw, Trash2 } from 'lucide-react'
-import { approveBulkOrder, cancelBulkOrder, getBulkOrderStock, remindBulkOrder, getBulkOrder, rejectBulkOrder, setBulkPayment, setBulkPaymentDetails, uploadBulkDocument, type BulkOrderEvent, type BulkOrderFull, type BulkRights } from '../../api/bulkOrders'
+import { approveBulkOrder, cancelBulkOrder, getBulkOrderStock, remindBulkOrder, getBulkOrder, rejectBulkOrder, setBulkPayment, setBulkPaymentDetails, trimBulkOrder, uploadBulkDocument, type BulkOrderEvent, type BulkOrderFull, type BulkRights } from '../../api/bulkOrders'
 import { Badge, Drawer } from '../../components/ui'
 import {
   BULK_DOC_KIND_LABEL, BULK_DOC_MAX_BYTES, BULK_EVENT_LABEL, BULK_PAYMENT_LABEL, BULK_PAYMENT_TONE,
   BULK_EDITABLE, BULK_FIELD_LABEL, BULK_FIXED_PRICE, bulkHidesMoney, BULK_PROCESS_TYPES, BULK_PROCESSABLE, BULK_STATUS, BULK_STATUS_LABEL, BULK_STATUS_TONE, BULK_STEP_OF, BULK_STEPS, BULK_TEXT, BULK_TYPE_LABEL, type BulkPaymentAction,
+  BULK_TRIM_NOTE_MAX, BULK_TRIM_REASON_LABEL, BULK_TRIM_REASONS, BULK_TRIM_TEXT,
 } from '../../constants/bulkOrders'
 import { BulkProcessPanel } from '../ops/BulkProcessPanel'
 import { BulkUniwareStatus } from '../ops/BulkUniwareStatus'
@@ -28,6 +29,8 @@ import { errorText } from '../../lib/friendlyError'
  * Institutional order (BulkProcessPanel); the sale order shows under the timeline (Processing step).
  * Marketing / Head office: every unit at MARKETING_UNIT_PRICE (₹0.01, v2), no discount; in the PORTAL (requester + approver) no amount at all (SKU + qty only),
  * our team (POST_FG) sees the real prices and gets "Create sale order" as for Institutional.
+ * 2026-12-18 (user): before the sale order our team's editors may "Change lines": lower a qty / remove a line with a
+ * reason (no stock, another channel first); the requester gets a bell; after a payment = flagged for finance.
  */
 
 const day = (s: string) => new Date(`${s.slice(0, 10)}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
@@ -117,7 +120,9 @@ function Timeline({ events, noMoney = false }: { events: BulkOrderEvent[]; noMon
         <li key={i} className="mb-3 last:mb-0">
           <span className="absolute -left-[5px] mt-1.5 size-2.5 rounded-full border-2 border-surface bg-primary" />
           <div className="text-[13px]"><strong>{BULK_EVENT_LABEL[e.action] ?? e.action}</strong> <span className="text-ink-600">· {e.by.name} · {when(e.at)}</span></div>
+          {e.action === 'trimmed' && e.changes?.reason && <div className="text-[12px] text-ink-600">{BULK_TRIM_TEXT.EVENT_REASON(BULK_TRIM_REASON_LABEL[e.changes.reason] ?? e.changes.reason)}</div>}
           {e.note && <div className="text-[12px] text-ink-600">“{e.note}”</div>}
+          {e.action === 'trimmed' && e.changes?.afterPayment && <div className="text-[12px] text-warn">{afterPaymentText(e, noMoney)}</div>}
           {e.changes?.lines?.map((c) => (
             <div key={c.lineNo} className="text-[12px] text-ink-600">
               <span className="font-mono">{c.pepCode}</span>:{' '}
@@ -156,6 +161,12 @@ function Timeline({ events, noMoney = false }: { events: BulkOrderEvent[]; noMon
   )
 }
 
+/** 2026-12-18: the "changed after payment" words of a trimmed event (no amounts where the portal hides money). */
+const afterPaymentText = (e: BulkOrderEvent, noMoney: boolean): string => {
+  const v = e.changes?.value
+  return v && !noMoney ? BULK_TRIM_TEXT.AFTER_PAYMENT(rupees(v[0]), rupees(v[1]), rupees(round2(v[0] - v[1]))) : BULK_TRIM_TEXT.AFTER_PAYMENT_NO_MONEY
+}
+
 /** Edit: the panel's slide-out (ui.tsx DRAWER_MS) before the edit form opens. */
 const DRAWER_SWAP_MS = 300
 
@@ -191,8 +202,11 @@ export default function BulkOrderDrawer({ id, rights, load, teamCanUpload, teamC
   const [history, setHistory] = useState(false)
   // the document shown in the in-app viewer (2026-11-13; was a new tab)
   const [viewDoc, setViewDoc] = useState<string | null>(null)
+  // 2026-12-18: our team's "Change lines" before the sale order (lower qty / remove, with a reason)
+  const [trimming, setTrimming] = useState(false)
+  const [trimReason, setTrimReason] = useState('')
 
-  const reset = () => { setEdits({}); setRemoved(new Set()); setNote(''); setAsk(''); setReason(''); setError('') }
+  const reset = () => { setEdits({}); setRemoved(new Set()); setNote(''); setAsk(''); setReason(''); setError(''); setTrimming(false); setTrimReason('') }
   const close = () => { reset(); setViewDoc(null); onClose() }
   const done = (text: string) => (r: BulkOrderFull) => {
     qc.setQueryData(key, r)
@@ -205,6 +219,9 @@ export default function BulkOrderDrawer({ id, rights, load, teamCanUpload, teamC
 
   const pending = d?.status === BULK_STATUS.PENDING
   const canDecide = !!d && pending && !!rights?.approve
+  // 2026-12-18: our team's editors, approved / submitted, no sale order yet
+  const canTrim = team && !!teamCanUpload && !!d && BULK_PROCESSABLE.includes(d.status) && BULK_PROCESS_TYPES.includes(d.type) && !d.saleOrder && d.receivers.every((r) => !r.saleOrderCode)
+  const editLines = canDecide || (canTrim && trimming)
   // 2026-11-24: stock at the mother warehouses for approvers (portal) and our team (POST_FG)
   const stock = useQuery({ queryKey: ['bulk', 'stock', id, team], queryFn: () => getBulkOrderStock(id!, team), enabled: !!d && (team || !!rights?.approve) })
   // v2 1c: the requester changes a pending OR submitted order (before its sale order)
@@ -225,7 +242,7 @@ export default function BulkOrderDrawer({ id, rights, load, teamCanUpload, teamC
     const e = edits[l.lineNo]
     const qty = e ? Number(e.qty) : l.qty
     const disc = fixed !== undefined ? 0 : e ? (e.discount === '' ? 0 : Number(e.discount)) : l.discountPct
-    const ok = Number.isInteger(qty) && qty >= 1 && validDiscount(disc) && !lineTooSmall(lineTotal(l.mrp ?? 0, disc, qty, fixed), fixed)
+    const ok = Number.isInteger(qty) && qty >= 1 && (!trimming || qty <= l.qty) && validDiscount(disc) && !lineTooSmall(lineTotal(l.mrp ?? 0, disc, qty, fixed), fixed)
     return { l, qty, disc, ok, gone: removed.has(l.lineNo) }
   })
   const keptRows = rows.filter((r) => !r.gone)
@@ -242,6 +259,21 @@ export default function BulkOrderDrawer({ id, rights, load, teamCanUpload, teamC
     onError: fail,
   })
   const reject = useMutation({ mutationFn: () => rejectBulkOrder(id!, reason.trim()), onSuccess: (r) => done(BULK_TEXT.REJECTED(r.poNumber))(r), onError: fail })
+  // 2026-12-18: the lowered lines + the removed ones, with the reason
+  const trimLowered = keptRows.filter((r) => r.qty !== r.l.qty)
+  const trimCount = trimLowered.length + removed.size
+  const trimNoteNeeded = trimReason === 'other' && !note.trim()
+  const trimValid = trimCount > 0 && valid && !!trimReason && !trimNoteNeeded
+  const trim = useMutation({
+    mutationFn: () => trimBulkOrder(id!, {
+      ...(trimLowered.length ? { lines: trimLowered.map((r) => ({ lineNo: r.l.lineNo, qty: r.qty })) } : {}),
+      ...(removed.size ? { removeLines: [...removed] } : {}),
+      reason: trimReason,
+      ...(note.trim() ? { note: note.trim() } : {}),
+    }),
+    onSuccess: (r) => done(BULK_TRIM_TEXT.SAVED(r.poNumber))(r),
+    onError: fail,
+  })
   const cancel = useMutation({ mutationFn: () => cancelBulkOrder(id!, reason.trim() || undefined), onSuccess: (r) => done(BULK_TEXT.CANCELLED(r.poNumber))(r), onError: fail })
   const open = !!d && d.status !== BULK_STATUS.REJECTED && d.status !== BULK_STATUS.CANCELLED
   // v2 piece 5b: finance (verify payments) uploads invoices in the portal too
@@ -269,7 +301,7 @@ export default function BulkOrderDrawer({ id, rights, load, teamCanUpload, teamC
     onSuccess: (r) => done(BULK_TEXT.PAYMENT_SAVED(BULK_PAYMENT_LABEL[r.payment?.status ?? ''] ?? ''))(r),
     onError: fail,
   })
-  const busy = approve.isPending || reject.isPending || cancel.isPending || upload.isPending || pay.isPending || payLink.isPending
+  const busy = approve.isPending || reject.isPending || cancel.isPending || upload.isPending || pay.isPending || payLink.isPending || trim.isPending
 
   const row = (k: string, v: React.ReactNode) => (
     <div className="flex justify-between gap-4 py-1.5 text-[13px]"><span className="text-ink-600">{k}</span><span className="text-right text-ink-900">{v}</span></div>
@@ -311,6 +343,9 @@ export default function BulkOrderDrawer({ id, rights, load, teamCanUpload, teamC
       {d && (
         <div className="flex flex-col gap-5">
           {d.editCount > 0 && <p className="rounded-md bg-warn-soft px-3 py-2 text-[12.5px] text-ink-900">{BULK_TEXT.EDITED_BANNER(d.editCount)}</p>}
+          {d.events.filter((e) => e.action === 'trimmed' && e.changes?.afterPayment).map((e, i) => (
+            <p key={`ap${i}`} className="rounded-md bg-warn-soft px-3 py-2 text-[12.5px] text-warn">{afterPaymentText(e, noMoney)}</p>
+          ))}
           <section>
             <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-wide text-ink-400">{BULK_TEXT.STATUS_TIMELINE}</h3>
             <StatusTimeline d={d} />
@@ -374,18 +409,22 @@ export default function BulkOrderDrawer({ id, rights, load, teamCanUpload, teamC
           {!team && d.uniwareCancelled && <p className="rounded-md bg-warn-soft px-3 py-2 text-[12.5px] text-warn">{SO_TEXT.PORTAL_CANCELLED}</p>}
           {team && <BulkUniwareStatus d={d} canAct={!!teamCanUpload} onChanged={() => void qc.invalidateQueries({ queryKey: key })} />}
 
-          {team && teamCanUpload && BULK_PROCESSABLE.includes(d.status) && BULK_PROCESS_TYPES.includes(d.type) && (
+          {team && teamCanUpload && !trimming && BULK_PROCESSABLE.includes(d.status) && BULK_PROCESS_TYPES.includes(d.type) && (
             <BulkProcessPanel d={d} onDone={(r) => done(BULK_TEXT.CREATED(r.saleOrder?.code ?? ''))(r)} />
           )}
 
           <section>
-            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-400">{BULK_TEXT.DRAWER_LINES} ({d.lines.length})</h3>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">{BULK_TEXT.DRAWER_LINES} ({d.lines.length})</h3>
+              {canTrim && !trimming && <button disabled={busy} onClick={() => { reset(); setTrimming(true) }} className={`${btn} border border-line`}>{BULK_TRIM_TEXT.START}</button>}
+            </div>
+            {trimming && <p className="mb-2 text-[12px] text-ink-600">{BULK_TRIM_TEXT.HINT}</p>}
             {stock.data && (team || rights?.approve) && <p className="mb-2 text-[11.5px] text-ink-400">{stock.data.asOf ? BULK_TEXT.STOCK_AS_OF(stock.data.asOf) : stock.data.note}</p>}
             {canDecide && <p className="mb-2 text-[12px] text-ink-600">{fixed !== undefined ? BULK_TEXT.APPROVE_HINT_QTY_ONLY : BULK_TEXT.APPROVE_HINT}</p>}
             <div className="overflow-x-auto rounded-md border border-line">
               <table className={`w-full ${noMoney ? 'min-w-[420px]' : 'min-w-[640px]'} text-left text-[13px]`}>
                 <thead className="bg-alt/60 text-[11px] font-semibold uppercase text-ink-600">
-                  <tr><th className="px-3 py-2">{BULK_TEXT.COL_SKU}</th>{!noMoney && <th className="px-3 py-2 text-right">{BULK_TEXT.COL_MRP}</th>}<th className="px-3 py-2 text-right">{BULK_TEXT.COL_QTY}</th>{!noMoney && <><th className="px-3 py-2 text-right">{BULK_TEXT.COL_DISCOUNT}</th><th className="px-3 py-2 text-right">{BULK_TEXT.COL_PRICE}</th><th className="px-3 py-2 text-right">{BULK_TEXT.COL_TOTAL}</th></>}{canDecide && <th className="w-8" />}</tr>
+                  <tr><th className="px-3 py-2">{BULK_TEXT.COL_SKU}</th>{!noMoney && <th className="px-3 py-2 text-right">{BULK_TEXT.COL_MRP}</th>}<th className="px-3 py-2 text-right">{BULK_TEXT.COL_QTY}</th>{!noMoney && <><th className="px-3 py-2 text-right">{BULK_TEXT.COL_DISCOUNT}</th><th className="px-3 py-2 text-right">{BULK_TEXT.COL_PRICE}</th><th className="px-3 py-2 text-right">{BULK_TEXT.COL_TOTAL}</th></>}{editLines && <th className="w-8" />}</tr>
                 </thead>
                 <tbody>
                   {rows.map(({ l, qty, disc, ok, gone }) => (
@@ -396,11 +435,12 @@ export default function BulkOrderDrawer({ id, rights, load, teamCanUpload, teamC
                           ? l.qty !== l.requestedQty && <div className="text-[11px] text-warn">{BULK_TEXT.ASKED_QTY(l.requestedQty)}</div>
                           : (l.qty !== l.requestedQty || l.discountPct !== l.requestedDiscountPct) && <div className="text-[11px] text-warn">{BULK_TEXT.CHANGED_BY_APPROVER(l.requestedQty, l.requestedDiscountPct)}</div>}</td>
                       {!noMoney && <td className="px-3 py-2 text-right tnum">{rupees(l.mrp)}</td>}
-                      {canDecide && !gone ? (
+                      {editLines && !gone ? (
                         <>
-                          <td className="w-24 px-2 py-1.5"><input type="number" min={1} step={1} className={`${input} ${Number.isInteger(qty) && qty >= 1 ? '' : 'border-crit'}`} value={edits[l.lineNo]?.qty ?? String(l.qty)}
+                          <td className="w-24 px-2 py-1.5"><input type="number" min={1} max={trimming ? l.qty : undefined} step={1} title={trimming ? BULK_TRIM_TEXT.QTY_MAX(l.qty) : undefined}
+                            className={`${input} ${Number.isInteger(qty) && qty >= 1 && (!trimming || qty <= l.qty) ? '' : 'border-crit'}`} value={edits[l.lineNo]?.qty ?? String(l.qty)}
                             onChange={(e) => setEdits({ ...edits, [l.lineNo]: { qty: e.target.value, discount: edits[l.lineNo]?.discount ?? String(l.discountPct) } })} /></td>
-                          {!noMoney && (fixed !== undefined
+                          {!noMoney && (trimming ? <td className="px-3 py-2 text-right tnum">{l.discountPct}%</td> : fixed !== undefined
                             ? <td className="px-3 py-2 text-right tnum">0%</td>
                             : <td className="w-24 px-2 py-1.5"><input type="number" min={0} max={99.99} step={0.01} title={BULK_TEXT.DISCOUNT_RULE} className={`${input} ${validDiscount(disc) && !lineTooSmall(lineTotal(l.mrp ?? 0, disc, qty, fixed), fixed) ? '' : 'border-crit'}`} value={edits[l.lineNo]?.discount ?? String(l.discountPct)}
                               onChange={(e) => setEdits({ ...edits, [l.lineNo]: { qty: edits[l.lineNo]?.qty ?? String(l.qty), discount: e.target.value } })} /></td>)}
@@ -415,7 +455,7 @@ export default function BulkOrderDrawer({ id, rights, load, teamCanUpload, teamC
                         <td className="px-3 py-2 text-right tnum">{ok ? rupees(unitPrice(l.mrp ?? 0, disc, fixed)) : '–'}</td>
                         <td className="px-3 py-2 text-right font-semibold tnum">{ok ? rupees(lineTotal(l.mrp ?? 0, disc, qty, fixed)) : '–'}</td>
                       </>}
-                      {canDecide && (
+                      {editLines && (
                         <td className="px-1 text-right">
                           <button title={gone ? BULK_TEXT.RESTORE_LINE : BULK_TEXT.REMOVE_LINE} disabled={!gone && keptRows.length === 1}
                             onClick={() => { const n = new Set(removed); if (gone) n.delete(l.lineNo); else n.add(l.lineNo); setRemoved(n) }}
@@ -429,6 +469,19 @@ export default function BulkOrderDrawer({ id, rights, load, teamCanUpload, teamC
             </div>
             {canDecide && (
               <input className="mt-2 w-full rounded-md border border-line px-2.5 py-1.5 text-[13px] outline-none focus:border-primary" placeholder={BULK_TEXT.APPROVER_NOTE} value={note} onChange={(e) => setNote(e.target.value)} />
+            )}
+            {canTrim && trimming && (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <select aria-label={BULK_TRIM_TEXT.REASON} value={trimReason} onChange={(e) => setTrimReason(e.target.value)}
+                  className="rounded-md border border-line bg-surface px-2.5 py-1.5 text-[13px] outline-none focus:border-primary">
+                  <option value="">{BULK_TRIM_TEXT.PICK_REASON}</option>
+                  {BULK_TRIM_REASONS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+                </select>
+                <input maxLength={BULK_TRIM_NOTE_MAX} className={`min-w-0 flex-1 rounded-md border px-2.5 py-1.5 text-[13px] outline-none focus:border-primary ${trimNoteNeeded ? 'border-crit' : 'border-line'}`}
+                  placeholder={BULK_TRIM_TEXT.NOTE} value={note} onChange={(e) => setNote(e.target.value)} />
+                <button disabled={busy} onClick={reset} className={`${btn} border border-line`}>{BULK_TRIM_TEXT.CANCEL}</button>
+                <button disabled={busy || !trimValid} onClick={() => trim.mutate()} className={`${btn} bg-primary text-white`}>{BULK_TRIM_TEXT.SAVE(trimCount)}</button>
+              </div>
             )}
           </section>
 
