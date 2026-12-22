@@ -800,9 +800,12 @@ function DecisionHero({ r, today }: { r: Row; today: string }) {
 }
 
 // ---- rollout step C: outcome columns ----------------------------------------------------------------------------------
-function outcomeFields(o: OpwOutcome | null) {
+function outcomeFields(o0: OpwOutcome | null) {
+  // 2026-12-22: a PO the engine does not plan shows only its PO qty / value / GMV (planning numbers '-')
+  const facts = o0?.notWorked ? o0 : null
+  const o = o0?.notWorked ? null : o0
   return {
-    o, oPoQty: o?.poQty ?? null, oPoValue: o?.poValue ?? null, oGmv: o?.gmvValue ?? null, oAvail: o?.availableQty ?? null,
+    o, oPoQty: o?.poQty ?? facts?.poQty ?? null, oPoValue: o?.poValue ?? facts?.poValue ?? null, oGmv: o?.gmvValue ?? facts?.gmvValue ?? null, oAvail: o?.availableQty ?? null,
     oLossPo: o?.lossPo ?? null, oLossGmv: o?.lossGmv ?? null, oFillNow: o?.fillNow ?? null, oFillHold: o?.fillIfHold ?? null,
     oHoldDays: o?.holdDays ?? null, oWhyHold: o?.holdSources.map((h) => h.label).join(' + ') ?? '', oHoldQty: o && o.holdQty ? o.holdQty : null,
     oCancelQty: o?.cancelQty ?? null, oCancelLoss: o?.cancelLoss ?? null,
@@ -823,7 +826,12 @@ const Pct = ({ v }: { v: number | null }) => (v === null ? dash : <span classNam
 function outcomeColumns(): { label: string; render: (r: Row) => ReactNode; sortValue: (r: Row) => number | string; sortHint: string }[] {
   const H = OT.HELP
   return [
-    { label: OT.PO_QTY, sortHint: H.PO_QTY, render: (r) => (r.o || !r.engine ? <Num v={r.oPoQty} /> : <span className="whitespace-nowrap text-[12px] text-ink-400" title={OPW_TAG[r.engine.tag]?.help}>{OPW_TAG[r.engine.tag]?.label ?? r.engine.tag}</span>), sortValue: (r) => n0(r.oPoQty) },
+    { label: OT.PO_QTY, sortHint: H.PO_QTY, render: (r) => (r.o || !r.engine ? <Num v={r.oPoQty} /> : (
+      <div className="leading-tight" title={OPW_TAG[r.engine.tag]?.help}>
+        <Num v={r.oPoQty} />
+        <div className="whitespace-nowrap text-[11px] text-ink-400">{OPW_TAG[r.engine.tag]?.label ?? r.engine.tag}</div>
+      </div>
+    )), sortValue: (r) => n0(r.oPoQty) },
     { label: OT.PO_VALUE, sortHint: H.PO_VALUE, render: (r) => <Inr v={r.oPoValue} />, sortValue: (r) => n0(r.oPoValue) },
     { label: OT.GMV, sortHint: H.GMV, render: (r) => (r.o?.missingMrp ? <span title={OT.NO_MRP(r.o.missingMrp)} className="inline-flex items-center gap-1"><Inr v={r.oGmv} /><AlertTriangle className="size-3 text-warn" /></span> : <Inr v={r.oGmv} />), sortValue: (r) => n0(r.oGmv) },
     { label: OT.AVAILABLE, sortHint: H.AVAILABLE, render: (r) => <Num v={r.oAvail} />, sortValue: (r) => n0(r.oAvail) },
