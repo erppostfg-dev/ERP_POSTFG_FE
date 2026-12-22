@@ -377,7 +377,10 @@ export const OPW_CLASS_TEXT = {
   BY: (by: string | null, at: string) => `${by ?? 'Someone'} · ${new Date(at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}`,
   SUMMARY: 'priority',
   /** Tester 2026-12-16: Uniware has every unit allocated: no class, out of 'due' / critical counts, dispatch date kept. */
-  IN_UNIWARE: 'In Uniware', SHIP_BY: 'In Uniware: ship by this date',
+  IN_UNIWARE: 'In Uniware', SHIP_BY: 'Ship by (in Uniware)',
+  SHIP_BY_HELP: 'Uniware has every unit allocated / in process: nothing to plan, ship by this date.',
+  /** 2026-12-22: PO on a store (D2C) warehouse: Open PO Working plans the mother warehouses only. */
+  NOT_PLANNED: 'Not planned',
   PROJECTED_CELL: (days: number | null) => `Projected · PO date + ${days ?? '?'}d`,
   PICKUP_HELP: 'Pickup: the channel collects from our warehouse, so the PO must be ready on the deadline itself (no transit days).',
 } as const
