@@ -147,6 +147,8 @@ export interface OpwOutcome {
   cancelQty: number; cancelLoss: number; missingMrp: number
   /** GMV of the full PO and of what is sent + available (channel fill = sum filled / sum full). */
   fullGmv: number; filledGmv: number
+  /** 2026-12-22: a PO the engine does not plan: PO qty / value / GMV only, the rest is '-'. */
+  notWorked?: boolean
 }
 export interface OpwEngineSummary {
   pos: number; byTag: Record<string, { pos: number; lossValue: number; remainingValue: number }>; recommended: Record<string, number>
