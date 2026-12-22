@@ -63,6 +63,12 @@ export function verifyMany(uploadIds: string[], remark?: string) {
   return api<VerifyManyResult>(`${PO_VERIFY_ENDPOINT}/verify`, { method: 'POST', body: JSON.stringify({ uploadIds, remark }) })
 }
 
+/** POST /po-verify/reject (2026-12-22): up to 50 POs back to In Review, each with its remark (line items file: Rejected). */
+export interface RejectManyResult { rejected: number; failed: { uploadId: string; code: string; message: string }[] }
+export function rejectMany(items: { uploadId: string; remark: string }[]) {
+  return api<RejectManyResult>(`${PO_VERIFY_ENDPOINT}/reject`, { method: 'POST', body: JSON.stringify({ items }) })
+}
+
 export function sendBackPo(uploadId: string, remark: string) {
   return api<{ status: string; issues: number }>(`${one(uploadId)}/send-back`, { method: 'POST', body: JSON.stringify({ remark }) })
 }

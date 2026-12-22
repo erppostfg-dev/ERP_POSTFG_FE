@@ -29,7 +29,8 @@ import { LIST_FILTER, LIST_PAGE_SIZE, LIST_SORT, PO_STATUS, PROCESSED_FILTER, PR
 import { useLiveReview } from '../../lib/liveReview'
 import { LiveDot } from '../../components/LiveDot'
 import { ShieldCheck } from 'lucide-react'
-import { verifyMany, type VerifyStateItem } from '../../api/poVerify'
+import { rejectMany, verifyMany, type VerifyStateItem } from '../../api/poVerify'
+import { CAPABILITY } from '../../constants/reviewEdit'
 import { VERIFY_STATE, VERIFY_TEXT, VERIFY_UPLOAD, type VerifyState } from '../../constants/poVerify'
 import { chunks, matchVerified, type VerifyMatch } from '../../lib/verifyUpload'
 import { sheetTables } from '../../lib/fileTables'
@@ -194,6 +195,8 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
   const done = (text: string) => { setNote({ tone: 'ok', text }); setReload((n) => n + 1) }
   const auth = useAuth()
   const mayDecideSo = canDecideSo('user' in auth ? auth.user : undefined)
+  // 2026-12-22 (PM): verify / reject = Finance (special permission po-verify:verify; admin / developer always)
+  const canVerify = auth.status === 'signedIn' && auth.can(CAPABILITY.PO_VERIFY)
   const fail = (text: string) => setNote({ tone: 'err', text })
   const rows = useMemo(() => baseRows.map((r) => {
     const v = verify.items.get(r.id)
@@ -215,7 +218,7 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
         id: r.id, saleOrder: r.saleOrder, poNumber: r.poNumber, channel: r.channel, toVerify: toVerify(r), verified: r.verify?.state === VERIFY_STATE.VERIFIED,
       })))
       if (!match) fail(VERIFY_UPLOAD.NO_CHECK_COLUMN)
-      else if (!match.marked) fail(match.unclear.length ? `${VERIFY_UPLOAD.NONE_MARKED} ${VERIFY_UPLOAD.UNCLEAR(match.unclear)}` : VERIFY_UPLOAD.NONE_MARKED)
+      else if (!match.marked && !match.reject.length) fail(match.unclear.length ? `${VERIFY_UPLOAD.NONE_MARKED} ${VERIFY_UPLOAD.UNCLEAR(match.unclear)}` : VERIFY_UPLOAD.NONE_MARKED)
       else setUpload({ file: file.name, match })
     } catch (e) {
       fail(errorText(e))
@@ -226,10 +229,13 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
   // The Excel download's Check column gets a dropdown (Verified / To verify), so nobody has to type it (no spelling slips).
   const checkList = verify.required ? [{ col: 'check' as const, values: [...VERIFY_UPLOAD.DROPDOWN], prompt: VERIFY_UPLOAD.DROPDOWN_PROMPT }] : undefined
   const verifyUploaded = async () => {
-    if (!upload) return
+    if (!upload || upload.match.noRemark.length) return
     const ids = upload.match.ids
+    const rej = upload.match.reject
     let verified = 0
     let skipped = 0
+    let rejected = 0
+    let failed = 0
     try {
       for (const part of chunks(ids, VERIFY_UPLOAD.BULK_MAX)) {
         setVerifying(VERIFY_UPLOAD.VERIFYING(verified + skipped, ids.length))
@@ -237,8 +243,14 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
         verified += r.verified.length
         skipped += r.skipped.length
       }
+      for (const part of chunks(rej, VERIFY_UPLOAD.REJECT_MAX)) {
+        setVerifying(VERIFY_UPLOAD.REJECTING(rejected + failed, rej.length))
+        const r = await rejectMany(part.map((x) => ({ uploadId: x.id, remark: x.remark })))
+        rejected += r.rejected
+        failed += r.failed.length
+      }
       setUpload(null)
-      done(VERIFY_UPLOAD.DONE(verified, skipped))
+      done([ids.length ? VERIFY_UPLOAD.DONE(verified, skipped) : '', rej.length ? VERIFY_UPLOAD.REJECT_DONE(rejected, failed) : ''].filter(Boolean).join(' '))
     } catch (e) {
       fail(errorText(e))
       if (verified) setReload((n) => n + 1)
@@ -388,7 +400,7 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
             label={T.POS_BUTTON(tableRows.length)} title={T.POS_HINT} items={downloadItems} />
         }
         selectedCount={picked.length} onClearSelection={() => { setSelected(new Set()); setConfirmCreate(false) }} selectionAt="left"
-        primary={canEdit && verify.required ? (
+        primary={canVerify && verify.required ? (
           <span className="inline-flex flex-wrap gap-2">
             {verify.required && (
               <>
@@ -421,13 +433,16 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
           <div className="font-semibold">{VERIFY_UPLOAD.SUMMARY(upload.file, upload.match.marked)}</div>
           <ul className="list-disc space-y-0.5 pl-5 text-ink-600">
             <li className="font-semibold text-ok">{VERIFY_UPLOAD.WILL(upload.match.ids.length)}</li>
+            {upload.match.reject.length > 0 && <li className="font-semibold text-crit">{VERIFY_UPLOAD.WILL_REJECT(upload.match.reject.length)}</li>}
+            {upload.match.noRemark.length > 0 && <li className="font-semibold text-crit">{VERIFY_UPLOAD.NO_REMARK(upload.match.noRemark)}</li>}
+            {upload.match.partly.length > 0 && <li className="text-warn">{VERIFY_UPLOAD.PARTLY(upload.match.partly)}</li>}
             {upload.match.alreadyVerified > 0 && <li>{VERIFY_UPLOAD.ALREADY(upload.match.alreadyVerified)}</li>}
             {upload.match.notNeeded > 0 && <li>{VERIFY_UPLOAD.NOT_NEEDED(upload.match.notNeeded)}</li>}
             {upload.match.notFound.length > 0 && <li className="text-warn">{VERIFY_UPLOAD.NOT_FOUND(upload.match.notFound)}</li>}
             {upload.match.unclear.length > 0 && <li className="text-warn">{VERIFY_UPLOAD.UNCLEAR(upload.match.unclear)}</li>}
           </ul>
           <div className="flex gap-2">
-            <button onClick={() => void verifyUploaded()} disabled={!upload.match.ids.length} className="pf-press inline-flex h-8 items-center gap-1.5 rounded-[var(--radius)] bg-ok px-3 text-[12.5px] font-semibold text-white hover:opacity-90 disabled:opacity-50"><Check className="size-4" />{VERIFY_UPLOAD.CONFIRM(upload.match.ids.length)}</button>
+            <button onClick={() => void verifyUploaded()} disabled={(!upload.match.ids.length && !upload.match.reject.length) || upload.match.noRemark.length > 0} className="pf-press inline-flex h-8 items-center gap-1.5 rounded-[var(--radius)] bg-ok px-3 text-[12.5px] font-semibold text-white hover:opacity-90 disabled:opacity-50"><Check className="size-4" />{VERIFY_UPLOAD.CONFIRM(upload.match.ids.length, upload.match.reject.length)}</button>
             <button onClick={() => setUpload(null)} className="rounded-[var(--radius)] px-3 text-[12.5px] text-ink-600 hover:bg-alt">{VERIFY_UPLOAD.CANCEL}</button>
           </div>
         </div>
@@ -509,7 +524,7 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
             { label: SO_TEXT.COLUMN, render: (r: ProcessedRow) => <RepunchCell row={r} canEdit={canEdit} canDecide={mayDecideSo} onOpen={() => setRepunchOpen(r.id)} onDone={done} onFail={fail} /> },
           ]} />
       )}
-      {verifyOpen && <VerifyPanel uploadId={verifyOpen} canEdit={canEdit} onClose={() => setVerifyOpen(null)} onDone={done} />}
+      {verifyOpen && <VerifyPanel uploadId={verifyOpen} canEdit={canVerify} onClose={() => setVerifyOpen(null)} onDone={done} />}
       {repunchOpen && <RepunchPanel uploadId={repunchOpen} canEdit={canEdit} onClose={() => setRepunchOpen(null)} onDone={done} />}
     </div>
   )

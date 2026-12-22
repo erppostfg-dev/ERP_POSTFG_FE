@@ -314,6 +314,17 @@ export interface LineItemRow {
   s3Missing: boolean
   /** 2026-12-17: Discontinued on the shared SKU list (a label only). */
   discontinued?: boolean
+  // Finance verification file (2026-12-22): missing on an older backend
+  uniwareCustomerCode?: string | null
+  fromState?: string | null
+  toState?: string | null
+  /** GST % used for the split: our PEP SKU master's, else the PO line's. */
+  taxPercent?: number | null
+  cgst?: number | null; sgst?: number | null; igst?: number | null
+  puWithTax?: number | null; puWithoutTax?: number | null
+  poValueWithTax?: number | null; poValueWithoutTax?: number | null
+  /** What could not be filled (state missing, GST unknown). */
+  gaps?: string[]
 }
 
 /** The server takes LINE_ITEMS.MAX POs per call: more are asked in parts, one after another (no burst), joined in order. */
