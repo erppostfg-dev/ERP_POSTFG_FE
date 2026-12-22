@@ -34,8 +34,11 @@ export default function RepunchEngine({ mode = 'engine' }: { mode?: 'engine' | '
   const [cooldown, setCooldown] = useState('3')
   const [answer, setAnswer] = useState<{ body: Body; data: PreflightAnswer } | null>(null)
   const [confirm, setConfirm] = useState(false)
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const check = useMutation({
-    mutationFn: (b: Body) => postPreflight({ ...b, listDate: b.listDate || undefined }, rapid).then((data) => ({ body: b, data })),
+    mutationFn: (b: Body) => postPreflight({ ...b, listDate: b.listDate || undefined }, rapid, (done, total) => setProgress({ done, total }))
+      .then((data) => ({ body: b, data }))
+      .finally(() => setProgress(null)),
     onSuccess: setAnswer,
   })
   const punch = useMutation({
@@ -92,7 +95,15 @@ export default function RepunchEngine({ mode = 'engine' }: { mode?: 'engine' | '
               )}
               <div className="text-[11.5px] text-ink-400">{rapid ? '' : `Cooldown ${c.cooldownDays} days · `} · codes up to _{c.maxSuffix} · {U.CHECKS_NOTE(c.ticketMinutes)}</div>
               <Button variant="primary" icon={<ShieldCheck className="size-3.5" />} disabled={check.isPending || !lineCount || !c.uniwareLoginSet || (rapid && !listDate.trim())}
-                onClick={() => check.mutate(body)}>{check.isPending ? U.CHECKING : U.CHECK}</Button>
+                onClick={() => check.mutate(body)}>{check.isPending ? (progress ? U.CHECKING_N(progress.done, progress.total) : U.CHECKING) : U.CHECK}</Button>
+              {check.isPending && progress && progress.total > 0 && (
+                <div className="space-y-1">
+                  <div className="h-1.5 overflow-hidden rounded-full bg-alt">
+                    <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${Math.round((progress.done / progress.total) * 100)}%` }} />
+                  </div>
+                  <div className="text-[11px] text-ink-400">{U.CHECKING_NOTE}</div>
+                </div>
+              )}
             </div>
           </Card>
           {check.error && <ErrorNote error={check.error} />}
