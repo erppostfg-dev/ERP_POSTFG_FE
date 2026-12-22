@@ -137,11 +137,13 @@ export const REPUNCH_READ_TEXT = {
 export const REPUNCH_ENGINE_ENDPOINTS = {
   CONFIG: '/d2c-repunch/engine/config',
   PREFLIGHT: '/d2c-repunch/engine/preflight',
+  PREFLIGHT_JOB: (id: string) => `/d2c-repunch/engine/preflight/${encodeURIComponent(id)}`,
   RUN: '/d2c-repunch/engine/run',
   RUNS: '/d2c-repunch/engine/runs',
   RUN_ONE: (id: string) => `/d2c-repunch/engine/runs/${encodeURIComponent(id)}`,
   STOP: (id: string) => `/d2c-repunch/engine/runs/${encodeURIComponent(id)}/stop`,
   RAPID_PREFLIGHT: '/d2c-repunch/rapid/preflight',
+  RAPID_PREFLIGHT_JOB: (id: string) => `/d2c-repunch/rapid/preflight/${encodeURIComponent(id)}`,
   RAPID_RUN: '/d2c-repunch/rapid/run',
 } as const
 
@@ -171,6 +173,8 @@ export const REPUNCH_ENGINE_UI = {
   REASON: 'Reason',
   CHECK: 'Run checks',
   CHECKING: 'Checking…',
+  CHECKING_N: (done: number, total: number) => `Checking ${done} / ${total}…`,
+  CHECKING_NOTE: 'Big lists take about a second per code that has to be asked in Uniware. You can stay on this page; it keeps checking.',
   REPUNCH: (n: number) => `Repunch ${n} order${n === 1 ? '' : 's'}`,
   CREATE_OFF: 'Creating repunches from POST FG is switched off until the old Repunch Console and the sheet stop. Checks work; the Repunch button stays off.',
   NO_LOGIN: 'The Uniware login for repunching is not set yet (Abhiraj\'s login goes into SSM). Checks need it.',
