@@ -20,6 +20,12 @@ export interface VerifyMatch {
   notFound: string[]
   /** Other values typed in the Check column (neither Verified nor one of the column's own states): told, not acted on. */
   unclear: string[]
+  /** 2026-12-22 (line items file, Finance): POs with a Rejected line, each with its remarks (joined). */
+  reject: { id: string; remark: string }[]
+  /** Rejected rows with no remark (PO / sale order): the whole upload waits until they are filled. */
+  noRemark: string[]
+  /** Line file: POs with some lines Verified and others blank: left as they are. */
+  partly: string[]
 }
 
 const norm = (s: string) => s.trim().toLowerCase()
@@ -42,9 +48,12 @@ const isMark = (v: string): boolean => {
 /** Values the download itself writes in the Check column (not a person's mark). */
 const OWN_STATES = new Set(VERIFY_UPLOAD.OWN_STATES.map(norm))
 
-/** The header row (first one with a Check column) and the rows below it; null when the file has no Check column. */
+/** "Rejected" / "Reject", any case. */
+const isReject = (v: string): boolean => ['rejected', 'reject'].includes(norm(v).replace(/[^a-z]/g, ''))
+
+/** The header row (first one with a Check or Is Verified column) and the rows below it; null when the file has neither. */
 const headerOf = (rows: string[][]): { at: number; col: (name: string) => number } | null => {
-  const at = rows.findIndex((r) => r.some((c) => norm(c) === norm(VERIFY_UPLOAD.COL_CHECK)))
+  const at = rows.findIndex((r) => r.some((c) => norm(c) === norm(VERIFY_UPLOAD.COL_CHECK) || norm(c) === norm(VERIFY_UPLOAD.COL_IS_VERIFIED)))
   if (at < 0) return null
   const head = rows[at].map(norm)
   return { at, col: (name) => head.indexOf(norm(name)) }
@@ -53,24 +62,44 @@ const headerOf = (rows: string[][]): { at: number; col: (name: string) => number
 export const matchVerified = (rows: string[][], listed: ListedPo[]): VerifyMatch | null => {
   const h = headerOf(rows)
   if (!h) return null
-  const [check, so, po, ch] = [VERIFY_UPLOAD.COL_CHECK, VERIFY_UPLOAD.COL_SALE_ORDER, VERIFY_UPLOAD.COL_PO, VERIFY_UPLOAD.COL_CHANNEL].map(h.col)
+  const checkCol = h.col(VERIFY_UPLOAD.COL_CHECK)
+  const check = checkCol >= 0 ? checkCol : h.col(VERIFY_UPLOAD.COL_IS_VERIFIED)
+  const [so, po, ch, rem] = [VERIFY_UPLOAD.COL_SALE_ORDER, VERIFY_UPLOAD.COL_PO, VERIFY_UPLOAD.COL_CHANNEL, VERIFY_UPLOAD.COL_REMARKS].map(h.col)
   const bySo = new Map(listed.filter((p) => p.saleOrder).map((p) => [norm(p.saleOrder), p]))
   const byPo = new Map(listed.map((p) => [`${norm(p.poNumber)}|${norm(p.channel)}`, p]))
-  const out: VerifyMatch = { marked: 0, ids: [], alreadyVerified: 0, notNeeded: 0, notFound: [], unclear: [] }
-  const seen = new Set<string>()
+  const out: VerifyMatch = { marked: 0, ids: [], alreadyVerified: 0, notNeeded: 0, notFound: [], unclear: [], reject: [], noRemark: [], partly: [] }
+  // one PO may have many rows (line items file): gather each PO's rows, then decide per PO
+  const per = new Map<string, { p: ListedPo; label: string; verified: number; blank: number; remarks: string[]; rejected: boolean; rejectNoRemark: boolean }>()
   for (const r of rows.slice(h.at + 1)) {
+    if (!r.some((c) => (c ?? '').trim())) continue
     const value = (r[check] ?? '').trim()
-    if (!isMark(value)) {
-      if (value && !OWN_STATES.has(norm(value)) && !out.unclear.includes(value)) out.unclear.push(value)
+    const mark = isMark(value)
+    const rej = !mark && isReject(value)
+    if (value && !mark && !rej && !OWN_STATES.has(norm(value)) && !out.unclear.includes(value)) out.unclear.push(value)
+    const p = (so >= 0 && bySo.get(norm(r[so] ?? ''))) || (po >= 0 && byPo.get(`${norm(r[po] ?? '')}|${norm(ch >= 0 ? r[ch] ?? '' : '')}`)) || undefined
+    const label = (so >= 0 && r[so]) || (po >= 0 && r[po]) || '?'
+    if (mark || rej) out.marked++
+    if (!p) { if ((mark || rej) && !out.notFound.includes(label)) out.notFound.push(label); continue }
+    const e = per.get(p.id) ?? { p, label, verified: 0, blank: 0, remarks: [], rejected: false, rejectNoRemark: false }
+    if (mark) e.verified++
+    else if (rej) {
+      e.rejected = true
+      const remark = rem >= 0 ? (r[rem] ?? '').trim() : ''
+      if (!remark) e.rejectNoRemark = true
+      else if (!e.remarks.includes(remark)) e.remarks.push(remark)
+    } else e.blank++
+    per.set(p.id, e)
+  }
+  for (const e of per.values()) {
+    if (e.rejected) {
+      if (e.rejectNoRemark) out.noRemark.push(e.label)
+      else if (!e.p.verified && (e.p.toVerify || !e.p.verified)) out.reject.push({ id: e.p.id, remark: e.remarks.join(' | ').slice(0, 480) })
       continue
     }
-    out.marked++
-    const p = (so >= 0 && bySo.get(norm(r[so] ?? ''))) || (po >= 0 && byPo.get(`${norm(r[po] ?? '')}|${norm(ch >= 0 ? r[ch] ?? '' : '')}`)) || undefined
-    if (!p) { out.notFound.push((so >= 0 && r[so]) || (po >= 0 && r[po]) || '?'); continue }
-    if (seen.has(p.id)) continue
-    seen.add(p.id)
-    if (p.verified) out.alreadyVerified++
-    else if (p.toVerify) out.ids.push(p.id)
+    if (!e.verified) continue
+    if (e.blank) { out.partly.push(e.label); continue }
+    if (e.p.verified) out.alreadyVerified++
+    else if (e.p.toVerify) out.ids.push(e.p.id)
     else out.notNeeded++
   }
   return out
