@@ -26,7 +26,7 @@ describe('matchVerified', () => {
       ['IRA1', 'BigBasket', 'erp_20261101001', 'Verified', ''], // twice in the file
       ['IRA9', 'BigBasket', 'erp_20261101009', 'Verified', ''], // not in the list
     ]), listed)
-    expect(m).toEqual({ marked: 6, ids: ['1', '5'], alreadyVerified: 1, notNeeded: 1, notFound: ['erp_20261101009'], unclear: [] })
+    expect(m).toEqual({ marked: 6, ids: ['1', '5'], alreadyVerified: 1, notNeeded: 1, notFound: ['erp_20261101009'], unclear: [], reject: [], noRemark: [], partly: [] })
   })
 
   it('spelling slips still count (Verifed, Varified, verfied.); other values are told back, the download\'s own states are not', () => {
@@ -47,6 +47,24 @@ describe('matchVerified', () => {
   it('null for a file without a Check column; zero marked when nothing says Verified', () => {
     expect(matchVerified([['PO Number', 'Channel'], ['IRA1', 'BigBasket']], listed)).toBeNull()
     expect(matchVerified(file([['IRA1', 'BigBasket', 'erp_20261101001', '', '']]), listed)?.marked).toBe(0)
+  })
+})
+
+describe('matchVerified: the line items file (2026-12-22, Finance)', () => {
+  // the line items download: one row per line; Is Verified = Verified / Rejected, Remarks required for Rejected
+  const lines = (rows: string[][]) => [['PO Number', 'Channel', 'Sale Order', 'Is Verified', 'Remarks'], ...rows]
+  it('a PO is verified when every line says Verified; one Rejected line rejects the PO with its remarks joined', () => {
+    const m = matchVerified(lines([
+      ['IRA1', 'BigBasket', 'erp_20261101001', 'Verified', ''], ['IRA1', 'BigBasket', 'erp_20261101001', 'verified', ''],
+      ['IRA2', 'BigBasket', 'erp_20261101002', 'Verified', ''], ['IRA2', 'BigBasket', 'erp_20261101002', 'Rejected', 'GST 5 vs 18'],
+      ['IRA2', 'BigBasket', 'erp_20261101002', 'Rejected', 'MRP differs'],
+      ['IRA5', 'BigBasket', '', 'Verified', ''], ['IRA5', 'BigBasket', '', '', ''], // one line still blank: left as it is
+    ]), listed)
+    expect(m).toMatchObject({ ids: ['1'], reject: [{ id: '2', remark: 'GST 5 vs 18 | MRP differs' }], noRemark: [], partly: ['IRA5'] })
+  })
+  it('Rejected without a remark is named (the upload waits); nothing of that PO is acted on', () => {
+    const m = matchVerified(lines([['IRA1', 'BigBasket', 'erp_20261101001', 'Rejected', '']]), listed)
+    expect(m).toMatchObject({ ids: [], reject: [], noRemark: ['erp_20261101001'] })
   })
 })
 

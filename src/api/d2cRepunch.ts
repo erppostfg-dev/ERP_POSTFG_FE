@@ -1,4 +1,4 @@
-import { api } from './client'
+import { api, ApiError } from './client'
 import { REPUNCH_ENDPOINTS, REPUNCH_ENGINE_ENDPOINTS as EP, type RepunchFilterKey, type RepunchGrain } from '../constants/d2cRepunch'
 
 /* D2C Repunching read pages (backend routes/d2c-repunch.routes.ts, modules/d2c-repunch/analytics.ts). Rows are the
@@ -95,7 +95,22 @@ export const postLookup = (body: { codes: string; live: boolean; fillMissing: bo
   api<LookupAnswer>(REPUNCH_ENDPOINTS.LOOKUP, { method: 'POST', body: JSON.stringify(body) })
 
 export const getEngineConfig = (signal?: AbortSignal) => api<EngineConfig>(EP.CONFIG, { signal })
-export const postPreflight = (body: PunchBody, rapid = false) => api<PreflightAnswer>(rapid ? EP.RAPID_PREFLIGHT : EP.PREFLIGHT, { method: 'POST', body: JSON.stringify(body) })
+/** 2026-12-22: Run checks is a long job on the server (big lists took > 60 s and were cut): start it, then read progress. */
+export interface CheckJob { jobId: string; status: 'running' | 'done' | 'failed'; done: number; total: number; result: PreflightAnswer | null; error: { code: string; message: string } | null }
+/** What the page waits between two progress reads (server constants/long-jobs.ts POLL_MS). */
+const CHECK_POLL_MS = 1500
+const pause = (ms: number) => new Promise((ok) => setTimeout(ok, ms))
+export const postPreflight = async (body: PunchBody, rapid = false, onProgress: (done: number, total: number) => void = () => undefined): Promise<PreflightAnswer> => {
+  let job = await api<CheckJob>(rapid ? EP.RAPID_PREFLIGHT : EP.PREFLIGHT, { method: 'POST', body: JSON.stringify(body) })
+  onProgress(job.done, job.total)
+  while (job.status === 'running') {
+    await pause(CHECK_POLL_MS)
+    job = await api<CheckJob>(rapid ? EP.RAPID_PREFLIGHT_JOB(job.jobId) : EP.PREFLIGHT_JOB(job.jobId))
+    onProgress(job.done, job.total)
+  }
+  if (job.status === 'failed' || !job.result) throw new ApiError(500, job.error?.code ?? 'CHECK_FAILED', job.error?.message ?? 'The checks stopped: please run them again')
+  return job.result
+}
 export const postRun = (body: PunchBody, rapid = false) => api<{ runId: string; queued: number }>(rapid ? EP.RAPID_RUN : EP.RUN, { method: 'POST', body: JSON.stringify(body) })
 export const getRuns = (signal?: AbortSignal) => api<RunRow[]>(EP.RUNS, { signal })
 export const getRun = (id: string, signal?: AbortSignal) => api<RunDetail>(EP.RUN_ONE(id), { signal })
