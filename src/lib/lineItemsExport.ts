@@ -5,18 +5,31 @@
 import type { LineItemRow, ReviewIssueText, ReviewLineItemRow } from '../api/poReview'
 import { downloadExcel } from './excelExport'
 import { ISSUE_LABELS, LINE_ITEMS } from '../constants/poReview'
+import { VERIFY_UPLOAD } from '../constants/poVerify'
 import { istDateTime } from './time'
 
+/*
+ * Finance verification file (2026-12-22, PM): her columns in her order; Finance types Verified / Rejected in Is Verified
+ * (Rejected needs Remarks) and uploads it back with "Upload verified". Tax split: IGST = full GST % when the warehouse and
+ * the delivery are in different states, CGST + SGST half each in the same state. PU = our billed price per unit.
+ * A cell the server could not fill (state missing, GST unknown) is named in Remarks so it is never silently empty.
+ */
 const COLS: [string, (r: LineItemRow) => string | number | null | undefined][] = [
   ['PO Number', (r) => r.poNumber], ['PO Date', (r) => r.poDate], ['Channel', (r) => r.channel], ['Location', (r) => r.location],
-  ['Facility', (r) => r.facility], ['Sale Order', (r) => r.saleOrderCode], ['Processed At', (r) => (r.processedAt ? istDateTime(r.processedAt) : '')],
+  ['Uniware Customer Code', (r) => r.uniwareCustomerCode], ['Facility', (r) => r.facility],
+  ['Dispatch From State', (r) => r.fromState], ['Dispatch To State', (r) => r.toState],
+  ['Sale Order', (r) => r.saleOrderCode], ['Processed At', (r) => (r.processedAt ? istDateTime(r.processedAt) : '')],
   ['Sr No', (r) => r.srNo], ['Line No', (r) => r.lineNo], ['PEP SKU Code', (r) => r.pepSkuCode], ['Channel SKU Code', (r) => r.channelSkuCode],
   ['EAN', (r) => r.ean], ['SKU Name', (r) => r.skuName], ['Description (PO)', (r) => r.description], ['Brand', (r) => r.brand], ['HSN', (r) => r.hsn],
-  ['Qty', (r) => r.qty], ['Free Qty', (r) => r.freeQty], ['Channel MRP', (r) => r.channelMrp], ['Our MRP', (r) => r.ourMrp], ['Our Rate', (r) => r.ourRate],
-  ['Landing Rate', (r) => r.landingRate], ['Unit Cost', (r) => r.unitCost], ['GST %', (r) => r.gstPercent], ['Line Total', (r) => r.lineTotal],
-  ['Margin', (r) => r.margin], ['GMV', (r) => r.gmv], ['PO Value', (r) => r.poValue], ['Is Verified', (r) => (r.isVerified ? 'True' : 'False')],
+  ['Qty', (r) => r.qty], ['Free Qty', (r) => r.freeQty], ['Channel MRP', (r) => r.channelMrp], ['Our MRP', (r) => r.ourMrp],
+  ['Margin', (r) => r.margin], ['GST %', (r) => r.taxPercent ?? r.gstPercent],
+  ['CGST', (r) => r.cgst], ['SGST', (r) => r.sgst], ['IGST', (r) => r.igst],
+  ['PU w/o Tax', (r) => r.puWithoutTax], ['PU w/ Tax', (r) => r.puWithTax ?? r.ourRate],
+  ['PO Value w/o Tax', (r) => r.poValueWithoutTax], ['PO Value w Tax', (r) => r.poValueWithTax ?? r.poValue], ['GMV', (r) => r.gmv],
+  ['Is Verified', (r) => (r.isVerified ? 'Verified' : '')],
   // 2026-12-17: the SKU is Discontinued on the shared SKU list (a label only)
   ['Discontinued', (r) => (r.discontinued ? 'Yes' : 'No')],
+  ['Remarks', (r) => (r.gaps?.length ? r.gaps.join(' · ') : '')],
 ]
 
 /** Columns that are codes: always text in Excel, so no digit or leading zero is lost. */
@@ -45,8 +58,10 @@ export function downloadLineItemsCsv(rows: LineItemRow[]) {
   URL.revokeObjectURL(url)
 }
 
+// 2026-12-22: Is Verified gets a dropdown (Verified / Rejected) so Finance never mistypes it
 export const downloadLineItemsExcel = (rows: LineItemRow[]) =>
-  downloadExcel(`${LINE_ITEMS.FILE}_${stamp()}`, [{ name: LINE_ITEMS.SHEET, header, rows: rows.map(cells) }])
+  downloadExcel(`${LINE_ITEMS.FILE}_${stamp()}`, [{ name: LINE_ITEMS.SHEET, header, rows: rows.map(cells),
+    lists: [{ col: header.indexOf('Is Verified'), values: [...VERIFY_UPLOAD.DROPDOWN_LINES], prompt: VERIFY_UPLOAD.DROPDOWN_LINES_PROMPT }] }])
 
 // ---- In Review (2026-11-03): each line as read + its issues; the two Issues columns at the end, red in Excel ---------
 

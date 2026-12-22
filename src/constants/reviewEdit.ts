@@ -17,6 +17,8 @@ export const CAPABILITY = {
   OPW_RULES: 'po-working:rules',
   /** Open PO Working item 9 (2026-12-17): create shipping packages + a picklist in Uniware (server switch OPW_PICKLIST_ENABLED too). */
   OPW_PICKLIST: 'po-working:picklist',
+  /** PO verification (2026-12-22, PM: Finance verifies before Uniware): verify / reject a processed PO. */
+  PO_VERIFY: 'po-verify:verify',
 } as const
 
 export type LineField = 'pep' | 'qty' | 'mrp' | 'rate'

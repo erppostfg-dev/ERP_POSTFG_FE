@@ -156,8 +156,8 @@ export const EDIT_TEXT = {
   SAVED: (what: string, n: number) => `${what} saved (${n} field${n === 1 ? '' : 's'}). It is in the row's History.`,
   SWITCHED: (what: string, on: boolean) => `${what} switched ${on ? 'on' : 'off'}. It is in the row's History.`,
   /** Two-layer margin approval (2026-11-06): margin % / rate wait for Operations Manager, then Admin. */
-  MARGIN_ASKED: (id: string) => `Margin / rate change sent for approval (request #${id}): Operations Manager, then Admin. It applies after both approve (Approvals → Margin changes).`,
-  MARGIN_FIELD_HINT: 'Changing it sends a request: Operations Manager, then Admin approve it before it applies.',
+  MARGIN_ASKED: (id: string) => `Margin / rate change sent for approval (request #${id}): Operations Manager, then Finance. It applies after both approve (Approvals → Margin changes).`,
+  MARGIN_FIELD_HINT: 'Changing it sends a request: Operations Manager, then Finance approve it before it applies.',
 } as const
 
 /** A new channel SKU waits for ONE approval (2026-11-10; was two since 2026-11-06) before it is added. */
