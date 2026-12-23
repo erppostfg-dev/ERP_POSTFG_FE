@@ -353,10 +353,30 @@ export const APPROVAL_KIND_LABEL: Record<ApprovalKind, string> = { review: 'From
 export const SO_DECIDER_ROLES = ['admin', 'developer'] as const
 export const SO_DECIDER_TEAM = 'copt'
 export const SO_OPEN_STATUSES = ['queued', 'cancelling', 'by_hand'] as const
+/** Re-punch v2 step 1 (2026-12-23, backend constants/so-actions.ts): who approves which part of a cancel / re-punch. */
+export type SoPart = 'ops' | 'warehouse'
+export const SO_PART_LABEL: Record<SoPart, string> = { ops: 'Operations Manager', warehouse: 'Warehouse Manager' }
+export const SO_STAGE_TEXT = {
+  TITLE: 'Uniware now',
+  SOURCE: { live: 'read just now', sync: 'last sync (Uniware not read now)', not_in_uniware: 'not in Uniware' } as Record<string, string>,
+  ORDER: (s: string | null) => `Order: ${s ?? 'not in Uniware'}`,
+  PACKAGES: (n: number) => `${n} package${n === 1 ? '' : 's'}`,
+  NO_PACKAGES: 'No packages yet',
+  APPROVES: (who: string) => `Approves: ${who}`,
+  PARTS: 'Approval',
+  WAITING: 'waiting',
+  APPROVED_BY: (by: string) => `approved by ${by}`,
+  YOUR_PART: (p: string) => `Your part: ${p}`,
+  NOT_YOURS: (who: string) => `Waiting for ${who}: you can see it, not decide it`,
+  PART_DONE: (po: string, waiting: string) => `PO ${po}: your part approved; waiting for ${waiting}`,
+  REASON_PICK: 'Pick the reason',
+  NOTE_REQUIRED: 'A remark is required',
+  NOTE: 'Remark (required)',
+}
 export const SO_TEXT = {
   COLUMN: 'Cancel / Re-punch',
   BUTTON: 'Cancel / Re-punch',
-  BUTTON_HINT: 'Cancel this sale order, or re-punch it under a new code: goes to COPT for approval',
+  BUTTON_HINT: 'Cancel this sale order, or re-punch it under a new code: goes for approval (Operations Manager / Warehouse Manager by its stage in Uniware)',
   MODE_REPUNCH: 'Re-punch',
   MODE_CANCEL: 'Cancel sale order',
   CANCEL_TITLE: 'Cancel sale order',
@@ -365,7 +385,7 @@ export const SO_TEXT = {
   CANCEL_STATUS_PICK: 'Pick the cancel status',
   NOTE: 'Note',
   CANCEL_NOTE_PLACEHOLDER: 'Why it is cancelled (channel cancelled the PO, low value…)',
-  CANCEL_HINT: 'After COPT approves: the PO closes with this status, and the sale order is cancelled in Uniware (by POST FG when switched on, else by hand).',
+  CANCEL_HINT: 'After approval (Operations Manager / Warehouse Manager by the order stage): the PO closes with this status, and the sale order is cancelled in Uniware (by POST FG when switched on, else by hand).',
   SEND_CANCEL: 'Send cancel for approval',
   SENDING: 'Sending…',
   CANCEL_SENT: (po: string) => `Cancel of PO ${po} sent for approval`,
@@ -426,10 +446,10 @@ export const REPUNCH_TEXT = {
   CODE: 'Sale order code',
   CODE_HINT: (n: number, max: number) => `Added by the system: re-punch ${n} of ${max}`,
   REASON: 'Reason',
-  REASON_PICK: 'Pick why Uniware refused it',
-  NOTE: 'Note',
+  REASON_PICK: 'Pick the reason',
+  NOTE: 'Remark (required)',
   NOTE_PLACEHOLDER: 'What Uniware said (paste the error), what you changed…',
-  NOTE_REQUIRED: 'A note is required for "Other"',
+  NOTE_REQUIRED: 'A remark is required',
   LOCATION: 'Delivery location',
   LINES: 'Lines (as the sale order goes to Uniware)',
   NO_ADD: 'Lines can be changed or removed, not added.',
