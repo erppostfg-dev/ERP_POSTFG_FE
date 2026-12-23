@@ -1,6 +1,13 @@
 import { api, apiWithMeta } from './client'
 import { APPROVAL_BULK, APPROVALS_ENDPOINT, APPROVALS_PAGE_SIZE, APPROVAL_BULK_RESULT, MARGIN_ENDPOINT, type ApprovalKind, type ApprovalStatus } from '../constants/poReview'
-import type { PoReviewDetail } from './poReview'
+import type { PoReviewDetail, SoStageInfo } from './poReview'
+import type { SoPart } from '../constants/poReview'
+
+/** Re-punch v2 step 1 (2026-12-23): the stage at the request + each approver part. */
+export type SoApproval = {
+  stage: SoStageInfo; reason: string | null; reasonLabel: string | null
+  parts: { part: SoPart; status: 'pending' | 'approved'; byId: number | null; by: string | null; at: string | null; remark: string | null }[]
+}
 
 /* Approvals page: PO reviews submitted for approval (POST_FG routes/approvals.routes.ts, 2026-10-15). */
 
@@ -28,6 +35,9 @@ export type ApprovalItem = {
   repunch?: { fromCode: string; toCode: string; reason: string; note: string | null; codeOnly: boolean; removedLines: number } | null
   /** Cancel of the sale order (2026-12-16): the code, the PO Overview cancel status, note, Uniware's last status. */
   cancel?: { fromCode: string; status: string; note: string | null; uniwareStatus: string | null } | null
+  /** Cancel / re-punch (re-punch v2): stage + parts (null = older request or a PO review); myParts = parts I may decide (list only). */
+  soApproval?: SoApproval | null
+  myParts?: SoPart[]
   issueCount: number
   changeCount: number
   decidedBy: ApprovalPerson | null
@@ -56,7 +66,7 @@ export type ApprovalDetail = ApprovalItem & { fixes: ReviewFixes | null; review:
 
 export type ApprovalListMeta = {
   page: number; pageSize: number; total: number; counts: Partial<Record<string, number>>; canDecide: boolean
-  /** May decide sale order cancels / re-punches (COPT team, admin, developer; 2026-12-16). */
+  /** May decide at least one listed sale order cancel / re-punch part (re-punch v2: by the order's stage). */
   canDecideSo?: boolean
   /** The Filters panel's choices for this tab. */
   filterOptions?: { channels: string[]; submitters: { email: string; name: string | null }[] }
@@ -93,7 +103,7 @@ export const countPendingApprovals = (signal?: AbortSignal) =>
 export const getApproval = (id: string, signal?: AbortSignal) => api<ApprovalDetail>(`${APPROVALS_ENDPOINT}/${encodeURIComponent(id)}`, { signal })
 
 export const approveSubmission = (id: string, remark?: string) =>
-  api<{ status: string; poUid: string; saleOrderCode: string; uniwareCsv: string }>(`${APPROVALS_ENDPOINT}/${encodeURIComponent(id)}/approve`, {
+  api<{ status: string; poUid: string; saleOrderCode: string; uniwareCsv: string; waitingFor?: SoPart[] }>(`${APPROVALS_ENDPOINT}/${encodeURIComponent(id)}/approve`, {
     method: 'POST',
     body: JSON.stringify(remark ? { remark } : {}),
   })

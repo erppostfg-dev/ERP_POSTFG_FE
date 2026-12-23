@@ -7,7 +7,7 @@ import { DataGrid, FilterChips, FilterPanel, countActive, inputCls, type FilterD
 import { Reveal } from '../components/shell'
 import { FloatingNote } from '../components/ActionBar'
 import { ApiError } from '../api/client'
-import { approveSubmission, bulkApprove, bulkReject, getApproval, listApprovals, listMarginRequests, rejectSubmission, type ApprovalDetail, type ApprovalItem, type BulkItemResult } from '../api/approvals'
+import { approveSubmission, bulkApprove, bulkReject, getApproval, listApprovals, listMarginRequests, rejectSubmission, type ApprovalDetail, type ApprovalItem, type BulkItemResult, type SoApproval } from '../api/approvals'
 import type { Num } from '../api/poReview'
 import {
   APPROVAL_BULK, APPROVAL_BULK_RESULT, APPROVAL_ERROR, APPROVAL_FILTER, APPROVAL_KIND, APPROVAL_KIND_LABEL, APPROVAL_STATUS, APPROVAL_TABS, APPROVAL_TEXT,
@@ -24,7 +24,8 @@ import { oneOf, useUrlParam } from '../lib/urlState'
 import { fmtDate, type ColKind } from '../lib/ops'
 import { useOutsideGuard } from './ops/useOutsideGuard'
 import MarginApprovals from './MarginApprovals'
-import { SO_TEXT } from '../constants/poReview'
+import { SO_PART_LABEL, SO_STAGE_TEXT, SO_TEXT, type SoPart } from '../constants/poReview'
+import { SoStageLine } from '../components/SoStageLine'
 import { errorText } from '../lib/friendlyError'
 
 /*
@@ -54,7 +55,7 @@ const who = (p: { name: string | null; email: string | null } | null) => p?.name
 const toRow = (a: ApprovalItem): Row => ({
   id: a.id, poNumber: a.poNumber ?? '—', channel: a.channel ?? '—',
   // "From review · Reopened (was: <reason>)" when it was submitted after a reopen from Rejected (2026-11-03)
-  kind: `${APPROVAL_KIND_LABEL[a.kind] ?? a.kind}${a.repunch ? ` ${a.repunch.fromCode} → ${a.repunch.toCode} (${a.repunch.reason})` : ''}${a.cancel ? ` ${a.cancel.fromCode} (${a.cancel.status})` : ''}${a.reopened ? ` · Reopened${a.reopened.rejectedReason ? ` (was: ${a.reopened.rejectedReason})` : ''}` : ''}`,
+  kind: `${APPROVAL_KIND_LABEL[a.kind] ?? a.kind}${a.repunch ? ` ${a.repunch.fromCode} → ${a.repunch.toCode} (${a.repunch.reason})` : ''}${a.cancel ? ` ${a.cancel.fromCode} (${a.cancel.status})` : ''}${a.status === 'pending' && a.soApproval?.parts.some((p) => p.status === 'pending') ? ` · waiting: ${a.soApproval.parts.filter((p) => p.status === 'pending').map((p) => SO_PART_LABEL[p.part]).join(' + ')}` : ''}${a.reopened ? ` · Reopened${a.reopened.rejectedReason ? ` (was: ${a.reopened.rejectedReason})` : ''}` : ''}`,
   fixed: fixedText(a),
   submittedBy: who(a.submittedBy), submittedAt: istDateTime(a.submittedAt), decidedBy: who(a.decidedBy), decidedAt: istDateTime(a.decidedAt),
   saleOrder: a.saleOrderCode ?? '—', reason: a.decisionRemark ?? '—', item: a,
@@ -231,7 +232,7 @@ function PoReviewApprovals({ switcher }: { switcher: ReactNode }) {
           onDone={(n) => { setNotice(n); setBulk(null); setTicked(new Set()); refresh() }} />
       )}
       {sel && (
-        <ApprovalDrawer id={sel} canDecide={canDecide} canDecideSo={canDecideSo} onClose={() => setSel(null)}
+        <ApprovalDrawer id={sel} canDecide={canDecide} canDecideSo={canDecideSo} myParts={rows.find((r) => r.id === sel)?.item.myParts} onClose={() => setSel(null)}
           onDone={(n) => { setNotice(n); setSel(null); refresh() }} />
       )}
     </div>
@@ -338,8 +339,8 @@ function OldNew({ from, to, fmt = shown }: { from: unknown; to: unknown; fmt?: (
   )
 }
 
-function ApprovalDrawer({ id, canDecide: canDecideOther, canDecideSo, onClose, onDone }: {
-  id: string; canDecide: boolean; canDecideSo: boolean; onClose: () => void; onDone: (n: { tone: 'ok' | 'warn'; text: string }) => void
+function ApprovalDrawer({ id, canDecide: canDecideOther, canDecideSo, myParts, onClose, onDone }: {
+  id: string; canDecide: boolean; canDecideSo: boolean; myParts?: SoPart[]; onClose: () => void; onDone: (n: { tone: 'ok' | 'warn'; text: string }) => void
 }) {
   const d = useQuery({ queryKey: ['approvals', 'one', id], queryFn: ({ signal }) => getApproval(id, signal) })
   const [mode, setMode] = useState<'none' | 'reject'>('none')
@@ -349,7 +350,8 @@ function ApprovalDrawer({ id, canDecide: canDecideOther, canDecideSo, onClose, o
   const a = d.data
   const pending = a?.status === APPROVAL_STATUS.PENDING
   const soKind = a?.kind === APPROVAL_KIND.REPUNCH || a?.kind === APPROVAL_KIND.CANCEL
-  const canDecide = soKind ? canDecideSo : canDecideOther
+  // re-punch v2: a sale order request = only the parts of its stage this person may decide (list row; older lists: the flag)
+  const canDecide = soKind ? (myParts ? myParts.length > 0 : canDecideSo) : canDecideOther
 
   const act = (run: () => Promise<{ tone: 'ok' | 'warn'; text: string }>) => {
     setBusy(true)
@@ -368,6 +370,7 @@ function ApprovalDrawer({ id, canDecide: canDecideOther, canDecideSo, onClose, o
   const outsideGuard = useOutsideGuard()
   const approve = () => void outsideGuard.guard(a ? [a.uploadId] : [], 'approve', async () => act(async () => {
     const r = await approveSubmission(id, remark.trim() || undefined)
+    if (r.waitingFor?.length) return { tone: 'ok', text: SO_STAGE_TEXT.PART_DONE(po, r.waitingFor.map((p) => SO_PART_LABEL[p]).join(' + ')) }
     return { tone: 'ok', text: a?.kind === APPROVAL_KIND.CANCEL ? SO_TEXT.CANCEL_APPROVED(po, r.saleOrderCode ?? '') : APPROVAL_TEXT.APPROVED(po, r.saleOrderCode) }
   }))
   const reject = () => act(async () => {
@@ -405,9 +408,30 @@ function ApprovalDrawer({ id, canDecide: canDecideOther, canDecideSo, onClose, o
       )}>
       {d.isPending ? <p className="text-[12.5px] text-ink-400">Loading the PO…</p>
         : d.isError ? <p className="text-[12.5px] text-crit">{errorText(d.error)}</p>
-        : a && <ApprovalBody a={a} />}
+        : a && <>{soKind && a.soApproval && <SoPartsBox s={a.soApproval} mine={myParts} />}<ApprovalBody a={a} /></>}
       {outsideGuard.dialog}
     </Drawer>
+  )
+}
+
+/** Re-punch v2 step 1: the order's stage at the request and who approves each part (waiting / approved by). */
+function SoPartsBox({ s, mine }: { s: SoApproval; mine?: SoPart[] }) {
+  const waiting = s.parts.filter((p) => p.status === 'pending').map((p) => SO_PART_LABEL[p.part])
+  return (
+    <div className="mb-4 space-y-2 rounded-[var(--radius)] border border-line bg-alt/50 px-3 py-2.5 text-[12.5px]">
+      <SoStageLine s={s.stage} />
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-ink-600">{SO_STAGE_TEXT.PARTS}:</span>
+        {s.parts.map((p) => (
+          <Badge key={p.part} tone={p.status === 'approved' ? 'ok' : 'warn'}>
+            {SO_PART_LABEL[p.part]} · {p.status === 'approved' ? SO_STAGE_TEXT.APPROVED_BY(p.by ?? '') : SO_STAGE_TEXT.WAITING}
+          </Badge>
+        ))}
+      </div>
+      {mine && waiting.length > 0 && (mine.length
+        ? <div className="text-primary">{SO_STAGE_TEXT.YOUR_PART(mine.map((p) => SO_PART_LABEL[p]).join(' + '))}</div>
+        : <div className="text-ink-600">{SO_STAGE_TEXT.NOT_YOURS(waiting.join(' + '))}</div>)}
+    </div>
   )
 }
 
