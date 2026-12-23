@@ -372,6 +372,7 @@ export const SO_STAGE_TEXT = {
   REASON_PICK: 'Pick the reason',
   NOTE_REQUIRED: 'A remark is required',
   NOTE: 'Remark (required)',
+  FROM_PORTAL: 'Asked from the Bulk portal',
 }
 export const SO_TEXT = {
   COLUMN: 'Cancel / Re-punch',
@@ -427,7 +428,13 @@ export const SO_SETTINGS_TEXT = {
   LAST: (by: string, at: string) => `Last changed by ${by} · ${at}`,
   DEFAULTS: 'Not changed yet: everything on, approval needed.',
   TURNED_ON: 'turned on', TURNED_OFF: 'turned off',
-  FIELD: { repunchEnabled: 'Re-punch', repunchApproval: 'Re-punch approval', cancelEnabled: 'Cancel', cancelApproval: 'Cancel approval' } as Record<string, string>,
+  FIELD: { repunchEnabled: 'Re-punch', repunchApproval: 'Re-punch approval', cancelEnabled: 'Cancel', cancelApproval: 'Cancel approval', notifyBell: 'Bell messages', notifyEmail: 'Email messages', portalRequests: 'Bulk portal requests' } as Record<string, string>,
+  /** Re-punch v2 step 2 (2026-12-23). */
+  MESSAGES: 'Messages',
+  MESSAGES_SUB: 'Who hears about a cancel / re-punch: the approvers when asked (and a reminder after 24 h), the requester at each step, COPT and Operations Managers when decided.',
+  BELL: 'Bell (in POST FG and the Bulk portal)', EMAIL: 'Email (one email, everyone in BCC)',
+  PORTAL: 'Bulk portal: Request cancellation / change',
+  PORTAL_SUB: 'The team that placed a bulk order (or its approver) asks here after the sale order is made; it comes to Approvals like a request from POST FG.',
 } as const
 
 /*

@@ -1,3 +1,4 @@
+import { BulkSoRequestBox } from './BulkSoRequestBox'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronDown, RotateCcw, Trash2 } from 'lucide-react'
@@ -170,7 +171,7 @@ const afterPaymentText = (e: BulkOrderEvent, noMoney: boolean): string => {
 /** Edit: the panel's slide-out (ui.tsx DRAWER_MS) before the edit form opens. */
 const DRAWER_SWAP_MS = 300
 
-export default function BulkOrderDrawer({ id, rights, load, teamCanUpload, teamCanVerifyPayment, teamCanPaymentDetails, onClose, onEdit, onToast }: {
+export default function BulkOrderDrawer({ id, rights, load, teamCanUpload, teamCanVerifyPayment, teamCanPaymentDetails, onClose, onEdit, onCopy, onToast }: {
   id: string | null
   /** Our team's view: may they verify payments (special permission "Bulk Orders: verify payments", 2026-11-13). */
   teamCanVerifyPayment?: boolean
@@ -184,6 +185,8 @@ export default function BulkOrderDrawer({ id, rights, load, teamCanUpload, teamC
   load?: (id: string) => Promise<BulkOrderFull>
   onClose: () => void
   onEdit?: (o: BulkOrderFull) => void
+  /** Re-punch v2 step 2: 'Copy as new order' (portal, after a cancel). */
+  onCopy?: (o: BulkOrderFull) => void
   onToast?: (text: string) => void
 }) {
   const qc = useQueryClient()
@@ -350,6 +353,10 @@ export default function BulkOrderDrawer({ id, rights, load, teamCanUpload, teamC
             <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-wide text-ink-400">{BULK_TEXT.STATUS_TIMELINE}</h3>
             <StatusTimeline d={d} />
           </section>
+          {/* re-punch v2 step 2 (2026-12-23): the order's team / approver asks to cancel / change it once its sale order is made */}
+          {!team && (d.saleOrder || d.receivers.some((r) => !!r.saleOrderCode)) && (!!rights?.create.includes(d.type) || !!rights?.approve) && (
+            <BulkSoRequestBox d={d} onToast={(t) => { onToast?.(t); void qc.invalidateQueries({ queryKey: key }) }} onCopy={onCopy ? (x) => { close(); setTimeout(() => onCopy(x), DRAWER_SWAP_MS) } : undefined} />
+          )}
 
           <div className="grid gap-5 md:grid-cols-2">
             <section>

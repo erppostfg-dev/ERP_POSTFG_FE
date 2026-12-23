@@ -408,7 +408,7 @@ export type SoRecord = {
   requestedAt: string; cancelledAt: string | null
 }
 /** Settings > Sale orders (2026-12-16): Re-punch / Cancel on-off and whether each needs approval (B2B + bulk). */
-export type SoSettingKey = 'repunchEnabled' | 'repunchApproval' | 'cancelEnabled' | 'cancelApproval'
+export type SoSettingKey = 'repunchEnabled' | 'repunchApproval' | 'cancelEnabled' | 'cancelApproval' | 'notifyBell' | 'notifyEmail' | 'portalRequests'
 export type SoSettings = Record<SoSettingKey, boolean> & {
   updatedBy: string | null; updatedAt: string | null; history: { field: SoSettingKey; to: boolean; by: string; at: string }[]
 }
