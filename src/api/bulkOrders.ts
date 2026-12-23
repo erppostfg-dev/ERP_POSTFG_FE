@@ -407,3 +407,15 @@ export const listBulkLocations = (type: BulkType) => api<BulkLocation[]>(`${BULK
 
 export const addBulkLocation = (input: { type: BulkType; label: string; address: BulkAddress }) =>
   api<BulkLocation>(BULK_ENDPOINT.LOCATIONS, { method: 'POST', body: JSON.stringify(input) })
+
+/* Re-punch v2 step 2 (2026-12-23): ask to cancel / change a placed order (sale order made) -> POST FG approval. */
+export interface BulkSoAskBody { action: 'cancel' | 'change'; receiverNo?: number; reason: string; note: string; lines?: { lineNo: number; qty: number }[]; removeLines?: number[] }
+export interface BulkSoAskResult { receiverNo: number | null; saleOrderCode: string; status: 'pending' | 'refused'; submissionId?: string; waitingFor?: string[]; error?: string }
+export interface BulkSoRequest {
+  submissionId: string; action: 'cancel' | 'repunch'; saleOrderCode: string; status: string; reason: string | null; note: string | null
+  by: string | null; at: string; decidedAt: string | null; remark: string | null; waitingFor: string[]
+  lines: { lineNo: number; pepCode: string; from: number; to: number | null }[]
+}
+export const askBulkSoChange = (id: string, body: BulkSoAskBody) => api<BulkSoAskResult[]>(BULK_ENDPOINT.SO_REQUEST(id), { method: 'POST', body: JSON.stringify(body) })
+export const listBulkSoRequests = (id: string, signal?: AbortSignal) => api<BulkSoRequest[]>(BULK_ENDPOINT.SO_REQUESTS(id), { signal })
+

@@ -7,6 +7,8 @@ import type { SoPart } from '../constants/poReview'
 export type SoApproval = {
   stage: SoStageInfo; reason: string | null; reasonLabel: string | null
   parts: { part: SoPart; status: 'pending' | 'approved'; byId: number | null; by: string | null; at: string | null; remark: string | null }[]
+  /** Step 2: asked from the Bulk portal; when the 24 h reminder went out. */
+  portal?: boolean; remindedAt?: string | null
 }
 
 /* Approvals page: PO reviews submitted for approval (POST_FG routes/approvals.routes.ts, 2026-10-15). */
@@ -59,6 +61,8 @@ export type ReviewFixes = {
   repunch?: {
     reason: string; reasonLabel: string; note: string | null; fromCode: string; toCode: string; attempt: number; fromPoUid: string
     removedLines: { lineNo: string; channelSku: string | null; description: string | null }[]; codeOnly: boolean
+    /** Re-punch v2 step 2: a bulk order's lines lowered / removed (asked from the Bulk portal); to null = removed. */
+    bulkChange?: { lineNo: number; pepCode: string; from: number; to: number | null }[]
   }
 }
 

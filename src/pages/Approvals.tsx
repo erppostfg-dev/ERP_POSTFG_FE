@@ -421,6 +421,7 @@ function SoPartsBox({ s, mine }: { s: SoApproval; mine?: SoPart[] }) {
     <div className="mb-4 space-y-2 rounded-[var(--radius)] border border-line bg-alt/50 px-3 py-2.5 text-[12.5px]">
       <SoStageLine s={s.stage} />
       <div className="flex flex-wrap items-center gap-2">
+        {s.portal && <Badge tone="info">{SO_STAGE_TEXT.FROM_PORTAL}</Badge>}
         <span className="text-ink-600">{SO_STAGE_TEXT.PARTS}:</span>
         {s.parts.map((p) => (
           <Badge key={p.part} tone={p.status === 'approved' ? 'ok' : 'warn'}>
@@ -515,6 +516,11 @@ function ApprovalBody({ a }: { a: ApprovalDetail }) {
             <Info label="Verification" value={fixes.repunch.codeOnly ? 'Kept (code only)' : 'Again after approval'} />
           </div>
           {fixes.repunch.note && <div className="mt-2 flex items-start gap-1.5 text-[12.5px] text-ink-600"><MessageSquareText className="mt-0.5 size-3.5 shrink-0" />{fixes.repunch.note}</div>}
+          {!!fixes.repunch.bulkChange?.length && (
+            <ul className="mt-2 list-disc space-y-0.5 pl-5 text-[12.5px] text-ink-900">
+              {fixes.repunch.bulkChange.map((l) => <li key={l.lineNo}>Line {l.lineNo} <span className="font-mono">{l.pepCode}</span>: {l.from} → {l.to === null ? <span className="text-crit">removed</span> : l.to}</li>)}
+            </ul>
+          )}
           {fixes.repunch.removedLines.length > 0 && (
             <ul className="mt-2 list-disc space-y-0.5 pl-5 text-[12.5px] text-crit">
               {fixes.repunch.removedLines.map((l) => <li key={l.lineNo}>Line {l.lineNo} removed: <span className="font-mono">{l.channelSku}</span> {l.description}</li>)}
