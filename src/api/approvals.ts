@@ -38,7 +38,7 @@ export type ApprovalItem = {
   /** Re-punch requests (2026-11-03): old -> new sale order code and why; null for the others. */
   repunch?: { fromCode: string; toCode: string; reason: string; note: string | null; codeOnly: boolean; removedLines: number } | null
   /** Cancel of the sale order (2026-12-16): the code, the PO Overview cancel status, note, Uniware's last status. */
-  cancel?: { fromCode: string; status: string; note: string | null; uniwareStatus: string | null } | null
+  cancel?: { fromCode: string; status: string; note: string | null; uniwareStatus: string | null; reason?: string | null; reasonLabel?: string | null } | null
   /** Cancel / re-punch (re-punch v2): stage + parts (null = older request or a PO review); myParts = parts I may decide (list only). */
   soApproval?: SoApproval | null
   myParts?: SoPart[]
