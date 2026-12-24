@@ -201,6 +201,21 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
               {data && !allowed.length && <div className="flex items-start gap-2 rounded-[var(--radius)] bg-alt px-3 py-2 text-[12.5px] text-ink-600"><Info className="mt-0.5 size-4 shrink-0" />{S.ALL_OFF}</div>}
               {lockedBy && <div className="flex items-start gap-2 rounded-[var(--radius)] bg-warn-soft px-3 py-2 text-[12.5px] text-warn"><AlertTriangle className="mt-0.5 size-4 shrink-0" />{lockedBy.message}</div>}
               {data?.stage && !lockedBy && <div className="rounded-[var(--radius)] border border-line bg-alt/50 px-3 py-2 text-[12.5px]"><SoStageLine s={data.stage.info} /></div>}
+              {!!data?.linked?.length && (
+                <div className="rounded-[var(--radius)] border border-line px-3 py-2 text-[12.5px]">
+                  <div className="font-semibold text-ink-900">{SS.LINKED_TITLE}</div>
+                  <div className="mb-1 text-[11.5px] text-ink-600">{SS.LINKED_SUB}</div>
+                  <ul className="space-y-0.5">
+                    {data.linked.map((x) => (
+                      <li key={x.uploadId} className="flex flex-wrap gap-x-2">
+                        <span className="font-mono">{x.saleOrderCode ?? '—'}</span>
+                        <span className="text-ink-600">{x.receiverNo ? SS.LINKED_RECEIVER(x.receiverNo, x.receiverName ?? '') : x.poNumber}</span>
+                        {x.facility && <span className="text-ink-400">{x.facility}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {data?.stage?.blocked && !lockedBy && <div className="flex items-start gap-2 rounded-[var(--radius)] bg-warn-soft px-3 py-2 text-[12.5px] text-warn"><AlertTriangle className="mt-0.5 size-4 shrink-0" />{data.stage.blocked}</div>}
               {data && mode === 'repunch' && !data.uniware.cancelled && data.uniware.seen && <div className="flex items-start gap-2 rounded-[var(--radius)] bg-info-soft px-3 py-2 text-[12.5px] text-info"><Info className="mt-0.5 size-4 shrink-0" />{S.REPUNCH_RULE}</div>}
               {mode === 'repunch' && fresh && (open.length ? (
@@ -264,6 +279,12 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
                       <SelectBox value={locLabel(data.locations.find((l) => l.detailsChannelId === (locationId || currentLoc)) ?? { detailsChannelId: '', locationCode: null, customerCode: null, facilityCode: null, address: null, pincode: null })}
                         options={data.locations.map(locLabel)} allowEmpty={false}
                         onChange={(l) => setLocationId(data.locations.find((x) => locLabel(x) === l)?.detailsChannelId ?? '')} />
+                      {(() => {
+                        // step 3: a location of another warehouse = facility switch (same code) when the order is still CREATED
+                        const to = data.locations.find((l) => l.detailsChannelId === locationId)?.facilityCode
+                        return locationId && locationId !== currentLoc && to && data.facility && to !== data.facility
+                          ? <div className="mt-1 text-[11.5px] text-info">{SS.SWITCH_HINT(data.facility, to)}</div> : null
+                      })()}
                     </div>)}
                   </div>
 

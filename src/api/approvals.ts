@@ -1,5 +1,5 @@
 import { api, apiWithMeta } from './client'
-import { APPROVAL_BULK, APPROVALS_ENDPOINT, APPROVALS_PAGE_SIZE, APPROVAL_BULK_RESULT, MARGIN_ENDPOINT, type ApprovalKind, type ApprovalStatus } from '../constants/poReview'
+import { APPROVAL_BULK, APPROVALS_ENDPOINT, APPROVALS_PUTBACK, APPROVALS_PAGE_SIZE, APPROVAL_BULK_RESULT, MARGIN_ENDPOINT, type ApprovalKind, type ApprovalStatus } from '../constants/poReview'
 import type { PoReviewDetail, SoStageInfo } from './poReview'
 import type { SoPart } from '../constants/poReview'
 
@@ -9,6 +9,8 @@ export type SoApproval = {
   parts: { part: SoPart; status: 'pending' | 'approved'; byId: number | null; by: string | null; at: string | null; remark: string | null }[]
   /** Step 2: asked from the Bulk portal; when the 24 h reminder went out. */
   portal?: boolean; remindedAt?: string | null
+  /** Step 3: approved after picking started = the warehouse puts the stock back and ticks it. */
+  putback?: { facility: string | null; packages: string[]; doneById: number | null; doneBy: string | null; doneAt: string | null } | null
 }
 
 /* Approvals page: PO reviews submitted for approval (POST_FG routes/approvals.routes.ts, 2026-10-15). */
@@ -40,6 +42,8 @@ export type ApprovalItem = {
   /** Cancel / re-punch (re-punch v2): stage + parts (null = older request or a PO review); myParts = parts I may decide (list only). */
   soApproval?: SoApproval | null
   myParts?: SoPart[]
+  /** Step 3: may I tick the put back of picked stock (list only). */
+  canPutback?: boolean
   issueCount: number
   changeCount: number
   decidedBy: ApprovalPerson | null
@@ -63,6 +67,8 @@ export type ReviewFixes = {
     removedLines: { lineNo: string; channelSku: string | null; description: string | null }[]; codeOnly: boolean
     /** Re-punch v2 step 2: a bulk order's lines lowered / removed (asked from the Bulk portal); to null = removed. */
     bulkChange?: { lineNo: number; pepCode: string; from: number; to: number | null }[]
+    /** Re-punch v2 step 3: only the warehouse changes on an order still CREATED = same code moved in Uniware. */
+    switchFacility?: { from: string; to: string; result?: 'switched' | 'fallback'; why?: string | null; at?: string }
   }
 }
 
@@ -111,6 +117,9 @@ export const approveSubmission = (id: string, remark?: string) =>
     method: 'POST',
     body: JSON.stringify(remark ? { remark } : {}),
   })
+
+export const putbackDone = (id: string) =>
+  api<{ submissionId: string; doneAt: string; doneBy: string }>(APPROVALS_PUTBACK(id), { method: 'POST', body: '{}' })
 
 export const rejectSubmission = (id: string, remark: string) =>
   api<{ status: string }>(`${APPROVALS_ENDPOINT}/${encodeURIComponent(id)}/reject`, { method: 'POST', body: JSON.stringify({ remark }) })
