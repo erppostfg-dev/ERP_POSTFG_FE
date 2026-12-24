@@ -40,7 +40,7 @@ const stockAgeDays = (from: string, to: string) => Math.round((Date.parse(`${to}
  * with the step it comes in; nothing is invented. Our own tabs Daily stock + Masters & settings stay.
  */
 
-type Row = OpwOpenPo & { o: OpwOutcome | null; oPoQty: number | null; oPoValue: number | null; oGmv: number | null; oAvail: number | null; oLossPo: number | null; oLossGmv: number | null;
+type Row = OpwOpenPo & { o: OpwOutcome | null; oPoQty: number | null; oPoValue: number | null; oGmv: number | null; oAvail: number | null; oShelfOnly: boolean; oAllocated: number | null; oLossPo: number | null; oLossGmv: number | null;
   oFillNow: number | null; oFillHold: number | null; oHoldDays: number | null; oWhyHold: string; oHoldQty: number | null; oCancelQty: number | null; oCancelLoss: number | null;
   workingDate: string | null; dispatchDate: string | null; modeText: string; classText: string; classRank: number; escalatedText: string; stageText: string; poTypeText: string; deadlineText: string; laneText: string; tagText: string; recText: string; finalText: string; finalState: string; overrideReason: string }
 /** Tags with nothing to decide (backend: no final action). */
@@ -146,7 +146,7 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
     classRank: unplanned(r) ? 8 : OPW_CLASS[r.dates.poClass]?.rank ?? 9,
     workingDate: r.dates.workingDate, dispatchDate: r.dates.dispatchDate,
     // rollout step C: the ten outcome numbers of the engine run (flat, so the export and the filters can use them)
-    ...outcomeFields(r.engine?.outcome ?? null),
+    ...outcomeFields(r.engine?.outcome ?? null, r.uniware),
     modeText: r.dates.pickup ? 'Pickup' : r.dates.mode ?? (r.dates.noMode ? DT.NO_MODE : DT.NO_LANE),
     escalatedText: r.escalation ? r.escalation.note : '',
   })), [data])
@@ -232,7 +232,7 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
   ]
   const exportCols: [string, keyof Row, ColKind][] = [
     ...cols,
-    [OT.PO_QTY, 'oPoQty', 'num'], [OT.PO_VALUE, 'oPoValue', 'money'], [OT.GMV, 'oGmv', 'money'], [OT.AVAILABLE, 'oAvail', 'num'],
+    [OT.PO_QTY, 'oPoQty', 'num'], [OT.PO_VALUE, 'oPoValue', 'money'], [OT.GMV, 'oGmv', 'money'], [OT.AVAILABLE, 'oAvail', 'num'], [OT.ALLOCATED, 'oAllocated', 'num'],
     [OT.LOSS, 'oLossPo', 'money'], [OT.EXPORT_LOSS_GMV, 'oLossGmv', 'money'], [OT.FILL_NOW, 'oFillNow', 'num'], [OT.FILL_HOLD, 'oFillHold', 'num'],
     [OT.HOLD_DAYS, 'oHoldDays', 'num'], [OT.WHY_HOLD, 'oWhyHold', 'text'], [OT.EXPORT_HOLD_QTY, 'oHoldQty', 'num'], [OT.CANCEL, 'oCancelQty', 'num'], [OT.EXPORT_CANCEL_LOSS, 'oCancelLoss', 'money'],
     ['PO date', 'poDate', 'date'], ['Location', 'location', 'text'], ['Warehouse', 'warehouse', 'mono'],
@@ -800,12 +800,15 @@ function DecisionHero({ r, today }: { r: Row; today: string }) {
 }
 
 // ---- rollout step C: outcome columns ----------------------------------------------------------------------------------
-function outcomeFields(o0: OpwOutcome | null) {
+function outcomeFields(o0: OpwOutcome | null, u: { allocated: number; inProcess: number } | null) {
   // 2026-12-22: a PO the engine does not plan shows only its PO qty / value / GMV (planning numbers '-')
   const facts = o0?.notWorked ? o0 : null
   const o = o0?.notWorked ? null : o0
   return {
-    o, oPoQty: o?.poQty ?? facts?.poQty ?? null, oPoValue: o?.poValue ?? facts?.poValue ?? null, oGmv: o?.gmvValue ?? facts?.gmvValue ?? null, oAvail: o?.availableQty ?? null,
+    o, oPoQty: o?.poQty ?? facts?.poQty ?? null, oPoValue: o?.poValue ?? facts?.poValue ?? null, oGmv: o?.gmvValue ?? facts?.gmvValue ?? null,
+    // 2026-12-24 (PM): every PO shows available + allocated; not planned = shelf stock at its warehouse (oShelfOnly)
+    oAvail: o?.availableQty ?? facts?.availableQty ?? null, oShelfOnly: !o && !!facts,
+    oAllocated: u ? u.allocated + u.inProcess : null,
     oLossPo: o?.lossPo ?? null, oLossGmv: o?.lossGmv ?? null, oFillNow: o?.fillNow ?? null, oFillHold: o?.fillIfHold ?? null,
     oHoldDays: o?.holdDays ?? null, oWhyHold: o?.holdSources.map((h) => h.label).join(' + ') ?? '', oHoldQty: o && o.holdQty ? o.holdQty : null,
     oCancelQty: o?.cancelQty ?? null, oCancelLoss: o?.cancelLoss ?? null,
@@ -834,7 +837,8 @@ function outcomeColumns(): { label: string; render: (r: Row) => ReactNode; sortV
     )), sortValue: (r) => n0(r.oPoQty) },
     { label: OT.PO_VALUE, sortHint: H.PO_VALUE, render: (r) => <Inr v={r.oPoValue} />, sortValue: (r) => n0(r.oPoValue) },
     { label: OT.GMV, sortHint: H.GMV, render: (r) => (r.o?.missingMrp ? <span title={OT.NO_MRP(r.o.missingMrp)} className="inline-flex items-center gap-1"><Inr v={r.oGmv} /><AlertTriangle className="size-3 text-warn" /></span> : <Inr v={r.oGmv} />), sortValue: (r) => n0(r.oGmv) },
-    { label: OT.AVAILABLE, sortHint: H.AVAILABLE, render: (r) => <Num v={r.oAvail} />, sortValue: (r) => n0(r.oAvail) },
+    { label: OT.AVAILABLE, sortHint: H.AVAILABLE, render: (r) => (r.oShelfOnly && r.oAvail !== null ? <span className="text-ink-400"><Num v={r.oAvail} title={OT.SHELF_ONLY} /></span> : <Num v={r.oAvail} />), sortValue: (r) => n0(r.oAvail) },
+    { label: OT.ALLOCATED, sortHint: H.ALLOCATED, render: (r) => <Num v={r.oAllocated} />, sortValue: (r) => n0(r.oAllocated) },
     {
       label: OT.LOSS, sortHint: H.LOSS, sortValue: (r) => n0(r.oLossPo), render: (r) => (r.oLossPo === null ? dash : (
         <div className="leading-tight">

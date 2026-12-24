@@ -326,20 +326,29 @@ export const getOpwPackages = (uid: number, signal?: AbortSignal) => api<{ uid: 
 
 // ---- item 9: picklists in Uniware (2026-12-17) ----
 export type OpwPicklistDestination = 'INVOICING' | 'STAGING' | 'STAGING_TO_INVOICING'
-export interface OpwPicklistSettings { destination: OpwPicklistDestination; maxPos: number }
+/** destination = the general default; warehouses = a default per warehouse (2026-12-24). */
+export interface OpwPicklistSettings { destination: OpwPicklistDestination; maxPos: number; warehouses: Record<string, OpwPicklistDestination> }
 export interface OpwPicklistRow {
   uid: number; poNumber: string; channel: string; warehouse: string; saleOrderCode: string | null
   state: 'ready' | 'needs_package' | 'picked' | 'not_allocated' | 'not_in_uniware' | 'no_code' | 'other_warehouse' | 'error'
   reason: string | null; packages: string[]; items: string[]; units: number; made?: string; error?: string
 }
-export interface OpwPicklistPreview { enabled: boolean; warehouse: string | null; destination: OpwPicklistDestination; rows: OpwPicklistRow[]; canGo: number; units: number }
+export interface OpwPicklistPreview {
+  enabled: boolean; warehouse: string | null
+  /** The warehouse's default, else the general one ('warehouse' | 'default'); the person may pick another for this press. */
+  destination: OpwPicklistDestination; destinationSource: 'warehouse' | 'default'; destinations: OpwPicklistDestination[]
+  rows: OpwPicklistRow[]; canGo: number; units: number
+}
 export interface OpwPicklistRun {
   id: number; warehouse?: string; facilityCode?: string; destination: string; status: 'running' | 'created' | 'failed'
   poUids: number[]; lines: OpwPicklistRow[] | null; packageCodes: string[] | null; picklistCode: string | null; error: string | null
   createdAt: string; finishedAt: string | null; byEmail?: string | null
 }
 export const getOpwPicklists = (signal?: AbortSignal) =>
-  api<{ enabled: boolean; settings: OpwPicklistSettings; destinations: OpwPicklistDestination[]; runs: OpwPicklistRun[] }>(E.PICKLISTS, { signal })
+  api<{ enabled: boolean; settings: OpwPicklistSettings; destinations: OpwPicklistDestination[]; warehouses: string[]; runs: OpwPicklistRun[] }>(E.PICKLISTS, { signal })
 export const previewOpwPicklist = (poUids: number[]) => send<OpwPicklistPreview>(E.PICKLIST_PREVIEW, 'POST', { poUids })
-export const createOpwPicklist = (poUids: number[]) => send<{ run: OpwPicklistRun }>(E.PICKLISTS, 'POST', { poUids })
-export const saveOpwPicklistSettings = (body: Partial<OpwPicklistSettings>) => send<OpwPicklistSettings>(E.PICKLIST_SETTINGS, 'PUT', body)
+export const createOpwPicklist = (poUids: number[], destination?: OpwPicklistDestination) =>
+  send<{ run: OpwPicklistRun }>(E.PICKLISTS, 'POST', { poUids, ...(destination ? { destination } : {}) })
+/** warehouses: only the ones named change; null = back to the general default. */
+export const saveOpwPicklistSettings = (body: { destination?: OpwPicklistDestination; maxPos?: number; warehouses?: Record<string, OpwPicklistDestination | null> }) =>
+  send<OpwPicklistSettings>(E.PICKLIST_SETTINGS, 'PUT', body)

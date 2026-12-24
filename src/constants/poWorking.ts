@@ -577,13 +577,14 @@ export const OPW_SCOPE_TEXT = {
 
 /** Rollout step C (2026-12-16): the outcome columns (PRD 6), in this order; help = how each is worked out. */
 export const OPW_OUTCOME_TEXT = {
-  PO_QTY: 'PO qty', PO_VALUE: 'PO value', GMV: 'GMV value', AVAILABLE: 'Available qty', LOSS: 'Loss',
+  PO_QTY: 'PO qty', PO_VALUE: 'PO value', GMV: 'GMV value', AVAILABLE: 'Available qty', ALLOCATED: 'Allocated in Uniware', LOSS: 'Loss',
   FILL_NOW: 'Current fill rate', FILL_HOLD: 'Fill if hold', HOLD_DAYS: 'Hold days', WHY_HOLD: 'Why hold', CANCEL: 'Cancel',
   HELP: {
     PO_QTY: 'Open qty on the PO: ordered minus what is already sent or cancelled in Uniware',
     PO_VALUE: 'PO qty x PO price',
     GMV: 'PO qty x MRP (MRP = the PO line GMV / qty)',
-    AVAILABLE: 'Units on the shelf for this PO once stock is split to lose the least money',
+    AVAILABLE: 'Units on the shelf for this PO once stock is split to lose the least money. POs not planned (Done in Uniware / not a mother warehouse): units of its SKUs on the shelf at its warehouse, not reserved for it',
+    ALLOCATED: "Units Uniware has allocated or in process for this PO's sale orders (Uniware daily file)",
     LOSS: 'If nothing more arrives: short qty x PO price (red), short qty x MRP (grey). Short = PO qty - available',
     FILL_NOW: '(Already sent + available) x MRP / GMV of the full PO',
     FILL_HOLD: '(Already sent + available + held) x MRP / GMV of the full PO; blank when there is nothing to hold for',
@@ -592,6 +593,7 @@ export const OPW_OUTCOME_TEXT = {
     CANCEL: 'PO qty - (available + held) and its loss at PO price',
   },
   NOT_RUN: 'Comes with the next recommendations run',
+  SHELF_ONLY: 'On the shelf at its warehouse (not planned, not reserved for this PO)',
   NO_MRP: (n: number) => `${n} line(s) have no MRP: their GMV is counted as 0`,
   FILL_SUMMARY: 'fill rate (GMV)',
   EXPORT_LOSS_GMV: 'Loss at GMV', EXPORT_HOLD_QTY: 'Why hold (qty)', EXPORT_CANCEL_LOSS: 'Cancel loss',
@@ -698,7 +700,14 @@ export const OPW_PICKLIST_TEXT = {
   S_TITLE: 'Picklists in Uniware',
   S_SUB: 'Planners tick POs on Open PO Working > Picklist in Uniware. Who may create = the special permission "Open PO Working: picklists in Uniware" (Roles tab).',
   S_SWITCH: (on: boolean) => (on ? 'Server switch: ON (creating writes into Uniware)' : 'Server switch: OFF (preview only). Turned on by the developer in the server settings (OPW_PICKLIST_ENABLED).'),
-  S_DEST: 'Picklist goes to',
+  S_DEST: 'Picklist goes to (all other warehouses)',
+  S_WH_TITLE: 'Per warehouse',
+  S_WH_SUB: 'Where picked goods go next at each warehouse. Empty = the setting above. The person can still change it for one picklist.',
+  S_WH_SAME: 'Same as above',
+  DEST_LABEL: 'Picked goods go to',
+  DEST_FROM: (source: 'warehouse' | 'default', wh: string | null) =>
+    source === 'warehouse' ? `Default for ${wh ?? 'this warehouse'}` : 'General default (no default set for this warehouse)',
+  DEST_CHANGED: 'Changed for this picklist only',
   S_MAX: 'Most POs in one picklist',
   S_SAVE: 'Save',
   S_SAVED: 'Saved',
