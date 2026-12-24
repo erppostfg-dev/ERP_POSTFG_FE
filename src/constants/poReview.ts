@@ -155,6 +155,24 @@ export const FACILITY_TEXT = {
   LAST_CHANGE: (by: string, at: string) => `Last change by ${by} on ${at}`,
 }
 
+/** Processed PO side panel (PRD pieces 4 + 9, 2026-12-24). */
+export const PO_PANEL_TEXT = {
+  TITLE: (po: string, channel: string) => `PO ${po} · ${channel}`,
+  SUB: (code: string) => `Sale order ${code}`,
+  LOADING: 'Loading…',
+  LOCATION: 'Location', CUSTOMER: 'Customer code', FACILITY: 'Ships from', MASTER_FACILITY: 'Master warehouse', PO_DATE: 'PO date', UNITS: 'Units',
+  FILE: 'Original file:',
+  EDIT_TITLE: 'Edit facility',
+  LOCKED: (why: string) => `The warehouse cannot change here: ${why}.`,
+  REPUNCH: 'Re-punch for wrong facility',
+  SAVE: 'Save facility',
+  SAVED: (po: string, from: string, to: string) => `PO ${po}: ships from ${to} now (was ${from}); a new CSV was made`,
+  LINES: (n: number) => `Lines (${n})`, SKU: 'SKU', NAME: 'Name', QTY: 'Qty', VALUE: 'Value',
+  UNIWARE: 'Uniware (last read by POST FG)', NO_UNIWARE: 'Not read from Uniware yet',
+  TIMELINE: 'Timeline', NO_EVENTS: 'Nothing yet',
+  COLUMN_FACILITY: 'Facility',
+}
+
 export const ADDRESS_REMARK = 'Write a remark: why ship from another warehouse than the PO is billed to'
 
 /** po_issues.issue_type -> what the reviewer reads. */
