@@ -36,13 +36,14 @@ import { chunks, matchVerified, type VerifyMatch } from '../../lib/verifyUpload'
 import { sheetTables } from '../../lib/fileTables'
 import { VerifyPanel } from './VerifyPanel'
 import { RepunchPanel } from './RepunchPanel'
+import { PoPanel } from './PoPanel'
 import { ManualUpload } from './ManualUpload'
 import { PoIssues } from './PoIssues'
 import { PO_ISSUES_TEXT } from '../../constants/poIssues'
 import { PriceDifferences } from './PriceDifferences'
 import { PRICE_DIFF_TEXT } from '../../constants/priceDifferences'
 import { RejectedFailed } from './RejectedFailed'
-import { ENDED_TEXT, REPUNCH_TEXT, SO_TEXT } from '../../constants/poReview'
+import { ENDED_TEXT, PO_PANEL_TEXT, REPUNCH_TEXT, SO_TEXT } from '../../constants/poReview'
 import { SO_CHIP, SO_CHIP_BTN, SO_TICK_BTN, canDecideSo, soButtonLabel, soWaiting, useSoSettings } from '../../lib/soActions'
 import { soCancelledByHand, type SoRecord } from '../../api/poReview'
 import { useQuery } from '@tanstack/react-query'
@@ -122,6 +123,8 @@ type ProcessedRow = {
   /** 2026-12-16: cancel / re-punch record + Uniware says the current code is CANCELLED. */
   soAction: SoRecord | null
   uniwareCancelled: { code: string; seenAt: string | null } | null
+  /** 2026-12-24: the warehouse the saved PO ships from. */
+  facility: string
 }
 
 const PCOLS: [string, keyof ProcessedRow, ColKind][] = [
@@ -129,6 +132,8 @@ const PCOLS: [string, keyof ProcessedRow, ColKind][] = [
   ['PO Number', 'poNumber', 'mono'], ['Channel', 'channel', 'text'], ['Brand', 'brand', 'text'],
   // PO Date next to Processed At (user, 2026-10-29)
   ['PO Date', 'poDate', 'date'], ['Processed At', 'processedAt', 'mono'], ['Lines', 'lines', 'num'], ['Units', 'units', 'num'], ['Value', 'value', 'money'], ['Sale order', 'saleOrder', 'mono'],
+  // facility selection (2026-12-24): the warehouse it ships from; double-click a row = its side panel
+  [PO_PANEL_TEXT.COLUMN_FACILITY, 'facility', 'mono'],
 ]
 /** The download (CSV / Excel of the table) also says where each PO stands with Uniware. */
 const PEXPORT: [string, keyof ProcessedRow, ColKind][] = [...PCOLS, ['Check', 'check', 'text'], ['Uniware', 'uniware', 'text']]
@@ -147,7 +152,7 @@ const toRow = (r: PoReviewItem): ProcessedRow => ({
   handoff: handoffOf(r), uniware: UNIWARE_STATE_LABEL[stateOf(handoffOf(r))], waitingDays: daysWaiting(handoffOf(r)),
   id: r.uploadId, poNumber: r.poNumber ?? '', channel: r.channel ?? '', brand: r.brand ?? '', poDate: r.poDate ?? '', processedAt: istDateTime(r.completedAt), processedIso: r.completedAt ?? '',
   lines: r.lines, units: r.units, value: r.poValue, saleOrder: r.saleOrderCode ?? '', source: SOURCE_LABELS[r.source] ?? r.source, file: r.fileName, sourceKey: r.source, subject: r.subject,
-  check: '', repunchPending: r.repunchPending ?? null, soAction: r.soAction ?? null, uniwareCancelled: r.uniwareCancelled ?? null,
+  check: '', repunchPending: r.repunchPending ?? null, soAction: r.soAction ?? null, uniwareCancelled: r.uniwareCancelled ?? null, facility: r.facility ?? '',
   outside: r.uniwareOutside ?? null, inUniware: inUniwareOf(r.uniwareOutside),
 })
 
@@ -167,6 +172,7 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
   // 2026-11-03: they come with the Processed list itself (item.verify), no separate GET /po-verify?uploadIds=<all>.
   const [verifyOpen, setVerifyOpen] = useState<string | null>(null)
   const [repunchOpen, setRepunchOpen] = useState<string | null>(null)
+  const [panelOpen, setPanelOpen] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
   // 2026-12-09: a window of days from the server (PROCESSED_WINDOW; ?window=), widened to an older PO Date filter;
   // whole list once, then a live change fetches only the POs that changed (useReviewList, newest first)
@@ -490,7 +496,7 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
       ) : !rows.length ? (
         <div className={box}>{PROCESSED_FILTER.NONE}</div>
       ) : (
-        <DataGrid cols={PCOLS} rows={ordered} rowKey={(r) => r.id} pageSize={LIST_PAGE_SIZE} pageSizeKey="processed" selected={selected} onSelectedChange={setSelected}
+        <DataGrid cols={PCOLS} rows={ordered} rowKey={(r) => r.id} pageSize={LIST_PAGE_SIZE} pageSizeKey="processed" selected={selected} onSelectedChange={setSelected} onRowClick={(r) => setPanelOpen(r.id)}
           // Newest / Oldest first from the PO Date and Processed At headers
           headFilter={(k) => (k === 'poDate' ? <ColumnSort filters={s.filters} setFilters={s.setFilters} field="poDate" title={LIST_FILTER.PO_DATE} />
             : k === 'processedAt' ? <ColumnSort filters={s.filters} setFilters={s.setFilters} field="processedAt" title={LIST_FILTER.PROCESSED_AT} /> : null)}
@@ -525,6 +531,7 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
           ]} />
       )}
       {verifyOpen && <VerifyPanel uploadId={verifyOpen} canEdit={canVerify} onClose={() => setVerifyOpen(null)} onDone={done} />}
+      {panelOpen && <PoPanel uploadId={panelOpen} canEdit={canEdit} onClose={() => setPanelOpen(null)} onDone={done} onRepunch={(id) => { setPanelOpen(null); setRepunchOpen(id) }} />}
       {repunchOpen && <RepunchPanel uploadId={repunchOpen} canEdit={canEdit} onClose={() => setRepunchOpen(null)} onDone={done} />}
     </div>
   )

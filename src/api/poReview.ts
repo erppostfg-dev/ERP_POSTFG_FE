@@ -29,6 +29,8 @@ export type PoReviewItem = {
   processedAt: string | null
   brand: string | null
   saleOrderCode: string | null
+  /** Processed POs (2026-12-24): the warehouse the saved PO ships from. */
+  facility?: string | null
   lines: number | null
   units: number | null
   poValue: number | null
@@ -429,6 +431,17 @@ export const saveFacilityPick = (channel: string, on: boolean) =>
 export const editPoFacility = (uploadId: string, body: { facilityCode: string; reason: string; note?: string; updateMaster?: boolean }) =>
   api<{ uploadId: string; from: string | null; to: string; csvUrl: string; masterUpdated: boolean }>(
     `${PO_REVIEW_ENDPOINT}/${encodeURIComponent(uploadId)}/facility`, { method: 'POST', body: JSON.stringify(body) })
+/** GET /po-review/:uploadId/panel (2026-12-24): the Processed PO side panel. */
+export type PoPanel = {
+  uploadId: string; status: string; channel: string | null; source: string; fileName: string
+  po: { poUid: string; poNumber: string | null; saleOrderCode: string | null; location: string | null; locationCode: string | null; customerCode: string | null
+    facility: string | null; masterFacility: string | null; poDate: string | null; units: number | null; brand: string | null } | null
+  lines: { id: string; sku: string | null; name: string | null; channelSku: string | null; qty: number | null; value: number | null }[]
+  uniware: Record<string, string | number | null> | null
+  facilityEdit: { pickOn: boolean; lock: string | null; options: { code: string; name: string | null }[]; canUpdateMaster: boolean }
+  timeline: { at: string; kind: string; title: string; detail: string | null; by: string | null }[]
+}
+export const getPoPanel = (uploadId: string, signal?: AbortSignal) => api<PoPanel>(`${PO_REVIEW_ENDPOINT}/${encodeURIComponent(uploadId)}/panel`, { signal })
 export const getSoSettings = (signal?: AbortSignal) => api<SoSettings>(`${PO_REVIEW_ENDPOINT}/so-settings`, { signal })
 export const saveSoSettings = (body: Partial<Record<SoSettingKey, boolean>>) =>
   api<SoSettings>(`${PO_REVIEW_ENDPOINT}/so-settings`, { method: 'PUT', body: JSON.stringify(body) })
