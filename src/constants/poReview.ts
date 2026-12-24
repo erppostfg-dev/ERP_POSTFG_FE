@@ -472,11 +472,14 @@ export const SO_SETTINGS_TEXT = {
   LAST: (by: string, at: string) => `Last changed by ${by} · ${at}`,
   DEFAULTS: 'Not changed yet: everything on, approval needed.',
   TURNED_ON: 'turned on', TURNED_OFF: 'turned off',
-  FIELD: { repunchEnabled: 'Re-punch', repunchApproval: 'Re-punch approval', cancelEnabled: 'Cancel', cancelApproval: 'Cancel approval', notifyBell: 'Bell messages', notifyEmail: 'Email messages', portalRequests: 'Bulk portal requests' } as Record<string, string>,
+  FIELD: { repunchEnabled: 'Re-punch', repunchApproval: 'Re-punch approval', cancelEnabled: 'Cancel', cancelApproval: 'Cancel approval', notifyBell: 'Bell messages', notifyEmail: 'Email messages', portalRequests: 'Bulk portal requests', autoCreateRepunch: 'Auto-create re-punched orders' } as Record<string, string>,
   /** Re-punch v2 step 2 (2026-12-23). */
   MESSAGES: 'Messages',
   MESSAGES_SUB: 'Who hears about a cancel / re-punch: the approvers when asked (and a reminder after 24 h), the requester at each step, COPT and Operations Managers when decided.',
   BELL: 'Bell (in POST FG and the Bulk portal)', EMAIL: 'Email (one email, everyone in BCC)',
+  /** PRD piece 7 (2026-12-24). */
+  AUTO_CREATE: 'Create re-punched orders in Uniware automatically',
+  AUTO_CREATE_SUB: 'Once the old code is confirmed cancelled in Uniware (or was never there), the new code is sent to Create in Uniware by itself. Needs Create in Uniware on; the same checks apply (verified, not marked uploaded). Off = the team downloads the CSV or presses Create as today. Keep it off for channels the team still punches by CSV.',
   PORTAL: 'Bulk portal: Request cancellation / change',
   PORTAL_SUB: 'The team that placed a bulk order (or its approver) asks here after the sale order is made; it comes to Approvals like a request from POST FG.',
 } as const

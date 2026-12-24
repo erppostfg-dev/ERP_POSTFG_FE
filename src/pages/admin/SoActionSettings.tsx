@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Ban, Bell, RotateCcw, Store } from 'lucide-react'
+import { Ban, Bell, RotateCcw, Store, Zap } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { getSoSettings, saveSoSettings, type SoSettingKey } from '../../api/poReview'
 import { SO_SETTINGS_TEXT as T } from '../../constants/poReview'
@@ -82,6 +82,18 @@ export function SoActionSettings() {
                   <Toggle on={s.portalRequests} busy={m.isPending} onChange={(v) => save('portalRequests', v)} />
                 </div>
                 <p className="mt-1 text-[12.5px] text-ink-600">{T.PORTAL_SUB}</p>
+              </div>
+            </div>
+          </div>
+          <div className="rounded-[var(--radius-card)] border border-line bg-surface p-4">
+            <div className="flex items-start gap-3">
+              <div className={`grid size-9 shrink-0 place-items-center rounded-full ${s.autoCreateRepunch ? 'bg-primary-soft text-primary' : 'bg-alt text-ink-400'}`}><Zap className="size-4" /></div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="text-[14px] font-semibold text-ink-900">{T.AUTO_CREATE}</div>
+                  <Toggle on={s.autoCreateRepunch} busy={m.isPending} onChange={(v) => save('autoCreateRepunch', v)} />
+                </div>
+                <p className="mt-1 text-[12.5px] text-ink-600">{T.AUTO_CREATE_SUB}</p>
               </div>
             </div>
           </div>
