@@ -128,6 +128,33 @@ export const SOURCE_LABELS: Record<string, 'API' | 'Webhook' | 'Email' | 'Manual
 export const ISSUE_STATUS = { OPEN: 'open' } as const
 
 /** An accepted Address Mismatch needs a remark (backend REMARK_REQUIRED_ISSUE_TYPES, 2026-11-06). */
+/** Facility selection (2026-12-24, PRD): ship a PO from another warehouse than its location's master one. */
+export const FACILITY_REASONS: Record<string, string> = {
+  wrong_master: 'The master maps this location to the wrong warehouse',
+  billed_other: 'The PO is billed / shipped from another warehouse',
+  stock_elsewhere: 'The stock is in another warehouse',
+  channel_asked: 'The channel asked for another warehouse',
+  other: 'Other',
+}
+export const FACILITY_TEXT = {
+  LABEL: 'Ship from (facility)',
+  MASTER_MARK: ' (master)',
+  MASTER: (code: string) => `Master: ${code}`,
+  BILLED: (gstin: string) => `PO billed / shipped from GSTIN ${gstin}`,
+  DIFFERS: (from: string, to: string) => `This PO ships from ${to} instead of ${from} (this PO only)`,
+  REASON: 'Why',
+  PICK_REASON: 'Pick the reason…',
+  NOTE: 'Note',
+  NOTE_PH: 'Optional (required for Other)',
+  UPDATE_MASTER: 'Also update the channel master for this location',
+  UPDATE_MASTER_SUB: 'Next POs of this location ship from here too (in review: applied when the PO is approved)',
+  MASTER_ROLE_ONLY: 'Only an Operations Manager, admin or developer can update the master here',
+  REASON_NEEDED: 'Pick why the PO ships from another warehouse',
+  SETTINGS_TITLE: 'Pick the facility on each PO',
+  SETTINGS_SUB: 'Per channel. On = the reviewer may ship a PO from another warehouse than its location\'s master one (with a reason), and a processed PO\'s warehouse may change until its CSV is downloaded or it is sent to Uniware. For Flipkart Qcom it also checks the warehouse printed on the PO (Shipped From GSTIN). Off = nothing changes.',
+  LAST_CHANGE: (by: string, at: string) => `Last change by ${by} on ${at}`,
+}
+
 export const ADDRESS_REMARK = 'Write a remark: why ship from another warehouse than the PO is billed to'
 
 /** po_issues.issue_type -> what the reviewer reads. */

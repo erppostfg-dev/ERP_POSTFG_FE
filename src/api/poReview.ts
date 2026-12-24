@@ -162,6 +162,8 @@ export type PoReviewDetail = {
   }
   location: PoReviewLocation | null
   locationCandidates: PoReviewLocation[]
+  /** Facility selection (2026-12-24): the channel's switch, our GSTIN on the PO, warehouses to pick from (switch on only). */
+  facility?: { pickOn: boolean; billedGstin: string | null; options: { code: string; name: string | null }[] }
   lines: PoReviewLine[]
   totals: { poValue: Num; ourValue: Num; difference: Num }
   issues: PoReviewIssue[]
@@ -240,6 +242,8 @@ export type ResubmitBody = {
   /** 2026-11-23: accept a PO total difference that only the price check choices bring up (needs remark) */
   acceptTotal?: boolean
   remark?: string
+  /** Facility selection (2026-12-24): ship this PO from another warehouse. */
+  facility?: { code: string; reason?: string; note?: string; updateMaster?: boolean }
 }
 
 export type SubmitResult = { status: string; submissionId: string }
@@ -412,6 +416,19 @@ export type SoSettingKey = 'repunchEnabled' | 'repunchApproval' | 'cancelEnabled
 export type SoSettings = Record<SoSettingKey, boolean> & {
   updatedBy: string | null; updatedAt: string | null; history: { field: SoSettingKey; to: boolean; by: string; at: string }[]
 }
+/** Facility selection (2026-12-24): the per-channel switch. */
+export type FacilityPickSettings = {
+  channels: { channel: string; label: string; on: boolean }[]
+  updatedBy: string | null; updatedAt: string | null
+  history: { channel: string; to: boolean; by: string; at: string }[]
+}
+export const getFacilityPick = (signal?: AbortSignal) => api<FacilityPickSettings>(`${PO_REVIEW_ENDPOINT}/facility-pick/settings`, { signal })
+export const saveFacilityPick = (channel: string, on: boolean) =>
+  api<FacilityPickSettings>(`${PO_REVIEW_ENDPOINT}/facility-pick/settings`, { method: 'PUT', body: JSON.stringify({ channel, on }) })
+/** A processed PO ships from another warehouse (CSV never downloaded / not in Uniware). */
+export const editPoFacility = (uploadId: string, body: { facilityCode: string; reason: string; note?: string; updateMaster?: boolean }) =>
+  api<{ uploadId: string; from: string | null; to: string; csvUrl: string; masterUpdated: boolean }>(
+    `${PO_REVIEW_ENDPOINT}/${encodeURIComponent(uploadId)}/facility`, { method: 'POST', body: JSON.stringify(body) })
 export const getSoSettings = (signal?: AbortSignal) => api<SoSettings>(`${PO_REVIEW_ENDPOINT}/so-settings`, { signal })
 export const saveSoSettings = (body: Partial<Record<SoSettingKey, boolean>>) =>
   api<SoSettings>(`${PO_REVIEW_ENDPOINT}/so-settings`, { method: 'PUT', body: JSON.stringify(body) })
