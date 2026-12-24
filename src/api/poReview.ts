@@ -437,6 +437,9 @@ export type RepunchView = RepunchResult & {
   stage: { info: SoStageInfo; blocked: string | null } | null
   locations: PoReviewLocation[]
   skuOptions: PoReviewSkuOption[]
+  /** Re-punch v2 step 3: the PO's other sale orders from POST FG records; the warehouse it is in now. */
+  linked?: { uploadId: string; poNumber: string | null; saleOrderCode: string | null; facility: string | null; receiverNo: number | null; receiverName: string | null }[]
+  facility?: string | null
   history: { submissionId: string; action?: 'cancel' | 'repunch'; status: string; fromCode: string; toCode: string; reason: string; note: string | null; by: string | null; at: string; decidedBy: string | null; decidedAt: string | null; remark: string | null }[]
 }
 export type RepunchChange = { field: string; from: unknown; to: unknown }

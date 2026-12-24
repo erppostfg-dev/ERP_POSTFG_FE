@@ -264,6 +264,8 @@ export const PRICE_ISSUES = { PRICE_MISMATCH: 'price', MRP_MISMATCH: 'mrp' } as 
 /* ---- Approvals page: PO reviews waiting for an approver (2026-10-15) ---- */
 
 export const APPROVALS_ENDPOINT = '/approvals/po-reviews'
+/** Re-punch v2 step 3: the Warehouse Manager ticks the put back of picked stock. */
+export const APPROVALS_PUTBACK = (id: string) => `${APPROVALS_ENDPOINT}/${encodeURIComponent(id)}/putback-done`
 
 /** Margin changes, two-layer approval (2026-11-06): Operations Manager (layer 1), then Admin (layer 2). */
 export const MARGIN_ENDPOINT = '/approvals/margin-changes'
@@ -373,6 +375,21 @@ export const SO_STAGE_TEXT = {
   NOTE_REQUIRED: 'A remark is required',
   NOTE: 'Remark (required)',
   FROM_PORTAL: 'Asked from the Bulk portal',
+  /** Re-punch v2 step 3 (2026-12-24). */
+  SWITCH_PLANNED: (from: string, to: string) => `Only the warehouse changes (${from} → ${to}): if the order is still CREATED in Uniware it is moved there under the same code; otherwise it is re-punched`,
+  SWITCHED: (from: string, to: string) => `Moved from ${from} to ${to} in Uniware (same code)`,
+  SWITCH_FALLBACK: (why: string) => `Facility switch not possible (${why}): re-punched instead`,
+  PUTBACK_TITLE: 'Put back the picked stock',
+  PUTBACK_SUB: (facility: string) => `Picking had started at ${facility}: put the picked items back in Uniware, then tick it here.`,
+  PUTBACK_PACKAGES: (codes: string) => `Packages: ${codes}`,
+  PUTBACK_BUTTON: 'Put back done',
+  PUTBACK_DONE: (by: string, at: string) => `Put back done by ${by} on ${at}`,
+  PUTBACK_WAITING: 'Waiting for the Warehouse Manager to put the stock back',
+  PUTBACK_TOAST: (po: string) => `PO ${po}: put back ticked`,
+  LINKED_TITLE: 'Other sale orders of this PO',
+  LINKED_SUB: 'From POST FG records (Uniware does not list them together). Open one to cancel / re-punch it separately.',
+  LINKED_RECEIVER: (no: number, name: string) => `Receiver ${no}: ${name}`,
+  SWITCH_HINT: (from: string, to: string) => `Other warehouse (${from} → ${to}): with only this change, an order still CREATED in Uniware is moved there under the same code (no new code)`,
 }
 export const SO_TEXT = {
   COLUMN: 'Cancel / Re-punch',
