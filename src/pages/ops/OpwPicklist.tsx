@@ -62,14 +62,16 @@ export function PicklistDialog({ uids, onClose, onDone }: { uids: number[]; onCl
   const [run, setRun] = useState<OpwPicklistRun | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState(false)
+  // 2026-12-24: destination per press, pre-filled with the warehouse's default (else the general one)
+  const [dest, setDest] = useState<OpwPicklistDestination | null>(null)
   useEffect(() => {
     let live = true
-    previewOpwPicklist(uids).then((p) => { if (live) setPreview(p) }).catch((e: unknown) => { if (live) setErr(errorText(e)) })
+    previewOpwPicklist(uids).then((p) => { if (live) { setPreview(p); setDest(p.destination) } }).catch((e: unknown) => { if (live) setErr(errorText(e)) })
     return () => { live = false }
   }, [uids])
   const create = () => {
     setBusy(true); setErr('')
-    createOpwPicklist(uids).then((r) => { setRun(r.run); setConfirm(false); onDone() }).catch((e: unknown) => setErr(errorText(e))).finally(() => setBusy(false))
+    createOpwPicklist(uids, dest ?? undefined).then((r) => { setRun(r.run); setConfirm(false); onDone() }).catch((e: unknown) => setErr(errorText(e))).finally(() => setBusy(false))
   }
   const ready = !!preview && preview.enabled && canCreate && preview.canGo > 0 && !run
   return (
@@ -93,7 +95,13 @@ export function PicklistDialog({ uids, onClose, onDone }: { uids: number[]; onCl
           <>
             <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-ink-600">
               {preview.warehouse && <span>{T.WAREHOUSE(preview.warehouse)}</span>}
-              <span>· {T.DEST[preview.destination] ?? preview.destination}</span>
+              <label className="inline-flex items-center gap-1.5">· {T.DEST_LABEL}
+                <select className={`${inputCls} h-8 w-48 py-0`} value={dest ?? preview.destination} disabled={!!run || busy}
+                  onChange={(e) => { setDest(e.target.value as OpwPicklistDestination); setConfirm(false) }}>
+                  {preview.destinations.map((x) => <option key={x} value={x}>{T.DEST[x] ?? x}</option>)}
+                </select>
+              </label>
+              <span className="text-[11.5px] text-ink-400">{dest && dest !== preview.destination ? T.DEST_CHANGED : T.DEST_FROM(preview.destinationSource, preview.warehouse)}</span>
               <span className="ml-auto font-medium text-ink-900">{preview.canGo ? T.CAN_GO(preview.canGo, num(preview.units)) : T.NONE}</span>
             </div>
             {!preview.enabled && <OpwNote icon={<Info />}>{T.OFF}</OpwNote>}
@@ -113,16 +121,27 @@ export function PicklistSettingsCard() {
   const q = useQuery({ queryKey: key, queryFn: ({ signal }) => getOpwPicklists(signal) })
   const [dest, setDest] = useState<OpwPicklistDestination | null>(null)
   const [max, setMax] = useState('')
+  // per warehouse: '' = same as the general setting
+  const [wh, setWh] = useState<Record<string, OpwPicklistDestination | ''>>({})
   const save = useMutation({
-    mutationFn: () => saveOpwPicklistSettings({ destination: dest ?? undefined, maxPos: Number(max) }),
+    mutationFn: () => {
+      const saved = q.data?.settings.warehouses ?? {}
+      const changes: Record<string, OpwPicklistDestination | null> = {}
+      for (const [code, v] of Object.entries(wh)) if ((saved[code] ?? '') !== v) changes[code] = v || null
+      return saveOpwPicklistSettings({ destination: dest ?? undefined, maxPos: Number(max), ...(Object.keys(changes).length ? { warehouses: changes } : {}) })
+    },
     onSuccess: () => void qc.invalidateQueries({ queryKey: key }),
   })
-  useEffect(() => { if (q.data && dest === null) { setDest(q.data.settings.destination); setMax(String(q.data.settings.maxPos)) } }, [q.data, dest])
+  useEffect(() => {
+    if (q.data && dest === null) { setDest(q.data.settings.destination); setMax(String(q.data.settings.maxPos)); setWh({ ...q.data.settings.warehouses }) }
+  }, [q.data, dest])
   if (q.error) return <OpwNote tone="crit" icon={<AlertTriangle />}>{errorText(q.error)}</OpwNote>
   if (!q.data || dest === null) return <div className="h-32 animate-pulse rounded-[var(--radius-card)] bg-alt" />
   const d = q.data
   const n = Number(max)
-  const changed = dest !== d.settings.destination || n !== d.settings.maxPos
+  const whChanged = Object.entries(wh).some(([code, v]) => (d.settings.warehouses[code] ?? '') !== v)
+  const changed = dest !== d.settings.destination || n !== d.settings.maxPos || whChanged
+  const listed = [...new Set([...d.warehouses, ...Object.keys(wh)])]
   return (
     <div className="flex items-start gap-3 rounded-[var(--radius-card)] border border-line bg-surface p-4">
       <ClipboardList className="mt-0.5 size-5 shrink-0 text-primary" />
@@ -138,6 +157,20 @@ export function PicklistSettingsCard() {
             <input className={`${inputCls} w-28`} inputMode="numeric" value={max} onChange={(e) => setMax(e.target.value.replace(/\D/g, ''))} /></label>
           <Button variant="primary" disabled={!changed || !Number.isInteger(n) || n < 1 || n > 100 || save.isPending} onClick={() => save.mutate()}>{T.S_SAVE}</Button>
           {save.isSuccess && !changed && <span className="text-[12px] text-ok">{T.S_SAVED}</span>}
+        </div>
+        <div className="space-y-1.5">
+          <div><div className="text-[13px] font-semibold text-ink-900">{T.S_WH_TITLE}</div><p className="text-[12px] text-ink-600">{T.S_WH_SUB}</p></div>
+          <div className="grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
+            {listed.map((code) => (
+              <label key={code} className="flex items-center justify-between gap-2 text-[12.5px]">
+                <span className="truncate font-mono text-ink-900">{code}</span>
+                <select className={`${inputCls} h-8 w-48 py-0`} value={wh[code] ?? ''} onChange={(e) => setWh((m) => ({ ...m, [code]: e.target.value as OpwPicklistDestination | '' }))}>
+                  <option value="">{T.S_WH_SAME}</option>
+                  {d.destinations.map((x) => <option key={x} value={x}>{T.DEST[x] ?? x}</option>)}
+                </select>
+              </label>
+            ))}
+          </div>
         </div>
         {save.error && <OpwNote tone="crit">{errorText(save.error)}</OpwNote>}
         <div className="space-y-1">
