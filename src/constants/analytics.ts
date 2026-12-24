@@ -28,6 +28,17 @@ export const ANALYTICS_TOP_N = 10
 /* PO list + Bulk orders (2026-12-15). */
 export const PO_LIST_ENDPOINT = '/analytics/po-list'
 export const BULK_ENDPOINT = '/analytics/bulk-orders'
+/** PRD piece 5 (2026-12-24): POs shipped from another warehouse than the master's. */
+export const FACILITY_EXCEPTIONS_ENDPOINT = '/analytics/facility-exceptions'
+export const FACILITY_EXCEPTIONS_TEXT = {
+  TITLE: 'Facility exceptions',
+  SUB: (n: number, master: number) => `${n} PO${n === 1 ? '' : 's'} shipped from another warehouse than the location's master one; ${master} also updated the master`,
+  SUB_EMPTY: "POs shipped from another warehouse than the location's master one",
+  NONE_PERIOD: 'None in this period.',
+  NONE: '—',
+  REPEAT: 'Locations picked away 2+ times (fix the master)',
+  BY_CHANNEL: 'By channel', BY_REASON: 'By reason', BY_MOVE: 'Master → picked', BY_PERSON: 'By person', BY_WEEK: 'By week (Monday)',
+}
 
 /** How a PO reached Uniware (same words as the backend's UNIWARE_HOW). */
 export const UNIWARE_HOW = {

@@ -1,4 +1,5 @@
 import { ANALYTICS_STALE_MS } from '../constants/analytics'
+import { FacilityExceptions } from './analytics/FacilityExceptions'
 import { useMemo, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -277,7 +278,7 @@ export default function Analytics() {
         <div className="ml-auto text-[11px] text-ink-400">{!isInsights && q.isFetching ? 'Updating…' : rangeLabel(range.from, range.to)}</div>
       </Card>}
 
-      {isDeep ? <DeepDive /> : isInsights ? <Insights filters={{ ...range, poGroup, channel, brand }} /> : q.error ? <ErrorNote error={q.error} /> : (
+      {isDeep ? <DeepDive /> : isInsights ? <div className="space-y-4"><Insights filters={{ ...range, poGroup, channel, brand }} /><FacilityExceptions from={range.from} to={range.to} /></div> : q.error ? <ErrorNote error={q.error} /> : (
         <div className="pf-fade-in space-y-4">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 [&>*]:min-w-0">
             <KPI label="POs received" value={t ? count(t.pos) : '—'} delta={delta('pos')} tone={tone('pos')} hint={vs} />
