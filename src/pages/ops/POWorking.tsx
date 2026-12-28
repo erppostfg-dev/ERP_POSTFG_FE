@@ -40,7 +40,7 @@ const stockAgeDays = (from: string, to: string) => Math.round((Date.parse(`${to}
  * with the step it comes in; nothing is invented. Our own tabs Daily stock + Masters & settings stay.
  */
 
-type Row = OpwOpenPo & { o: OpwOutcome | null; oPoQty: number | null; oPoValue: number | null; oGmv: number | null; oAvail: number | null; oShelfOnly: boolean; oAllocated: number | null; oLossPo: number | null; oLossGmv: number | null;
+type Row = OpwOpenPo & { fullQty: number; o: OpwOutcome | null; oPoQty: number | null; oPoValue: number | null; oGmv: number | null; oAvail: number | null; oShelfOnly: boolean; oAllocated: number | null; oLossPo: number | null; oLossGmv: number | null;
   oFillNow: number | null; oFillHold: number | null; oHoldDays: number | null; oWhyHold: string; oHoldQty: number | null; oCancelQty: number | null; oCancelLoss: number | null;
   workingDate: string | null; dispatchDate: string | null; modeText: string; classText: string; classRank: number; escalatedText: string; stageText: string; poTypeText: string; deadlineText: string; laneText: string; tagText: string; recText: string; finalText: string; finalState: string; overrideReason: string }
 /** Tags with nothing to decide (backend: no final action). */
@@ -149,6 +149,8 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
     workingDate: r.dates.workingDate, dispatchDate: r.dates.dispatchDate,
     // rollout step C: the ten outcome numbers of the engine run (flat, so the export and the filters can use them)
     ...outcomeFields(r.engine?.outcome ?? null, r.uniware),
+    // PM 2026-12-28: PO qty = the PO's own qty on every row, never the open qty (0 on a finished PO)
+    fullQty: r.orderedQty || r.originalQty || 0,
     modeText: r.dates.pickup ? 'Pickup' : r.dates.mode ?? (r.dates.noMode ? DT.NO_MODE : DT.NO_LANE),
     escalatedText: r.escalation ? r.escalation.note : '',
   })), [data])
@@ -234,7 +236,7 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
   ]
   const exportCols: [string, keyof Row, ColKind][] = [
     ...cols,
-    [OT.PO_QTY, 'oPoQty', 'num'], [OT.PO_VALUE, 'oPoValue', 'money'], [OT.GMV, 'oGmv', 'money'], [OT.AVAILABLE, 'oAvail', 'num'], [OT.ALLOCATED, 'oAllocated', 'num'],
+    [OT.PO_QTY, 'fullQty', 'num'], [OT.EXPORT_LEFT, 'oPoQty', 'num'], [OT.PO_VALUE, 'oPoValue', 'money'], [OT.GMV, 'oGmv', 'money'], [OT.AVAILABLE, 'oAvail', 'num'], [OT.ALLOCATED, 'oAllocated', 'num'],
     [OT.LOSS, 'oLossPo', 'money'], [OT.EXPORT_LOSS_GMV, 'oLossGmv', 'money'], [OT.FILL_NOW, 'oFillNow', 'num'], [OT.FILL_HOLD, 'oFillHold', 'num'],
     [OT.HOLD_DAYS, 'oHoldDays', 'num'], [OT.WHY_HOLD, 'oWhyHold', 'text'], [OT.EXPORT_HOLD_QTY, 'oHoldQty', 'num'], [OT.CANCEL, 'oCancelQty', 'num'], [OT.EXPORT_CANCEL_LOSS, 'oCancelLoss', 'money'],
     ['PO date', 'poDate', 'date'], ['Location', 'location', 'text'], ['Warehouse', 'warehouse', 'mono'],
@@ -829,8 +831,9 @@ const n0 = (v: number | null) => (v === null ? -1 : v)
 const Num = ({ v, title }: { v: number | null; title?: string }) => (v === null ? dash : <span className="tnum text-[12.5px]" title={title}>{num(v)}</span>)
 const Inr = ({ v }: { v: number | null }) => (v === null ? dash : <span className="tnum text-[12.5px]">{inrShort(v)}</span>)
 const Pct = ({ v }: { v: number | null }) => (v === null ? dash : <span className={`tnum text-[12.5px] font-medium ${v >= 99 ? 'text-ok' : v >= 90 ? 'text-ink-900' : 'text-warn'}`}>{v.toFixed(1)}%</span>)
-/** 2026-12-28: a Done in Uniware PO shows its full qty (its open qty is 0 and read as an empty PO). */
-const shownQty = (r: Row) => (inUniware(r) ? r.orderedQty : r.oPoQty)
+/** Under the PO qty: the tag of a PO that is not planned, else what is left to send when part of it has gone. */
+const qtyNote = (r: Row) => (r.engine && unplanned(r) ? OPW_TAG[r.engine.tag]?.label ?? r.engine.tag
+  : r.oPoQty !== null && r.oPoQty < r.fullQty ? OT.LEFT_TO_SEND(r.oPoQty) : null)
 /** 2026-12-28: a PO number too long for its column loses its middle, never its end (/1, /2, /3 = different POs). */
 const PO_TAIL = 8
 const PoNumber = ({ v }: { v: string }) => (
@@ -841,12 +844,12 @@ const PoNumber = ({ v }: { v: string }) => (
 function outcomeColumns(): { label: string; render: (r: Row) => ReactNode; sortValue: (r: Row) => number | string; sortHint: string }[] {
   const H = OT.HELP
   return [
-    { label: OT.PO_QTY, sortHint: H.PO_QTY, render: (r) => (r.o || !r.engine ? <Num v={r.oPoQty} /> : (
-      <div className="leading-tight" title={OPW_TAG[r.engine.tag]?.help}>
-        <Num v={shownQty(r)} />
-        <div className="whitespace-nowrap text-[11px] text-ink-400">{inUniware(r) ? OT.LEFT_TO_SEND(r.oPoQty ?? 0) : OPW_TAG[r.engine.tag]?.label ?? r.engine.tag}</div>
+    { label: OT.PO_QTY, sortHint: H.PO_QTY, render: (r) => (
+      <div className="leading-tight" title={r.engine && unplanned(r) ? OPW_TAG[r.engine.tag]?.help : undefined}>
+        <Num v={r.fullQty} />
+        {qtyNote(r) && <div className="whitespace-nowrap text-[11px] text-ink-400">{qtyNote(r)}</div>}
       </div>
-    )), sortValue: (r) => n0(shownQty(r)) },
+    ), sortValue: (r) => r.fullQty },
     { label: OT.PO_VALUE, sortHint: H.PO_VALUE, render: (r) => <Inr v={r.oPoValue} />, sortValue: (r) => n0(r.oPoValue) },
     { label: OT.GMV, sortHint: H.GMV, render: (r) => (r.o?.missingMrp ? <span title={OT.NO_MRP(r.o.missingMrp)} className="inline-flex items-center gap-1"><Inr v={r.oGmv} /><AlertTriangle className="size-3 text-warn" /></span> : <Inr v={r.oGmv} />), sortValue: (r) => n0(r.oGmv) },
     { label: OT.AVAILABLE, sortHint: H.AVAILABLE, render: (r) => (r.oShelfOnly && r.oAvail !== null ? <span className="text-ink-400"><Num v={r.oAvail} title={OT.SHELF_ONLY} /></span> : <Num v={r.oAvail} />), sortValue: (r) => n0(r.oAvail) },

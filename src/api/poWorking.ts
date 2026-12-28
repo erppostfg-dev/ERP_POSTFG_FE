@@ -94,7 +94,8 @@ export interface OpwOpenPo {
   /** Board 2026-12-15: the PO's current escalation (null = not escalated). */
   escalation?: { note: string; by: string | null; at: string } | null
   laneMode: string | null; laneDays: number | null; criticalDispatch: string | null
-  orderedQty: number; orderedValue: number; lines: number; saleOrderCode: string | null
+  /** originalQty = as the PO came; orderedQty = latest (0 when the balance moved to another PO). */
+  orderedQty: number; originalQty?: number; orderedValue: number; lines: number; saleOrderCode: string | null
   /** PO Overview Pick List No (typed by the warehouse; "/ PP" = partial picklist). */
   pickListNo: string | null
   uniware: { lines: number; total: number; allocated: number; unallocated: number; inProcess: number; complete: number; cancelled: number } | null
