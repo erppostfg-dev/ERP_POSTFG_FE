@@ -40,7 +40,7 @@ const stockAgeDays = (from: string, to: string) => Math.round((Date.parse(`${to}
  * with the step it comes in; nothing is invented. Our own tabs Daily stock + Masters & settings stay.
  */
 
-type Row = OpwOpenPo & { fullQty: number; o: OpwOutcome | null; oPoQty: number | null; oPoValue: number | null; oGmv: number | null; oAvail: number | null; oShelfOnly: boolean; oAllocated: number | null; oLossPo: number | null; oLossGmv: number | null;
+type Row = OpwOpenPo & { fullQty: number; fullValue: number; fullGmvValue: number; o: OpwOutcome | null; oPoQty: number | null; oPoValue: number | null; oGmv: number | null; oAvail: number | null; oShelfOnly: boolean; oAllocated: number | null; oLossPo: number | null; oLossGmv: number | null;
   oFillNow: number | null; oFillHold: number | null; oHoldDays: number | null; oWhyHold: string; oHoldQty: number | null; oCancelQty: number | null; oCancelLoss: number | null;
   workingDate: string | null; dispatchDate: string | null; modeText: string; classText: string; classRank: number; escalatedText: string; stageText: string; poTypeText: string; deadlineText: string; laneText: string; tagText: string; recText: string; finalText: string; finalState: string; overrideReason: string }
 /** Tags with nothing to decide (backend: no final action). */
@@ -149,8 +149,10 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
     workingDate: r.dates.workingDate, dispatchDate: r.dates.dispatchDate,
     // rollout step C: the ten outcome numbers of the engine run (flat, so the export and the filters can use them)
     ...outcomeFields(r.engine?.outcome ?? null, r.uniware),
-    // PM 2026-12-28: PO qty = the PO's own qty on every row, never the open qty (0 on a finished PO)
-    fullQty: r.orderedQty || r.originalQty || 0,
+    // PM 2026-12-28: PO qty / value / GMV = the PO's own on every row, never what is left to send (0 on a finished PO);
+    // the balance moved to another PO (latest qty 0) = as the PO came
+    ...(r.orderedQty ? { fullQty: r.orderedQty, fullValue: r.orderedValue, fullGmvValue: r.orderedGmv ?? 0 }
+      : { fullQty: r.originalQty ?? 0, fullValue: r.originalValue ?? 0, fullGmvValue: r.originalGmv ?? 0 }),
     modeText: r.dates.pickup ? 'Pickup' : r.dates.mode ?? (r.dates.noMode ? DT.NO_MODE : DT.NO_LANE),
     escalatedText: r.escalation ? r.escalation.note : '',
   })), [data])
@@ -236,7 +238,8 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
   ]
   const exportCols: [string, keyof Row, ColKind][] = [
     ...cols,
-    [OT.PO_QTY, 'fullQty', 'num'], [OT.EXPORT_LEFT, 'oPoQty', 'num'], [OT.PO_VALUE, 'oPoValue', 'money'], [OT.GMV, 'oGmv', 'money'], [OT.AVAILABLE, 'oAvail', 'num'], [OT.ALLOCATED, 'oAllocated', 'num'],
+    [OT.PO_QTY, 'fullQty', 'num'], [OT.PO_VALUE, 'fullValue', 'money'], [OT.GMV, 'fullGmvValue', 'money'],
+    [OT.EXPORT_LEFT, 'oPoQty', 'num'], [OT.EXPORT_LEFT_VALUE, 'oPoValue', 'money'], [OT.EXPORT_LEFT_GMV, 'oGmv', 'money'], [OT.AVAILABLE, 'oAvail', 'num'], [OT.ALLOCATED, 'oAllocated', 'num'],
     [OT.LOSS, 'oLossPo', 'money'], [OT.EXPORT_LOSS_GMV, 'oLossGmv', 'money'], [OT.FILL_NOW, 'oFillNow', 'num'], [OT.FILL_HOLD, 'oFillHold', 'num'],
     [OT.HOLD_DAYS, 'oHoldDays', 'num'], [OT.WHY_HOLD, 'oWhyHold', 'text'], [OT.EXPORT_HOLD_QTY, 'oHoldQty', 'num'], [OT.CANCEL, 'oCancelQty', 'num'], [OT.EXPORT_CANCEL_LOSS, 'oCancelLoss', 'money'],
     ['PO date', 'poDate', 'date'], ['Location', 'location', 'text'], ['Warehouse', 'warehouse', 'mono'],
@@ -829,7 +832,8 @@ function fillOf(rows: Row[]) {
 const dash = <span className="text-ink-400">—</span>
 const n0 = (v: number | null) => (v === null ? -1 : v)
 const Num = ({ v, title }: { v: number | null; title?: string }) => (v === null ? dash : <span className="tnum text-[12.5px]" title={title}>{num(v)}</span>)
-const Inr = ({ v }: { v: number | null }) => (v === null ? dash : <span className="tnum text-[12.5px]">{inrShort(v)}</span>)
+const leftTitle = (v: number | null) => (v === null ? undefined : OT.VALUE_LEFT(inrShort(v)))
+const Inr = ({ v, title }: { v: number | null; title?: string }) => (v === null ? dash : <span className="tnum text-[12.5px]" title={title}>{inrShort(v)}</span>)
 const Pct = ({ v }: { v: number | null }) => (v === null ? dash : <span className={`tnum text-[12.5px] font-medium ${v >= 99 ? 'text-ok' : v >= 90 ? 'text-ink-900' : 'text-warn'}`}>{v.toFixed(1)}%</span>)
 /** Under the PO qty: the tag of a PO that is not planned, else what is left to send when part of it has gone. */
 const qtyNote = (r: Row) => (r.engine && unplanned(r) ? OPW_TAG[r.engine.tag]?.label ?? r.engine.tag
@@ -850,8 +854,8 @@ function outcomeColumns(): { label: string; render: (r: Row) => ReactNode; sortV
         {qtyNote(r) && <div className="whitespace-nowrap text-[11px] text-ink-400">{qtyNote(r)}</div>}
       </div>
     ), sortValue: (r) => r.fullQty },
-    { label: OT.PO_VALUE, sortHint: H.PO_VALUE, render: (r) => <Inr v={r.oPoValue} />, sortValue: (r) => n0(r.oPoValue) },
-    { label: OT.GMV, sortHint: H.GMV, render: (r) => (r.o?.missingMrp ? <span title={OT.NO_MRP(r.o.missingMrp)} className="inline-flex items-center gap-1"><Inr v={r.oGmv} /><AlertTriangle className="size-3 text-warn" /></span> : <Inr v={r.oGmv} />), sortValue: (r) => n0(r.oGmv) },
+    { label: OT.PO_VALUE, sortHint: H.PO_VALUE, render: (r) => <Inr v={r.fullValue} title={leftTitle(r.oPoValue)} />, sortValue: (r) => r.fullValue },
+    { label: OT.GMV, sortHint: H.GMV, render: (r) => (r.o?.missingMrp ? <span title={OT.NO_MRP(r.o.missingMrp)} className="inline-flex items-center gap-1"><Inr v={r.fullGmvValue} /><AlertTriangle className="size-3 text-warn" /></span> : <Inr v={r.fullGmvValue} title={leftTitle(r.oGmv)} />), sortValue: (r) => r.fullGmvValue },
     { label: OT.AVAILABLE, sortHint: H.AVAILABLE, render: (r) => (r.oShelfOnly && r.oAvail !== null ? <span className="text-ink-400"><Num v={r.oAvail} title={OT.SHELF_ONLY} /></span> : <Num v={r.oAvail} />), sortValue: (r) => n0(r.oAvail) },
     { label: OT.ALLOCATED, sortHint: H.ALLOCATED, render: (r) => <Num v={r.oAllocated} />, sortValue: (r) => n0(r.oAllocated) },
     {
