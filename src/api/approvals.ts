@@ -1,5 +1,5 @@
 import { api, apiWithMeta } from './client'
-import { APPROVAL_BULK, APPROVALS_ENDPOINT, APPROVALS_PUTBACK, APPROVALS_PAGE_SIZE, APPROVAL_BULK_RESULT, MARGIN_ENDPOINT, type ApprovalKind, type ApprovalStatus } from '../constants/poReview'
+import { APPROVAL_BULK, APPROVALS_ENDPOINT, APPROVALS_PUTBACK, APPROVALS_PAGE_SIZE, APPROVAL_BULK_RESULT, MARGIN_ENDPOINT, TRANSFER_REQUEST_ENDPOINT, type ApprovalKind, type ApprovalStatus } from '../constants/poReview'
 import type { PoReviewDetail, SoStageInfo } from './poReview'
 import type { SoPart } from '../constants/poReview'
 
@@ -150,3 +150,17 @@ export const approveMarginRequest = (id: string, remark?: string) =>
   api<MarginRequest>(`${MARGIN}/${encodeURIComponent(id)}/approve`, { method: 'POST', body: JSON.stringify(remark ? { remark } : {}) })
 export const rejectMarginRequest = (id: string, remark: string) =>
   api<MarginRequest>(`${MARGIN}/${encodeURIComponent(id)}/reject`, { method: 'POST', body: JSON.stringify({ remark }) })
+
+/** Approvals > Transfers (2026-12-28): Open PO Working transfers between two cities. */
+export type TransferRequestStatus = 'open' | 'created' | 'rejected'
+export interface TransferRequest {
+  id: number; from: string; to: string; sameCity: boolean; skus: { sku: string; productName: string | null; qty: number; pos: number }[]; units: number; valueSaved: number
+  status: string; error: string | null; requestedBy: string | null; requestedAt: string; decidedBy: string | null; decidedAt: string | null; remark: string | null
+  transferCode: string | null; reference: string | null; canDecide: boolean; whyNot: string | null
+}
+export const listTransferRequests = (status: TransferRequestStatus, signal?: AbortSignal) =>
+  api<{ items: TransferRequest[]; open: number }>(`${TRANSFER_REQUEST_ENDPOINT}?status=${status}`, { signal })
+export const approveTransferRequest = (id: number, remark: string) =>
+  api<TransferRequest>(`${TRANSFER_REQUEST_ENDPOINT}/${id}/approve`, { method: 'POST', body: JSON.stringify({ remark }) })
+export const rejectTransferRequest = (id: number, remark: string) =>
+  api<TransferRequest>(`${TRANSFER_REQUEST_ENDPOINT}/${id}/reject`, { method: 'POST', body: JSON.stringify({ remark }) })
