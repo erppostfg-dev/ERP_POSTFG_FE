@@ -55,6 +55,8 @@ export type ApprovalItem = {
 
 export type ReviewFixes = {
   location: { from: string | null; to: string | null } | null
+  /** Ships from another warehouse than before (facility selection / re-punch). */
+  facility?: { from: string | null; to: string; reasonLabel: string; note: string | null } | null
   lines: { lineNo: string; channelSku: string | null; description: string | null; changes: { field: string; from: unknown; to: unknown }[] }[]
   issues: { issueId: string; type: string; lineNo: string | null; field: string | null; message: string | null; how: 'fixed' | 'accepted'; remark: string | null }[]
   /** Price check (2026-10-30): per decided line + field, ours or the channel's, and whether the master changes. */
