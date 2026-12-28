@@ -39,6 +39,9 @@ export const BULK_ENDPOINT = {
   /** v2 piece 3: email switches (admin) + the requester's reminder. */
   NOTIFY_SETTINGS: '/bulk-orders/settings/notifications',
   REMIND: (id: string) => `/bulk-orders/${encodeURIComponent(id)}/remind`,
+  /** Re-punch v2 step 2 (2026-12-23): ask to cancel / change a placed order; its requests. */
+  SO_REQUEST: (id: string) => `/bulk-orders/${encodeURIComponent(id)}/so-request`,
+  SO_REQUESTS: (id: string) => `/bulk-orders/${encodeURIComponent(id)}/so-requests`,
   SETTING: (type: string) => `/bulk-orders/settings/${encodeURIComponent(type)}`,
   SKUS: '/bulk-orders/skus',
   LOCATIONS: '/bulk-orders/locations',
@@ -122,6 +125,42 @@ export const BULK_EVENT_LABEL: Record<string, string> = {
   created: 'Created', edited: 'Edited', cancelled: 'Cancelled', approved: 'Approved', rejected: 'Rejected', document_added: 'Document uploaded', payment: 'Payment',
   processed: 'Sale order created', sent_back: 'Sale order sent back', submitted: 'Submitted', tracking: 'Courier update (Uniware)', reminded: 'Reminder sent to our team',
   trimmed: 'Lines changed by our team before placing',
+  so_cancelled: 'Sale order cancelled', so_repunched: 'Sale order re-punched',
+  so_asked: 'Cancellation / change asked', so_changed: 'Sale order changed (lines lowered / removed)',
+}
+
+/*
+ * Re-punch v2 step 2 (2026-12-23, PM point 9): 'Request cancellation / change' on a placed order (its sale order is made).
+ * Reasons = backend SO_REASON_FOR (cancel / re-punch lists); a remark always.
+ */
+export const BULK_SO_REASONS: Record<'cancel' | 'change', { value: string; label: string }[]> = {
+  cancel: [
+    { value: 'price_issue', label: 'Price issue' }, { value: 'wrong_sku_or_quantity', label: 'Wrong SKU or quantity' },
+    { value: 'order_changed', label: 'Order changed' }, { value: 'duplicate_order', label: 'Duplicate order' },
+    { value: 'channel_cancelled_po', label: 'Order no longer needed' }, { value: 'other', label: 'Other' },
+  ],
+  change: [
+    { value: 'wrong_sku_or_quantity', label: 'Wrong SKU or quantity' }, { value: 'order_changed', label: 'Order changed' },
+    { value: 'price_issue', label: 'Price issue' }, { value: 'other', label: 'Other' },
+  ],
+}
+export const BULK_SO_TEXT = {
+  TITLE: 'Cancel or change this order',
+  SUB: 'The sale order is made: our team approves a cancellation or change (it may be too late once it is packed).',
+  ASK: 'Request cancellation / change',
+  CANCEL: 'Cancel', CHANGE: 'Change quantities',
+  WHO: 'Receiver', ALL: 'All receivers', PICK_RECEIVER: 'Pick the receiver',
+  REASON: 'Reason', PICK_REASON: 'Pick the reason', NOTE: 'Remark (required)', NOTE_PH: 'What changed and why',
+  LINES: 'Lower a quantity or remove a line (at least one line stays)', NEW_QTY: 'New qty', REMOVE: 'Remove',
+  SEND: 'Send request', SENDING: 'Sending…', CLOSE: 'Close',
+  SENT: (n: number, refused: number) => `${n} request${n === 1 ? '' : 's'} sent for approval${refused ? `, ${refused} not possible` : ''}`,
+  REQUESTS: 'Requests',
+  STATUS: { pending: 'Waiting for approval', approved: 'Approved', rejected: 'Rejected', returned: 'Closed: not possible any more' } as Record<string, string>,
+  ACTION: { cancel: 'Cancel', repunch: 'Change' } as Record<string, string>,
+  WAITING: (who: string) => `waits for ${who}`,
+  PART: { ops: 'Operations Manager', warehouse: 'Warehouse Manager' } as Record<string, string>,
+  COPY: 'Copy as new order', COPY_HINT: 'A new order with the same receiver(s) and SKUs (change what you need, then send it)',
+  LINE: (no: number, sku: string, from: number, to: number | null) => `Line ${no} ${sku}: ${from} → ${to === null ? 'removed' : to}`,
 }
 
 /**

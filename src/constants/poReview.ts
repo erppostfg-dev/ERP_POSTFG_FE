@@ -128,6 +128,51 @@ export const SOURCE_LABELS: Record<string, 'API' | 'Webhook' | 'Email' | 'Manual
 export const ISSUE_STATUS = { OPEN: 'open' } as const
 
 /** An accepted Address Mismatch needs a remark (backend REMARK_REQUIRED_ISSUE_TYPES, 2026-11-06). */
+/** Facility selection (2026-12-24, PRD): ship a PO from another warehouse than its location's master one. */
+export const FACILITY_REASONS: Record<string, string> = {
+  wrong_master: 'The master maps this location to the wrong warehouse',
+  billed_other: 'The PO is billed / shipped from another warehouse',
+  stock_elsewhere: 'The stock is in another warehouse',
+  channel_asked: 'The channel asked for another warehouse',
+  other: 'Other',
+}
+export const FACILITY_TEXT = {
+  LABEL: 'Ship from (facility)',
+  MASTER_MARK: ' (master)',
+  MASTER: (code: string) => `Master: ${code}`,
+  BILLED: (gstin: string) => `PO billed / shipped from GSTIN ${gstin}`,
+  DIFFERS: (from: string, to: string) => `This PO ships from ${to} instead of ${from} (this PO only)`,
+  REASON: 'Why',
+  PICK_REASON: 'Pick the reason…',
+  NOTE: 'Note',
+  NOTE_PH: 'Optional (required for Other)',
+  UPDATE_MASTER: 'Also update the channel master for this location',
+  UPDATE_MASTER_SUB: 'Next POs of this location ship from here too (in review: applied when the PO is approved)',
+  MASTER_ROLE_ONLY: 'Only an Operations Manager, admin or developer can update the master here',
+  REASON_NEEDED: 'Pick why the PO ships from another warehouse',
+  SETTINGS_TITLE: 'Pick the facility on each PO',
+  SETTINGS_SUB: 'Per channel. On = the reviewer may ship a PO from another warehouse than its location\'s master one (with a reason), and a processed PO\'s warehouse may change until its CSV is downloaded or it is sent to Uniware. For Flipkart Qcom it also checks the warehouse printed on the PO (Shipped From GSTIN). Off = nothing changes.',
+  LAST_CHANGE: (by: string, at: string) => `Last change by ${by} on ${at}`,
+}
+
+/** Processed PO side panel (PRD pieces 4 + 9, 2026-12-24). */
+export const PO_PANEL_TEXT = {
+  TITLE: (po: string, channel: string) => `PO ${po} · ${channel}`,
+  SUB: (code: string) => `Sale order ${code}`,
+  LOADING: 'Loading…',
+  LOCATION: 'Location', CUSTOMER: 'Customer code', FACILITY: 'Ships from', MASTER_FACILITY: 'Master warehouse', PO_DATE: 'PO date', UNITS: 'Units',
+  FILE: 'Original file:',
+  EDIT_TITLE: 'Edit facility',
+  LOCKED: (why: string) => `The warehouse cannot change here: ${why}.`,
+  REPUNCH: 'Re-punch for wrong facility',
+  SAVE: 'Save facility',
+  SAVED: (po: string, from: string, to: string) => `PO ${po}: ships from ${to} now (was ${from}); a new CSV was made`,
+  LINES: (n: number) => `Lines (${n})`, SKU: 'SKU', NAME: 'Name', QTY: 'Qty', VALUE: 'Value',
+  UNIWARE: 'Uniware (last read by POST FG)', NO_UNIWARE: 'Not read from Uniware yet',
+  TIMELINE: 'Timeline', NO_EVENTS: 'Nothing yet',
+  COLUMN_FACILITY: 'Facility',
+}
+
 export const ADDRESS_REMARK = 'Write a remark: why ship from another warehouse than the PO is billed to'
 
 /** po_issues.issue_type -> what the reviewer reads. */
@@ -264,6 +309,8 @@ export const PRICE_ISSUES = { PRICE_MISMATCH: 'price', MRP_MISMATCH: 'mrp' } as 
 /* ---- Approvals page: PO reviews waiting for an approver (2026-10-15) ---- */
 
 export const APPROVALS_ENDPOINT = '/approvals/po-reviews'
+/** Re-punch v2 step 3: the Warehouse Manager ticks the put back of picked stock. */
+export const APPROVALS_PUTBACK = (id: string) => `${APPROVALS_ENDPOINT}/${encodeURIComponent(id)}/putback-done`
 
 /** Margin changes, two-layer approval (2026-11-06): Operations Manager (layer 1), then Admin (layer 2). */
 export const MARGIN_ENDPOINT = '/approvals/margin-changes'
@@ -353,10 +400,46 @@ export const APPROVAL_KIND_LABEL: Record<ApprovalKind, string> = { review: 'From
 export const SO_DECIDER_ROLES = ['admin', 'developer'] as const
 export const SO_DECIDER_TEAM = 'copt'
 export const SO_OPEN_STATUSES = ['queued', 'cancelling', 'by_hand'] as const
+/** Re-punch v2 step 1 (2026-12-23, backend constants/so-actions.ts): who approves which part of a cancel / re-punch. */
+export type SoPart = 'ops' | 'warehouse'
+export const SO_PART_LABEL: Record<SoPart, string> = { ops: 'Operations Manager', warehouse: 'Warehouse Manager' }
+export const SO_STAGE_TEXT = {
+  TITLE: 'Uniware now',
+  SOURCE: { live: 'read just now', sync: 'last sync (Uniware not read now)', not_in_uniware: 'not in Uniware' } as Record<string, string>,
+  ORDER: (s: string | null) => `Order: ${s ?? 'not in Uniware'}`,
+  PACKAGES: (n: number) => `${n} package${n === 1 ? '' : 's'}`,
+  NO_PACKAGES: 'No packages yet',
+  APPROVES: (who: string) => `Approves: ${who}`,
+  PARTS: 'Approval',
+  WAITING: 'waiting',
+  APPROVED_BY: (by: string) => `approved by ${by}`,
+  YOUR_PART: (p: string) => `Your part: ${p}`,
+  NOT_YOURS: (who: string) => `Waiting for ${who}: you can see it, not decide it`,
+  PART_DONE: (po: string, waiting: string) => `PO ${po}: your part approved; waiting for ${waiting}`,
+  REASON_PICK: 'Pick the reason',
+  NOTE_REQUIRED: 'A remark is required',
+  NOTE: 'Remark (required)',
+  FROM_PORTAL: 'Asked from the Bulk portal',
+  /** Re-punch v2 step 3 (2026-12-24). */
+  SWITCH_PLANNED: (from: string, to: string) => `Only the warehouse changes (${from} → ${to}): if the order is still CREATED in Uniware it is moved there under the same code; otherwise it is re-punched`,
+  SWITCHED: (from: string, to: string) => `Moved from ${from} to ${to} in Uniware (same code)`,
+  SWITCH_FALLBACK: (why: string) => `Facility switch not possible (${why}): re-punched instead`,
+  PUTBACK_TITLE: 'Put back the picked stock',
+  PUTBACK_SUB: (facility: string) => `Picking had started at ${facility}: put the picked items back in Uniware, then tick it here.`,
+  PUTBACK_PACKAGES: (codes: string) => `Packages: ${codes}`,
+  PUTBACK_BUTTON: 'Put back done',
+  PUTBACK_DONE: (by: string, at: string) => `Put back done by ${by} on ${at}`,
+  PUTBACK_WAITING: 'Waiting for the Warehouse Manager to put the stock back',
+  PUTBACK_TOAST: (po: string) => `PO ${po}: put back ticked`,
+  LINKED_TITLE: 'Other sale orders of this PO',
+  LINKED_SUB: 'From POST FG records (Uniware does not list them together). Open one to cancel / re-punch it separately.',
+  LINKED_RECEIVER: (no: number, name: string) => `Receiver ${no}: ${name}`,
+  SWITCH_HINT: (from: string, to: string) => `Other warehouse (${from} → ${to}): with only this change, an order still CREATED in Uniware is moved there under the same code (no new code)`,
+}
 export const SO_TEXT = {
   COLUMN: 'Cancel / Re-punch',
   BUTTON: 'Cancel / Re-punch',
-  BUTTON_HINT: 'Cancel this sale order, or re-punch it under a new code: goes to COPT for approval',
+  BUTTON_HINT: 'Cancel this sale order, or re-punch it under a new code: goes for approval (Operations Manager / Warehouse Manager by its stage in Uniware)',
   MODE_REPUNCH: 'Re-punch',
   MODE_CANCEL: 'Cancel sale order',
   CANCEL_TITLE: 'Cancel sale order',
@@ -365,7 +448,7 @@ export const SO_TEXT = {
   CANCEL_STATUS_PICK: 'Pick the cancel status',
   NOTE: 'Note',
   CANCEL_NOTE_PLACEHOLDER: 'Why it is cancelled (channel cancelled the PO, low value…)',
-  CANCEL_HINT: 'After COPT approves: the PO closes with this status, and the sale order is cancelled in Uniware (by POST FG when switched on, else by hand).',
+  CANCEL_HINT: 'After approval (Operations Manager / Warehouse Manager by the order stage): the PO closes with this status, and the sale order is cancelled in Uniware (by POST FG when switched on, else by hand).',
   SEND_CANCEL: 'Send cancel for approval',
   SENDING: 'Sending…',
   CANCEL_SENT: (po: string) => `Cancel of PO ${po} sent for approval`,
@@ -407,7 +490,16 @@ export const SO_SETTINGS_TEXT = {
   LAST: (by: string, at: string) => `Last changed by ${by} · ${at}`,
   DEFAULTS: 'Not changed yet: everything on, approval needed.',
   TURNED_ON: 'turned on', TURNED_OFF: 'turned off',
-  FIELD: { repunchEnabled: 'Re-punch', repunchApproval: 'Re-punch approval', cancelEnabled: 'Cancel', cancelApproval: 'Cancel approval' } as Record<string, string>,
+  FIELD: { repunchEnabled: 'Re-punch', repunchApproval: 'Re-punch approval', cancelEnabled: 'Cancel', cancelApproval: 'Cancel approval', notifyBell: 'Bell messages', notifyEmail: 'Email messages', portalRequests: 'Bulk portal requests', autoCreateRepunch: 'Auto-create re-punched orders' } as Record<string, string>,
+  /** Re-punch v2 step 2 (2026-12-23). */
+  MESSAGES: 'Messages',
+  MESSAGES_SUB: 'Who hears about a cancel / re-punch: the approvers when asked (and a reminder after 24 h), the requester at each step, COPT and Operations Managers when decided.',
+  BELL: 'Bell (in POST FG and the Bulk portal)', EMAIL: 'Email (one email, everyone in BCC)',
+  /** PRD piece 7 (2026-12-24). */
+  AUTO_CREATE: 'Create re-punched orders in Uniware automatically',
+  AUTO_CREATE_SUB: 'Once the old code is confirmed cancelled in Uniware (or was never there), the new code is sent to Create in Uniware by itself. Needs Create in Uniware on; the same checks apply (verified, not marked uploaded). Off = the team downloads the CSV or presses Create as today. Keep it off for channels the team still punches by CSV.',
+  PORTAL: 'Bulk portal: Request cancellation / change',
+  PORTAL_SUB: 'The team that placed a bulk order (or its approver) asks here after the sale order is made; it comes to Approvals like a request from POST FG.',
 } as const
 
 /*
@@ -426,10 +518,10 @@ export const REPUNCH_TEXT = {
   CODE: 'Sale order code',
   CODE_HINT: (n: number, max: number) => `Added by the system: re-punch ${n} of ${max}`,
   REASON: 'Reason',
-  REASON_PICK: 'Pick why Uniware refused it',
-  NOTE: 'Note',
+  REASON_PICK: 'Pick the reason',
+  NOTE: 'Remark (required)',
   NOTE_PLACEHOLDER: 'What Uniware said (paste the error), what you changed…',
-  NOTE_REQUIRED: 'A note is required for "Other"',
+  NOTE_REQUIRED: 'A remark is required',
   LOCATION: 'Delivery location',
   LINES: 'Lines (as the sale order goes to Uniware)',
   NO_ADD: 'Lines can be changed or removed, not added.',

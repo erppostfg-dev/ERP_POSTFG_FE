@@ -1,5 +1,5 @@
 import { api } from './client'
-import { ANALYTICS_ENDPOINT, AnalyticsView, BULK_ENDPOINT, INSIGHTS_ENDPOINT, InsightsPart, NIGHT_ENDPOINT, PO_LIST_ENDPOINT } from '../constants/analytics'
+import { ANALYTICS_ENDPOINT, AnalyticsView, BULK_ENDPOINT, FACILITY_EXCEPTIONS_ENDPOINT, INSIGHTS_ENDPOINT, InsightsPart, NIGHT_ENDPOINT, PO_LIST_ENDPOINT } from '../constants/analytics'
 
 /* Operations Analytics: POs received (backend routes/analytics.routes.ts, modules/analytics/po-received.ts). */
 
@@ -77,6 +77,14 @@ const listQuery = (f: PoListFilters) => {
   if (f.summary) p.set('summary', '1')
   return p.toString()
 }
+type Counted = { key: string; count: number; label?: string }
+export type FacilityExceptionsData = {
+  from: string; to: string; total: number; masterUpdated: number
+  byWeek: Counted[]; byChannel: Counted[]; byLocation: Counted[]; byReason: Counted[]; byPerson: Counted[]; byMove: Counted[]; repeatLocations: Counted[]
+}
+export const getFacilityExceptions = (from: string, to: string, signal?: AbortSignal) =>
+  api<FacilityExceptionsData>(`${FACILITY_EXCEPTIONS_ENDPOINT}?${new URLSearchParams({ from, to }).toString()}`, { signal })
+
 export const getPoList = (f: PoListFilters, signal?: AbortSignal) =>
   api<PoList>(`${PO_LIST_ENDPOINT}?${listQuery(f)}`, { signal })
 

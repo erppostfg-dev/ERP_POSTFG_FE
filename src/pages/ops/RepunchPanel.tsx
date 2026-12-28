@@ -7,7 +7,8 @@ import { SelectBox } from '../../components/pickers'
 import { textareaCls } from '../../components/kit'
 import { ApiError } from '../../api/client'
 import { checkRepunch, getPoFile, getRepunch, requestRepunch, requestSoCancel, type RepunchBody, type RepunchCheck, type RepunchIssue, type RepunchLine, type RepunchView } from '../../api/poReview'
-import { REPUNCH_TEXT as T, SO_TEXT as S } from '../../constants/poReview'
+import { REPUNCH_TEXT as T, SO_STAGE_TEXT as SS, SO_TEXT as S } from '../../constants/poReview'
+import { SoStageLine } from '../../components/SoStageLine'
 import { istDateTime } from '../../lib/time'
 import { SkuPicker } from './SkuPicker'
 import { useAuth } from '../../auth/AuthContext'
@@ -50,6 +51,7 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
   const [busy, setBusy] = useState<'check' | 'send' | null>(null)
   const [mode, setMode] = useState<'repunch' | 'cancel'>(initialMode)
   const [cancelStatus, setCancelStatus] = useState('')
+  const [cancelReason, setCancelReason] = useState('')
   // smooth close (2026-12-16 polish): fade / shrink out, then close
   const [leaving, setLeaving] = useState(false)
   const close = useCallback(() => { setLeaving(true); window.setTimeout(onClose, 180) }, [onClose])
@@ -97,7 +99,7 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
     const issues = checked?.result.issues ?? []
     return {
       reason,
-      note: note.trim() || undefined,
+      note: note.trim(),
       location: locationId && locationId !== currentLoc ? { detailsChannelId: locationId } : undefined,
       lines,
       removeLines: [...removed].filter((n) => !data.lines.find((l) => l.lineNo === n)?.removed),
@@ -106,9 +108,10 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
   }, [data, edits, removed, reason, note, locationId, currentLoc, accept, checked])
   const bodyKey = JSON.stringify(body)
   const fresh = checked?.key === bodyKey
-  const noteMissing = reason === 'other' && !note.trim()
+  // re-punch v2 (2026-12-23): a remark on every request
+  const noteMissing = !note.trim()
   const open = fresh ? checked.result.issues.filter((i) => !i.accepted) : []
-  const canSend = canEdit && !data?.blocked && fresh && !open.length && !!reason && !noteMissing
+  const canSend = canEdit && !data?.blocked && fresh && !open.length && !!reason && !noteMissing && !data?.stage?.blocked
 
   const run = async (what: 'check' | 'send') => {
     if (!body) return
@@ -133,7 +136,7 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
     setBusy('send')
     setError(null)
     try {
-      const r = await requestSoCancel(uploadId, { status: cancelStatus, note: note.trim() || undefined })
+      const r = await requestSoCancel(uploadId, { status: cancelStatus, reason: cancelReason, note: note.trim() })
       onDone(r.direct ? S.CANCEL_DONE(data?.poNumber ?? uploadId) : S.CANCEL_SENT(data?.poNumber ?? uploadId))
       close()
     } catch (e) {
@@ -197,6 +200,23 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
               {error && <div className="flex items-start gap-2 rounded-[var(--radius)] bg-crit-soft px-3 py-2 text-[12.5px] text-crit"><AlertTriangle className="mt-0.5 size-4 shrink-0" />{error}</div>}
               {data && !allowed.length && <div className="flex items-start gap-2 rounded-[var(--radius)] bg-alt px-3 py-2 text-[12.5px] text-ink-600"><Info className="mt-0.5 size-4 shrink-0" />{S.ALL_OFF}</div>}
               {lockedBy && <div className="flex items-start gap-2 rounded-[var(--radius)] bg-warn-soft px-3 py-2 text-[12.5px] text-warn"><AlertTriangle className="mt-0.5 size-4 shrink-0" />{lockedBy.message}</div>}
+              {data?.stage && !lockedBy && <div className="rounded-[var(--radius)] border border-line bg-alt/50 px-3 py-2 text-[12.5px]"><SoStageLine s={data.stage.info} /></div>}
+              {!!data?.linked?.length && (
+                <div className="rounded-[var(--radius)] border border-line px-3 py-2 text-[12.5px]">
+                  <div className="font-semibold text-ink-900">{SS.LINKED_TITLE}</div>
+                  <div className="mb-1 text-[11.5px] text-ink-600">{SS.LINKED_SUB}</div>
+                  <ul className="space-y-0.5">
+                    {data.linked.map((x) => (
+                      <li key={x.uploadId} className="flex flex-wrap gap-x-2">
+                        <span className="font-mono">{x.saleOrderCode ?? '—'}</span>
+                        <span className="text-ink-600">{x.receiverNo ? SS.LINKED_RECEIVER(x.receiverNo, x.receiverName ?? '') : x.poNumber}</span>
+                        {x.facility && <span className="text-ink-400">{x.facility}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {data?.stage?.blocked && !lockedBy && <div className="flex items-start gap-2 rounded-[var(--radius)] bg-warn-soft px-3 py-2 text-[12.5px] text-warn"><AlertTriangle className="mt-0.5 size-4 shrink-0" />{data.stage.blocked}</div>}
               {data && mode === 'repunch' && !data.uniware.cancelled && data.uniware.seen && <div className="flex items-start gap-2 rounded-[var(--radius)] bg-info-soft px-3 py-2 text-[12.5px] text-info"><Info className="mt-0.5 size-4 shrink-0" />{S.REPUNCH_RULE}</div>}
               {mode === 'repunch' && fresh && (open.length ? (
                 <div className="space-y-2 rounded-[var(--radius)] border border-crit/30 bg-crit-soft/50 px-3 py-2">
@@ -224,7 +244,12 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
                     <SelectBox value={cancelStatus} options={data.cancelStatuses} placeholder={S.CANCEL_STATUS_PICK} allowEmpty={false} onChange={setCancelStatus} />
                   </div>
                   <div>
-                    <div className={label}>{S.NOTE}</div>
+                    <div className={label}>{T.REASON}</div>
+                    <SelectBox value={data.cancelReasons.find((r) => r.value === cancelReason)?.label ?? ''} options={data.cancelReasons.map((r) => r.label)} placeholder={SS.REASON_PICK} allowEmpty={false}
+                      onChange={(l) => setCancelReason(data.cancelReasons.find((r) => r.label === l)?.value ?? '')} />
+                  </div>
+                  <div>
+                    <div className={label}>{SS.NOTE}</div>
                     <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={500} disabled={!canEdit || !!lockedBy} placeholder={S.CANCEL_NOTE_PLACEHOLDER}
                       className={textareaCls} />
                   </div>
@@ -246,14 +271,20 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
                     <div className="sm:col-span-2">
                       <div className={label}>{T.NOTE}</div>
                       <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={500} disabled={!canEdit || !!lockedBy} placeholder={T.NOTE_PLACEHOLDER}
-                        className={`${textareaCls} ${noteMissing ? '!border-crit' : ''}`} />
-                      {noteMissing && <div className="text-[11px] text-crit">{T.NOTE_REQUIRED}</div>}
+                        className={`${textareaCls} ${noteMissing && reason ? '!border-crit' : ''}`} />
+                      {noteMissing && !!reason && <div className="text-[11px] text-crit">{T.NOTE_REQUIRED}</div>}
                     </div>
                     {!data.bulk && (<div className="sm:col-span-2">
                       <div className={label}>{T.LOCATION}</div>
                       <SelectBox value={locLabel(data.locations.find((l) => l.detailsChannelId === (locationId || currentLoc)) ?? { detailsChannelId: '', locationCode: null, customerCode: null, facilityCode: null, address: null, pincode: null })}
                         options={data.locations.map(locLabel)} allowEmpty={false}
                         onChange={(l) => setLocationId(data.locations.find((x) => locLabel(x) === l)?.detailsChannelId ?? '')} />
+                      {(() => {
+                        // step 3: a location of another warehouse = facility switch (same code) when the order is still CREATED
+                        const to = data.locations.find((l) => l.detailsChannelId === locationId)?.facilityCode
+                        return locationId && locationId !== currentLoc && to && data.facility && to !== data.facility
+                          ? <div className="mt-1 text-[11.5px] text-info">{SS.SWITCH_HINT(data.facility, to)}</div> : null
+                      })()}
                     </div>)}
                   </div>
 
@@ -328,7 +359,7 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
             {canEdit && data && !lockedBy && mode === 'cancel' && allowed.includes('cancel') && (
               <div className="flex items-center justify-end gap-2 border-t border-line bg-alt/40 px-4 py-2.5">
                 {direct && <span className="mr-auto text-[11.5px] text-ink-600">{S.DIRECT_HINT}</span>}
-                <button type="button" onClick={() => void sendCancel()} disabled={!!busy || !cancelStatus}
+                <button type="button" onClick={() => void sendCancel()} disabled={!!busy || !cancelStatus || !cancelReason || noteMissing || !!data.stage?.blocked}
                   className="pf-press inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] bg-crit px-3 text-[13px] font-semibold text-white hover:opacity-90 disabled:opacity-50">
                   {busy === 'send' ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}{busy === 'send' ? S.SENDING : direct ? S.CANCEL_NOW : S.SEND_CANCEL}
                 </button>

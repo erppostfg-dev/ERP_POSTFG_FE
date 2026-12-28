@@ -1,6 +1,6 @@
 import { api, apiUrl, apiWithMeta, ApiError } from './client'
 import { ERROR_CODE } from '../constants/auth'
-import { LINE_ITEMS, PO_REVIEW_ENDPOINT, PO_REVIEW_MAX_PAGE_SIZE, PO_REVIEW_MAX_PAGES, UNIWARE_ENDPOINT, type UniwareCreateStatus } from '../constants/poReview'
+import { LINE_ITEMS, PO_REVIEW_ENDPOINT, PO_REVIEW_MAX_PAGE_SIZE, PO_REVIEW_MAX_PAGES, UNIWARE_ENDPOINT, type SoPart, type UniwareCreateStatus } from '../constants/poReview'
 import type { PriceChoice } from '../constants/priceDifferences'
 import type { OutsideFinding } from './uniwareOutside'
 
@@ -29,6 +29,8 @@ export type PoReviewItem = {
   processedAt: string | null
   brand: string | null
   saleOrderCode: string | null
+  /** Processed POs (2026-12-24): the warehouse the saved PO ships from. */
+  facility?: string | null
   lines: number | null
   units: number | null
   poValue: number | null
@@ -162,6 +164,8 @@ export type PoReviewDetail = {
   }
   location: PoReviewLocation | null
   locationCandidates: PoReviewLocation[]
+  /** Facility selection (2026-12-24): the channel's switch, our GSTIN on the PO, warehouses to pick from (switch on only). */
+  facility?: { pickOn: boolean; billedGstin: string | null; options: { code: string; name: string | null }[] }
   lines: PoReviewLine[]
   totals: { poValue: Num; ourValue: Num; difference: Num }
   issues: PoReviewIssue[]
@@ -240,6 +244,8 @@ export type ResubmitBody = {
   /** 2026-11-23: accept a PO total difference that only the price check choices bring up (needs remark) */
   acceptTotal?: boolean
   remark?: string
+  /** Facility selection (2026-12-24): ship this PO from another warehouse. */
+  facility?: { code: string; reason?: string; note?: string; updateMaster?: boolean }
 }
 
 export type SubmitResult = { status: string; submissionId: string }
@@ -408,13 +414,42 @@ export type SoRecord = {
   requestedAt: string; cancelledAt: string | null
 }
 /** Settings > Sale orders (2026-12-16): Re-punch / Cancel on-off and whether each needs approval (B2B + bulk). */
-export type SoSettingKey = 'repunchEnabled' | 'repunchApproval' | 'cancelEnabled' | 'cancelApproval'
+export type SoSettingKey = 'repunchEnabled' | 'repunchApproval' | 'cancelEnabled' | 'cancelApproval' | 'notifyBell' | 'notifyEmail' | 'portalRequests' | 'autoCreateRepunch'
 export type SoSettings = Record<SoSettingKey, boolean> & {
   updatedBy: string | null; updatedAt: string | null; history: { field: SoSettingKey; to: boolean; by: string; at: string }[]
 }
+/** Facility selection (2026-12-24): the per-channel switch. */
+export type FacilityPickSettings = {
+  channels: { channel: string; label: string; on: boolean }[]
+  updatedBy: string | null; updatedAt: string | null
+  history: { channel: string; to: boolean; by: string; at: string }[]
+}
+export const getFacilityPick = (signal?: AbortSignal) => api<FacilityPickSettings>(`${PO_REVIEW_ENDPOINT}/facility-pick/settings`, { signal })
+export const saveFacilityPick = (channel: string, on: boolean) =>
+  api<FacilityPickSettings>(`${PO_REVIEW_ENDPOINT}/facility-pick/settings`, { method: 'PUT', body: JSON.stringify({ channel, on }) })
+/** A processed PO ships from another warehouse (CSV never downloaded / not in Uniware). */
+export const editPoFacility = (uploadId: string, body: { facilityCode: string; reason: string; note?: string; updateMaster?: boolean }) =>
+  api<{ uploadId: string; from: string | null; to: string; csvUrl: string; masterUpdated: boolean }>(
+    `${PO_REVIEW_ENDPOINT}/${encodeURIComponent(uploadId)}/facility`, { method: 'POST', body: JSON.stringify(body) })
+/** GET /po-review/:uploadId/panel (2026-12-24): the Processed PO side panel. */
+export type PoPanel = {
+  uploadId: string; status: string; channel: string | null; source: string; fileName: string
+  po: { poUid: string; poNumber: string | null; saleOrderCode: string | null; location: string | null; locationCode: string | null; customerCode: string | null
+    facility: string | null; masterFacility: string | null; poDate: string | null; units: number | null; brand: string | null } | null
+  lines: { id: string; sku: string | null; name: string | null; channelSku: string | null; qty: number | null; value: number | null }[]
+  uniware: Record<string, string | number | null> | null
+  facilityEdit: { pickOn: boolean; lock: string | null; options: { code: string; name: string | null }[]; canUpdateMaster: boolean }
+  timeline: { at: string; kind: string; title: string; detail: string | null; by: string | null }[]
+}
+export const getPoPanel = (uploadId: string, signal?: AbortSignal) => api<PoPanel>(`${PO_REVIEW_ENDPOINT}/${encodeURIComponent(uploadId)}/panel`, { signal })
 export const getSoSettings = (signal?: AbortSignal) => api<SoSettings>(`${PO_REVIEW_ENDPOINT}/so-settings`, { signal })
 export const saveSoSettings = (body: Partial<Record<SoSettingKey, boolean>>) =>
   api<SoSettings>(`${PO_REVIEW_ENDPOINT}/so-settings`, { method: 'PUT', body: JSON.stringify(body) })
+/** Re-punch v2 step 1 (2026-12-23): the order's stage in Uniware at the request (who approves) or why it is blocked. */
+export type SoStageInfo = {
+  source: 'live' | 'sync' | 'not_in_uniware'; readAt: string; soStatus: string | null
+  packages: { code: string; status: string }[]; parts: SoPart[]; facility: string | null
+}
 export type RepunchView = RepunchResult & {
   settings?: SoSettings
   uploadId: string; poNumber: string | null; channel: string | null; fileName: string; fileType: string | null
@@ -427,8 +462,14 @@ export type RepunchView = RepunchResult & {
   bulk: boolean
   pendingSubmissionId: string | null
   reasons: { value: string; label: string }[]
+  /** Re-punch v2: the cancel's own reason list + the order's stage now (null when blocked: `blocked` says why). */
+  cancelReasons: { value: string; label: string }[]
+  stage: { info: SoStageInfo; blocked: string | null } | null
   locations: PoReviewLocation[]
   skuOptions: PoReviewSkuOption[]
+  /** Re-punch v2 step 3: the PO's other sale orders from POST FG records; the warehouse it is in now. */
+  linked?: { uploadId: string; poNumber: string | null; saleOrderCode: string | null; facility: string | null; receiverNo: number | null; receiverName: string | null }[]
+  facility?: string | null
   history: { submissionId: string; action?: 'cancel' | 'repunch'; status: string; fromCode: string; toCode: string; reason: string; note: string | null; by: string | null; at: string; decidedBy: string | null; decidedAt: string | null; remark: string | null }[]
 }
 export type RepunchChange = { field: string; from: unknown; to: unknown }
@@ -438,7 +479,7 @@ export type RepunchCheck = RepunchResult & {
 }
 export type RepunchBody = {
   reason: string
-  note?: string
+  note: string
   location?: { detailsChannelId: string }
   lines?: { lineNo: string; pepCode?: string; qty?: number; rate?: number; mrp?: number }[]
   removeLines?: string[]
@@ -450,7 +491,7 @@ export const checkRepunch = (uploadId: string, body: RepunchBody) =>
 export const requestRepunch = (uploadId: string, body: RepunchBody) =>
   api<{ status: string; submissionId: string; nextCode: string; direct?: boolean; saleOrderCode?: string }>(`${one(uploadId)}/repunch`, { method: 'POST', body: JSON.stringify(body) })
 /** POST /po-review/:id/cancel (2026-12-16): ask to cancel the sale order with a PO Overview cancel status -> Approvals. */
-export const requestSoCancel = (uploadId: string, body: { status: string; note?: string }) =>
+export const requestSoCancel = (uploadId: string, body: { status: string; reason: string; note: string }) =>
   api<{ status: string; submissionId: string; direct?: boolean; saleOrderCode?: string }>(`${one(uploadId)}/cancel`, { method: 'POST', body: JSON.stringify(body) })
 /** POST /po-review/so-cancels/:id/cancelled-by-hand: the old code was cancelled in Uniware by hand (COPT / admin / developer). */
 export const soCancelledByHand = (id: string) =>

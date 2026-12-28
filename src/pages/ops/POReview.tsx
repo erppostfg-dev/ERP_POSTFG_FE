@@ -21,6 +21,8 @@ import { gstOnPo } from '../../lib/gstOnPo'
 import { useReviewList } from '../../lib/useReviewList'
 import { LINE_TOLERANCE, PRICE_CHECK_TEXT, PRICE_CHOICE, TOTAL_TOLERANCE, type PriceChoice } from '../../constants/priceDifferences'
 import { PriceCheck, type PriceRow } from './PriceCheck'
+import { FacilityPick } from './FacilityPick'
+import { NO_FACILITY_CHOICE, facilityMissing, type FacilityChoice } from '../../lib/facilityPick'
 import { ACCESS } from '../../constants/auth'
 import { PATHS, URL_PARAM } from '../../constants/pages'
 import { useUrlParam } from '../../lib/urlState'
@@ -295,6 +297,8 @@ function ReviewPanel({ uploadId, poNumber, onClose: closeNow, onDone, onStale, g
   // 2026-11-25: Submit first checks Uniware (already punched outside POST_FG? warn, never block)
   const outsideGuard = useOutsideGuard()
   // price check (2026-10-30): lineNo -> ours / channel for its MRP and price together (ours to start); lines whose master takes the PO's values
+  // facility selection (2026-12-24): '' code = the location's master warehouse
+  const [facility, setFacility] = useState<FacilityChoice>(NO_FACILITY_CHOICE)
   const [choices, setChoices] = useState<Record<string, PriceChoice>>({})
   const [master, setMaster] = useState<Set<string>>(new Set())
 
@@ -362,6 +366,9 @@ function ReviewPanel({ uploadId, poNumber, onClose: closeNow, onDone, onStale, g
   // an accepted Address Mismatch (2026-11-06) needs a remark too: why ship from another warehouse than the PO is billed to
   const addressIssue = open.find((i) => i.type === 'ADDRESS_MISMATCH')
   const addressNeedsRemark = !!addressIssue && accepted.has(addressIssue.issueId) && !remark.trim()
+  const masterFacility = location?.facilityCode ?? null
+  const facilityChanged = !!data?.facility?.pickOn && !!facility.code && facility.code !== masterFacility
+  const facilityGap = facilityChanged ? facilityMissing(facility, masterFacility) : ''
 
   // An issue counts as handled when it is accepted, or the part it is about was corrected. The backend checks again on
   // Submit and answers with whatever is still open.
@@ -372,6 +379,8 @@ function ReviewPanel({ uploadId, poNumber, onClose: closeNow, onDone, onStale, g
     if (PRICE_ISSUES[i.type] && i.lineNo !== null && choices[String(i.lineNo)]) return true
     if (i.field === ISSUE_FIELD.PO_VALUE && priceRows.length && totalLeft === null) return true
     if (i.field === ISSUE_FIELD.DELIVERY_LOCATION) return !!picked
+    // another warehouse picked for this PO: the server checks it again against the PO's GSTIN
+    if (i.type === 'ADDRESS_MISMATCH' && facilityChanged) return true
     if (i.lineNo !== null) {
       const l = data?.lines.find((x) => String(x.lineNo) === String(i.lineNo))
       return !!l && changed(l) && !!edits[lineKey(l)]?.pep
@@ -417,6 +426,7 @@ function ReviewPanel({ uploadId, poNumber, onClose: closeNow, onDone, onStale, g
         ...(totalNeedsRemark || newTotalNeedsRemark ? [PRICE_CHECK_TEXT.TOTAL_REMARK] : []),
         ...(newTotalNeedsAccept ? [PRICE_CHECK_TEXT.TOTAL_ACCEPT_NEEDED] : []),
         ...(addressNeedsRemark ? [ADDRESS_REMARK] : []),
+        ...(facilityGap ? [facilityGap] : []),
         ...checks.filter((c) => !c.ok).map((c) => c.label),
       ]
     : []
@@ -457,6 +467,7 @@ function ReviewPanel({ uploadId, poNumber, onClose: closeNow, onDone, onStale, g
       accept: [...accepted].map((issueId) => ({ issueId, remark: remark.trim() || undefined })),
       ...(newTotalOff && acceptTotal ? { acceptTotal: true } : {}),
       remark: remark.trim() || undefined,
+      ...(facilityChanged ? { facility: { code: facility.code, reason: facility.reason, note: facility.note.trim() || undefined, updateMaster: facility.updateMaster || undefined } } : {}),
     }
     void outsideGuard.guard([uploadId], 'submit', async () => {
       setBusy(true)
@@ -661,7 +672,12 @@ function ReviewPanel({ uploadId, poNumber, onClose: closeNow, onDone, onStale, g
                 </label>
               ) : field({ title: 'Delivery location', value: location?.locationCode ?? data.po.deliveryFacility, issueField: ISSUE_FIELD.DELIVERY_LOCATION, find: { value: data.po.deliveryFacility, kind: 'text' } })}
               {field({ title: 'Pincode', value: data.po.pincode, mono: true, find: { value: data.po.pincode, kind: 'text' } })}
-              {field({ title: 'Fulfilment facility', value: location?.facilityCode ?? '', mono: true, req: true })}
+              {data.facility?.pickOn && location ? (
+                <div className="sm:col-span-2">
+                  <FacilityPick options={data.facility.options} masterCode={masterFacility} billedGstin={data.facility.billedGstin} value={facility} onChange={setFacility}
+                    disabled={!canEdit || !(editAll || rules.location)} />
+                </div>
+              ) : field({ title: 'Fulfilment facility', value: location?.facilityCode ?? '', mono: true, req: true })}
             </div>
 
             {priceRows.length > 0 && (

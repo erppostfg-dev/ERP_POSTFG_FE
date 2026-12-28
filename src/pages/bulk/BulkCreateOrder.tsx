@@ -216,7 +216,13 @@ function SkuPicker({ value, taken, onPick, hideMrp = false, brand, missing = fal
 }
 
 /** `initial` (step 2): edit that pending order (same PO number, type fixed); else a new order. */
-export default function BulkCreateOrder({ types, initial, onClose, onCreated }: { types: BulkType[]; initial?: BulkOrderFull; onClose: () => void; onCreated: (o: BulkOrderFull) => void }) {
+export default function BulkCreateOrder({ types, initial: editOf, copyFrom, onClose, onCreated }: {
+  types: BulkType[]; initial?: BulkOrderFull; onClose: () => void; onCreated: (o: BulkOrderFull) => void
+  /** Re-punch v2 step 2 (2026-12-23): "Copy as new order" after a cancel = a NEW order filled from this one. */
+  copyFrom?: BulkOrderFull
+}) {
+  // the form is filled from the order being edited, or from the one copied (a copy is saved as a new order)
+  const initial = editOf ?? copyFrom
   const qc = useQueryClient()
   const [type, setType] = useState<BulkType>(initial?.type ?? types[0])
   const [step, setStep] = useState(1)
@@ -437,7 +443,7 @@ export default function BulkCreateOrder({ types, initial, onClose, onCreated }: 
   ]
 
   const save = useMutation({
-    mutationFn: (body: BulkOrderInput) => (initial ? updateBulkOrder(initial.id, body) : createBulkOrder(body)),
+    mutationFn: (body: BulkOrderInput) => (editOf ? updateBulkOrder(editOf.id, body) : createBulkOrder(body)),
     onSuccess: (o) => {
       void qc.invalidateQueries({ queryKey: ['bulk'] })
       onCreated(o)
@@ -451,8 +457,8 @@ export default function BulkCreateOrder({ types, initial, onClose, onCreated }: 
   })
 
   // v2 1g: editing a draft = no remark (nothing was sent yet); Save as draft keeps whatever is filled
-  const isDraft = initial?.status === BULK_STATUS.DRAFT
-  const needsRemark = !!initial && !isDraft
+  const isDraft = editOf?.status === BULK_STATUS.DRAFT
+  const needsRemark = !!editOf && !isDraft
   const saveDraft = () => {
     setErrors([])
     save.mutate({
@@ -520,8 +526,8 @@ export default function BulkCreateOrder({ types, initial, onClose, onCreated }: 
   const dupCodes = skuList.map((s) => s.pepCode).sort()
   const dupPins = [where === 'new' ? address.pincode.trim() : saved?.address.pincode ?? '', ...extra.map((r) => (r.where === 'new' ? r.address.pincode.trim() : locations.data?.find((l) => l.id === r.where)?.address.pincode ?? ''))].filter(Boolean)
   const dups = useQuery({
-    queryKey: ['bulk', 'dup', type, dupCodes.join('|'), dupPins.join('|'), initial?.id ?? ''],
-    queryFn: () => bulkDuplicateCheck(type, dupCodes, dupPins, initial?.id),
+    queryKey: ['bulk', 'dup', type, dupCodes.join('|'), dupPins.join('|'), editOf?.id ?? ''],
+    queryFn: () => bulkDuplicateCheck(type, dupCodes, dupPins, editOf?.id),
     enabled: step === 3 && dupCodes.length > 0,
   })
 
@@ -530,7 +536,7 @@ export default function BulkCreateOrder({ types, initial, onClose, onCreated }: 
       <span className="mr-auto text-[12px] text-ink-600">{allUnits} {BULK_TEXT.TOTAL_UNITS}{noMoney ? '' : <> · <strong className="text-ink-900">{rupees(totals.value)}</strong></>}</span>
       {step > 1 ? <button onClick={() => setStep(step - 1)} className="rounded-md border border-line px-3 py-1.5 text-[12px] font-semibold">{BULK_TEXT.BACK}</button>
         : <button onClick={onClose} className="rounded-md border border-line px-3 py-1.5 text-[12px] font-semibold">{BULK_TEXT.CANCEL}</button>}
-      {(!initial || isDraft) && <button onClick={saveDraft} disabled={save.isPending} className="rounded-md border border-line px-3 py-1.5 text-[12px] font-semibold disabled:opacity-50">{BULK_TEXT.SAVE_DRAFT}</button>}
+      {(!editOf || isDraft) && <button onClick={saveDraft} disabled={save.isPending} className="rounded-md border border-line px-3 py-1.5 text-[12px] font-semibold disabled:opacity-50">{BULK_TEXT.SAVE_DRAFT}</button>}
       {step < 3 ? (
         // v2 1d: from the delivery step the Review step opens even with errors (it lists them); Submit waits for none
         // 2026-11-30: Next is never greyed out: pressed with a problem it says what and shows where
@@ -540,13 +546,13 @@ export default function BulkCreateOrder({ types, initial, onClose, onCreated }: 
           setStep(step + 1)
         }} className="rounded-md bg-primary px-3 py-1.5 text-[12px] font-semibold text-white transition-opacity hover:opacity-90">{BULK_TEXT.NEXT}</button>
       ) : (
-        <button onClick={submit} disabled={save.isPending || !itemsOk || !deliveryOk || (needsRemark && !editRemark.trim())} className="rounded-md bg-primary px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-50">{save.isPending ? BULK_TEXT.SUBMITTING : initial ? BULK_TEXT.SAVE_CHANGES : BULK_TEXT.SUBMIT}</button>
+        <button onClick={submit} disabled={save.isPending || !itemsOk || !deliveryOk || (needsRemark && !editRemark.trim())} className="rounded-md bg-primary px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-50">{save.isPending ? BULK_TEXT.SUBMITTING : editOf ? BULK_TEXT.SAVE_CHANGES : BULK_TEXT.SUBMIT}</button>
       )}
     </>
   )
 
   return (
-    <Modal open wide onClose={onClose} title={initial ? BULK_TEXT.EDIT_TITLE(initial.poNumber) : BULK_TEXT.CREATE} sub={`${BULK_TYPE_LABEL[type]} order`} footer={footer}>
+    <Modal open wide onClose={onClose} title={editOf ? BULK_TEXT.EDIT_TITLE(editOf.poNumber) : BULK_TEXT.CREATE} sub={`${BULK_TYPE_LABEL[type]} order`} footer={footer}>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         {BULK_TEXT.STEPS.map((label, i) => (
           <div key={label} className={`flex items-center gap-2 text-[12px] ${step >= i + 1 ? 'text-primary' : 'text-ink-400'}`}>

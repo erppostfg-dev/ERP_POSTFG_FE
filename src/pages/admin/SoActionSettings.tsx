@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Ban, RotateCcw } from 'lucide-react'
+import { Ban, Bell, RotateCcw, Store, Zap } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { getSoSettings, saveSoSettings, type SoSettingKey } from '../../api/poReview'
 import { SO_SETTINGS_TEXT as T } from '../../constants/poReview'
@@ -58,6 +58,45 @@ export function SoActionSettings() {
             onKey="repunchEnabled" approvalKey="repunchApproval" busy={m.isPending} save={save} />
           <Group icon={<Ban className="size-4" />} title={T.CANCEL} sub={T.CANCEL_SUB} on={s.cancelEnabled} approval={s.cancelApproval}
             onKey="cancelEnabled" approvalKey="cancelApproval" busy={m.isPending} save={save} />
+        </div>
+      )}
+      {s && (
+        <div className="grid gap-3 lg:grid-cols-2">
+          <div className="rounded-[var(--radius-card)] border border-line bg-surface p-4">
+            <div className="flex items-start gap-3">
+              <div className="grid size-9 shrink-0 place-items-center rounded-full bg-primary-soft text-primary"><Bell className="size-4" /></div>
+              <div className="min-w-0 flex-1 space-y-2">
+                <div className="text-[14px] font-semibold text-ink-900">{T.MESSAGES}</div>
+                <p className="text-[12.5px] text-ink-600">{T.MESSAGES_SUB}</p>
+                <div className="flex items-center justify-between gap-3 rounded-[var(--radius)] bg-alt/60 px-3 py-2 text-[12.5px]"><span>{T.BELL}</span><Toggle on={s.notifyBell} busy={m.isPending} onChange={(v) => save('notifyBell', v)} /></div>
+                <div className="flex items-center justify-between gap-3 rounded-[var(--radius)] bg-alt/60 px-3 py-2 text-[12.5px]"><span>{T.EMAIL}</span><Toggle on={s.notifyEmail} busy={m.isPending} onChange={(v) => save('notifyEmail', v)} /></div>
+              </div>
+            </div>
+          </div>
+          <div className="rounded-[var(--radius-card)] border border-line bg-surface p-4">
+            <div className="flex items-start gap-3">
+              <div className={`grid size-9 shrink-0 place-items-center rounded-full ${s.portalRequests ? 'bg-primary-soft text-primary' : 'bg-alt text-ink-400'}`}><Store className="size-4" /></div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="text-[14px] font-semibold text-ink-900">{T.PORTAL}</div>
+                  <Toggle on={s.portalRequests} busy={m.isPending} onChange={(v) => save('portalRequests', v)} />
+                </div>
+                <p className="mt-1 text-[12.5px] text-ink-600">{T.PORTAL_SUB}</p>
+              </div>
+            </div>
+          </div>
+          <div className="rounded-[var(--radius-card)] border border-line bg-surface p-4">
+            <div className="flex items-start gap-3">
+              <div className={`grid size-9 shrink-0 place-items-center rounded-full ${s.autoCreateRepunch ? 'bg-primary-soft text-primary' : 'bg-alt text-ink-400'}`}><Zap className="size-4" /></div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="text-[14px] font-semibold text-ink-900">{T.AUTO_CREATE}</div>
+                  <Toggle on={s.autoCreateRepunch} busy={m.isPending} onChange={(v) => save('autoCreateRepunch', v)} />
+                </div>
+                <p className="mt-1 text-[12.5px] text-ink-600">{T.AUTO_CREATE_SUB}</p>
+              </div>
+            </div>
+          </div>
         </div>
       )}
       {s && (
