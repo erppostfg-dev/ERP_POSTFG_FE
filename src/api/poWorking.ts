@@ -95,7 +95,7 @@ export interface OpwOpenPo {
   escalation?: { note: string; by: string | null; at: string } | null
   laneMode: string | null; laneDays: number | null; criticalDispatch: string | null
   /** originalQty = as the PO came; orderedQty = latest (0 when the balance moved to another PO). */
-  orderedQty: number; originalQty?: number; orderedValue: number; lines: number; saleOrderCode: string | null
+  orderedQty: number; originalQty?: number; orderedValue: number; originalValue?: number; orderedGmv?: number; originalGmv?: number; lines: number; saleOrderCode: string | null
   /** PO Overview Pick List No (typed by the warehouse; "/ PP" = partial picklist). */
   pickListNo: string | null
   uniware: { lines: number; total: number; allocated: number; unallocated: number; inProcess: number; complete: number; cancelled: number } | null

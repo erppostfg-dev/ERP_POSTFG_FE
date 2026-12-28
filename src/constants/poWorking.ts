@@ -581,8 +581,8 @@ export const OPW_OUTCOME_TEXT = {
   FILL_NOW: 'Current fill rate', FILL_HOLD: 'Fill if hold', HOLD_DAYS: 'Hold days', WHY_HOLD: 'Why hold', CANCEL: 'Cancel',
   HELP: {
     PO_QTY: 'The full PO qty, whatever its status. Left to send = PO qty minus what is already sent or cancelled in Uniware',
-    PO_VALUE: 'Qty left to send x PO price',
-    GMV: 'Qty left to send x MRP (MRP = the PO line GMV / qty)',
+    PO_VALUE: 'The full PO value (PO qty x PO price), whatever its status; hover a value = what is left to send',
+    GMV: 'The full PO qty x MRP, whatever its status; hover a value = what is left to send',
     AVAILABLE: 'Units on the shelf for this PO once stock is split to lose the least money. POs not planned (Done in Uniware / not a mother warehouse): units of its SKUs on the shelf at its warehouse, not reserved for it',
     ALLOCATED: "Units Uniware has allocated or in process for this PO's sale orders (Uniware daily file)",
     LOSS: 'If nothing more arrives: short qty x PO price (red), short qty x MRP (grey). Short = qty left to send - available',
@@ -592,12 +592,13 @@ export const OPW_OUTCOME_TEXT = {
     WHY_HOLD: 'Stock arriving in time: a transfer from another warehouse or a new inward from a manufacturer',
     CANCEL: 'Qty left to send - (available + held) and its loss at PO price',
   },
+  VALUE_LEFT: (v: string) => `${v} left to send`,
   LEFT_TO_SEND: (n: number) => `${n.toLocaleString('en-IN')} left to send`,
   NOT_RUN: 'Comes with the next recommendations run',
   SHELF_ONLY: 'On the shelf at its warehouse (not planned, not reserved for this PO)',
   NO_MRP: (n: number) => `${n} line(s) have no MRP: their GMV is counted as 0`,
   FILL_SUMMARY: 'fill rate (GMV)',
-  EXPORT_LEFT: 'Left to send', EXPORT_LOSS_GMV: 'Loss at GMV', EXPORT_HOLD_QTY: 'Why hold (qty)', EXPORT_CANCEL_LOSS: 'Cancel loss',
+  EXPORT_LEFT: 'Left to send', EXPORT_LEFT_VALUE: 'Left to send (PO value)', EXPORT_LEFT_GMV: 'Left to send (GMV)', EXPORT_LOSS_GMV: 'Loss at GMV', EXPORT_HOLD_QTY: 'Why hold (qty)', EXPORT_CANCEL_LOSS: 'Cancel loss',
 } as const
 
 /** Rollout step D (2026-12-16): SKU contribution + the warehouse-wise view (PRD 11). */
