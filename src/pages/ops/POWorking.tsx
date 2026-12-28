@@ -7,7 +7,7 @@ import { Button, Card, Drawer, PageTitle } from '../../components/ui'
 import { DataGrid, FilterPanel, SectionToolbar, applyFilters, exportRows, exportRowsExcel, inputCls, useSection, type FilterDef } from '../../components/kit'
 import { Reveal } from '../../components/shell'
 import { ActionBar, BarWarn, FloatingNote } from '../../components/ActionBar'
-import { OPW_CLASS, OPW_CLASS_TEXT as CT, OPW_DATE_TEXT as DT, OPW_DEADLINE_LABEL, OPW_OUTCOME_TEXT as OT, OPW_SCOPE_TEXT as ST, OPW_SKU_PIVOT_TEXT as PV, OPW_FINAL_TEXT as F, OPW_OPTION_LABEL, OPW_PACK_STAGE, OPW_PACK_TEXT as PK, OPW_PICKLIST_TEXT, OPW_PO_TEXT as T, OPW_RECO_TEXT as RT, OPW_TAG, opwOptionText } from '../../constants/poWorking'
+import { OPW_CLASS, OPW_CLASS_TEXT as CT, OPW_DATE_TEXT as DT, OPW_DEADLINE_LABEL, OPW_OUTCOME_TEXT as OT, OPW_SCOPE_TEXT as ST, OPW_SKU_PIVOT_TEXT as PV, OPW_FINAL_TEXT as F, OPW_OPTION_LABEL, OPW_PACK_TEXT as PK, OPW_PO_STATUS, OPW_PO_STATUS_TEXT as PS, OPW_PICKLIST_TEXT, OPW_PO_TEXT as T, OPW_RECO_TEXT as RT, OPW_TAG, opwOptionText } from '../../constants/poWorking'
 import { PATHS, PO_WORKING_TAB_LABEL, PO_WORKING_TAB_PARAM, PO_WORKING_TABS, type PoWorkingTab } from '../../constants/pages'
 import { errorText } from '../../lib/friendlyError'
 import { finalState, OPW_KEYS, useCanEditOpw } from '../../lib/opwFinal'
@@ -17,7 +17,7 @@ import { useUrlParam } from '../../lib/urlState'
 import { AccuracyCard, ActivityLog, FinalCell, FinalFact, TakeActionModal } from './OpwFinalAction'
 import OpwCapacity from './OpwCapacity'
 import OpwMasters from './OpwMasters'
-import { PackagesPanel, StageBadge } from './OpwPackages'
+import { PackagesPanel, PoStatusCell, ShipmentCell } from './OpwPackages'
 import OpwSkuShort from './OpwSkuShort'
 import OpwTransfers from './OpwTransfers'
 import OpwPlanning from './OpwPlanning'
@@ -42,7 +42,7 @@ const stockAgeDays = (from: string, to: string) => Math.round((Date.parse(`${to}
 
 type Row = OpwOpenPo & { fullQty: number; fullValue: number; fullGmvValue: number; o: OpwOutcome | null; oPoQty: number | null; oPoValue: number | null; oGmv: number | null; oAvail: number | null; oShelfOnly: boolean; oAllocated: number | null; oLossPo: number | null; oLossGmv: number | null;
   oFillNow: number | null; oFillHold: number | null; oHoldDays: number | null; oWhyHold: string; oHoldQty: number | null; oCancelQty: number | null; oCancelLoss: number | null;
-  workingDate: string | null; dispatchDate: string | null; modeText: string; classText: string; classRank: number; escalatedText: string; stageText: string; poTypeText: string; deadlineText: string; laneText: string; tagText: string; recText: string; finalText: string; finalState: string; overrideReason: string }
+  workingDate: string | null; dispatchDate: string | null; modeText: string; classText: string; classRank: number; escalatedText: string; poStatusText: string; shipmentsText: string; ship1: string; ship2: string; ship3: string; poTypeText: string; deadlineText: string; laneText: string; tagText: string; recText: string; finalText: string; finalState: string; overrideReason: string }
 /** Tags with nothing to decide (backend: no final action). */
 const NO_ACTION_TAGS = ['done', 'not_mother']
 /** Tags a person still has to decide on. */
@@ -58,8 +58,11 @@ const notMother = (r: { engine?: { tag: string } | null }) => r.engine?.tag === 
 const unplanned = (r: { engine?: { tag: string } | null }) => inUniware(r) || notMother(r)
 const isQuiet = (r: Row) => (!!r.engine && NO_ACTION_TAGS.includes(r.engine.tag)) || r.finalState === F.STATE.ACCEPTED || r.finalState === F.STATE.OVERRIDDEN
 
-/** Fixed columns (px): working, dispatch, PO number, channel. */
-const OPEN_WIDTHS = [132, 132, 184, 132]
+/** A shipment for Excel: 'Packed (SP/1)'; the third names the rest too. */
+const shipText = (r: OpwOpenPo, i: number) => (i < 2 ? r.poStatus.shipments.slice(i, i + 1) : r.poStatus.shipments.slice(i))
+  .map((x) => `${OPW_PO_STATUS[x.status]?.label ?? x.status} (${x.code})`).join(', ')
+/** Fixed columns (px): working, dispatch, PO number, channel, PO status. */
+const OPEN_WIDTHS = [132, 132, 184, 132, 148]
 const OPEN_KEY = OPW_KEYS.OPEN
 const ENGINE_KEY = OPW_KEYS.ENGINE
 const NOT_RUN = 'Not run'
@@ -140,8 +143,10 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
     finalText: r.final ? OPW_OPTION_LABEL[r.final.action] ?? r.final.action : F.NOT_DECIDED,
     finalState: finalState(r.final),
     overrideReason: r.final?.isOverride ? r.final.reason ?? '' : '',
-    // step 9: stage from Uniware (read only)
-    stageText: OPW_PACK_STAGE[r.pack.stage]?.label ?? r.pack.stage,
+    // PM 2026-12-28: the PO's status in Uniware = the lowest of its shipments, each shipment on its own (read only)
+    poStatusText: OPW_PO_STATUS[r.poStatus.status]?.label ?? r.poStatus.status,
+    shipmentsText: r.poStatus.shipments.length > 1 ? PS.MULTI : r.poStatus.shipments.length ? PS.SINGLE : PS.NONE,
+    ship1: shipText(r, 0), ship2: shipText(r, 1), ship3: shipText(r, 2),
     // board 2026-12-15: Critical / Priority / Normal from the engine run
     // rollout step A: class, dates and mode worked out live by the backend (an edit / new appointment shows at once)
     classText: inUniware(r) ? CT.IN_UNIWARE : notMother(r) ? CT.NOT_PLANNED : OPW_CLASS[r.dates.poClass]?.label ?? r.dates.poClass,
@@ -197,10 +202,11 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
     { key: 'recText', label: 'Recommended', type: 'multi', options: [...new Set(all.map((r) => r.recText))].sort() },
     { key: 'finalText', label: F.FILTER_FINAL, type: 'multi', options: [...new Set(all.map((r) => r.finalText))].sort() },
     { key: 'finalState', label: F.FILTER_STATE, type: 'multi', options: Object.values(F.STATE) },
-    { key: 'stageText', label: PK.FILTER, type: 'multi', options: Object.values(OPW_PACK_STAGE).map((x) => x.label) },
+    { key: 'poStatusText', label: PS.COLUMN, type: 'multi', options: Object.values(OPW_PO_STATUS).map((x) => x.label) },
+    { key: 'shipmentsText', label: PS.SHIPMENTS_FILTER, type: 'multi', options: [PS.MULTI, PS.SINGLE, PS.NONE] },
     { key: 'group', label: 'Group', type: 'multi', options: opts('group') },
     { key: 'poTypeText', label: 'PO type', type: 'multi', options: opts('poTypeText') },
-    { key: 'status', label: 'Status', type: 'multi', options: opts('status') },
+    { key: 'status', label: PS.WORK_STATUS, type: 'multi', options: opts('status') },
     { key: 'deadlineText', label: ST.DEADLINE_FROM, type: 'multi', options: Object.values(OPW_DEADLINE_LABEL) },
     { key: 'modeText', label: 'Recommended mode', type: 'multi', options: opts('modeText') },
     // rollout step B: one from - to field per date (two clicks, quick picks)
@@ -234,7 +240,7 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
   const notRun = { value: 'Not run yet', count: 1, hint: T.RECO_BUTTON }
 
   const cols: [string, keyof Row, ColKind][] = [
-    [DT.WORKING, 'workingDate', 'date'], [DT.DISPATCH, 'dispatchDate', 'date'], ['PO number', 'poNumber', 'mono'], ['Channel', 'channel', 'text'],
+    [DT.WORKING, 'workingDate', 'date'], [DT.DISPATCH, 'dispatchDate', 'date'], ['PO number', 'poNumber', 'mono'], ['Channel', 'channel', 'text'], [PS.COLUMN, 'poStatusText', 'text'],
   ]
   const exportCols: [string, keyof Row, ColKind][] = [
     ...cols,
@@ -243,13 +249,13 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
     [OT.LOSS, 'oLossPo', 'money'], [OT.EXPORT_LOSS_GMV, 'oLossGmv', 'money'], [OT.FILL_NOW, 'oFillNow', 'num'], [OT.FILL_HOLD, 'oFillHold', 'num'],
     [OT.HOLD_DAYS, 'oHoldDays', 'num'], [OT.WHY_HOLD, 'oWhyHold', 'text'], [OT.EXPORT_HOLD_QTY, 'oHoldQty', 'num'], [OT.CANCEL, 'oCancelQty', 'num'], [OT.EXPORT_CANCEL_LOSS, 'oCancelLoss', 'money'],
     ['PO date', 'poDate', 'date'], ['Location', 'location', 'text'], ['Warehouse', 'warehouse', 'mono'],
-    ['Recommended mode', 'modeText', 'text'], ['Critical dispatch (fastest mode)', 'criticalDispatch', 'date'], ['Class', 'classText', 'text'], ['Status', 'status', 'text'], ['Group', 'group', 'text'], ['PO type', 'poTypeText', 'text'], ['City', 'city', 'text'], ['Rate city', 'rateCity', 'text'], ['Rate city from', 'rateCityFrom', 'text'],
+    ['Recommended mode', 'modeText', 'text'], ['Critical dispatch (fastest mode)', 'criticalDispatch', 'date'], ['Class', 'classText', 'text'], [PS.WORK_STATUS, 'status', 'text'], ['Group', 'group', 'text'], ['PO type', 'poTypeText', 'text'], ['City', 'city', 'text'], ['Rate city', 'rateCity', 'text'], ['Rate city from', 'rateCityFrom', 'text'],
     ['Deadline', 'deadline', 'date'], ['Deadline from', 'deadlineText', 'text'], ['Why projected', 'projectedNote', 'text'], ['Escalated (note)', 'escalatedText', 'text'], ['Current appointment', 'currentAppointment', 'date'],
     ['First appointment (COPT)', 'firstAppointment', 'date'], ['PO expiry', 'expiry', 'date'], ['Closing TAT (days)', 'closingTatDays', 'num'],
     ['Lane mode', 'laneText', 'text'], ['Lane days', 'laneDays', 'num'], ['Ordered qty', 'orderedQty', 'num'], ['Ordered value', 'orderedValue', 'money'],
     ['Lines', 'lines', 'num'], ['Sale order', 'saleOrderCode', 'mono'], ['Tag', 'tagText', 'text'], ['Recommended', 'recText', 'text'],
     ['Final action', 'finalText', 'text'], ['Decision', 'finalState', 'text'], ['Override reason', 'overrideReason', 'text'],
-    ['Stage (Uniware)', 'stageText', 'text'], ['Pick list no', 'pickListNo', 'mono'],
+    [PS.SHIPMENT(1), 'ship1', 'text'], [PS.SHIPMENT(2), 'ship2', 'text'], [PS.SHIPMENT(3), 'ship3', 'text'], ['Pick list no', 'pickListNo', 'mono'],
   ]
 
   return (
@@ -300,12 +306,13 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
       {picking && <PicklistDialog uids={picking} onClose={() => setPicking(null)} onDone={() => setTicked(new Set())} />}
       {all.length === 0 ? <OpwEmpty icon={<Inbox className="size-5" />} title={T.EMPTY_TITLE} sub={T.EMPTY_SUB} /> : (
         <OpwFade dep={`${whKey}|${chKey}|${JSON.stringify(sec.filters)}`}><DataGrid<Row>
-          pageSizeKey="opw-open-pos" cols={cols} rows={f} rowKey={(r) => String(r.uid)} sticky={4} stickyWidths={OPEN_WIDTHS} onRowClick={setSel}
+          pageSizeKey="opw-open-pos" cols={cols} rows={f} rowKey={(r) => String(r.uid)} sticky={5} stickyWidths={OPEN_WIDTHS} onRowClick={setSel}
           selected={canEdit && data.engineRunId ? ticked : undefined} onSelectedChange={canEdit && data.engineRunId ? setTicked : undefined}
           renderCell={{
             workingDate: (r) => <DateCell r={r} field="working" today={today} />,
             dispatchDate: (r) => <DateCell r={r} field="dispatch" today={today} />,
             poNumber: (r) => <PoNumber v={r.poNumber} />,
+            poStatusText: (r) => <PoStatusCell s={r.poStatus} />,
           }}
           rowClass={(r) => [r.dates.poClass === 'critical' && !isQuiet(r) && !unplanned(r) ? '[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-crit)]' : '', isQuiet(r) ? 'opw-row-quiet' : ''].join(' ')}
           trailing={[
@@ -315,14 +322,14 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
             { label: 'Location', render: (r) => <span className="text-[12.5px]">{r.location ?? '—'}</span>, sortValue: (r) => r.location ?? '' },
             { label: 'Warehouse', render: (r) => <span className="font-mono text-[12px]">{r.warehouse ?? '—'}</span>, sortValue: (r) => r.warehouse ?? '' },
             { label: CT.COLUMN, render: (r) => <ClassBadge r={r} />, sortValue: (r) => r.classRank },
-            { label: 'Status', render: (r) => <Badge tone={statusTone(r.status)}>{r.status}</Badge>, sortValue: (r) => r.status },
+            { label: PS.WORK_STATUS, render: (r) => <Badge tone={statusTone(r.status)}>{r.status}</Badge>, sortValue: (r) => r.status },
             { label: 'Appt / expiry', render: (r) => <Deadline r={r} />, sortValue: (r) => r.deadline ?? '9999' },
             { label: 'Rec. mode', render: (r) => <ModeCell r={r} />, sortValue: (r) => r.modeText },
             { label: 'In Uniware', render: (r) => <UniwareCell r={r} /> },
             { label: 'Tag', render: (r) => <TagBadge r={r} />, sortValue: (r) => r.tagText },
             { label: 'Recommended action', render: (r) => <RecCell r={r} />, sortValue: (r) => r.recText },
             { label: 'Final action', render: (r) => <FinalCell f={r.final} />, sortValue: (r) => `${r.finalState} ${r.finalText}` },
-            { label: PK.FILTER, render: (r) => <StageBadge pack={r.pack} />, sortValue: (r) => r.stageText },
+            ...[1, 2, 3].map((n) => ({ label: PS.SHIPMENT(n), render: (r: Row) => <ShipmentCell s={r.poStatus} n={n} />, sortValue: (r: Row) => OPW_PO_STATUS[r.poStatus.shipments[n - 1]?.status ?? '']?.rank ?? -1 })),
             {
               label: 'Actions', render: (r) => (
                 <div className="flex items-center gap-1.5">
