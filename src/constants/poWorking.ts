@@ -549,6 +549,25 @@ export const OPW_PACK_STAGE: Record<string, { label: string; tone: 'ok' | 'warn'
   dispatched: { label: 'Dispatched', tone: 'ok', help: 'Uniware shows it fully dispatched / complete' },
   cancelled_in_uniware: { label: 'Cancelled in Uniware', tone: 'crit', help: 'The sale order is cancelled in Uniware' },
 }
+/** PO status column (PM 2026-12-28), in ladder order; the PO shows the lowest of its shipments. */
+export const OPW_PO_STATUS: Record<string, { label: string; tone: 'ok' | 'warn' | 'crit' | 'info' | 'neutral' | 'primary'; rank: number; help: string }> = {
+  not_in_uniware: { label: 'Not in Uniware yet', tone: 'neutral', rank: 0, help: 'No sale order code on this PO yet' },
+  not_read: { label: 'Not read yet', tone: 'neutral', rank: 1, help: 'The PO has a sale order code, but POST FG has not read it from Uniware' },
+  so_created: { label: 'SO Created', tone: 'neutral', rank: 2, help: 'The sale order is in Uniware; picking has not started' },
+  picklist_created: { label: 'Picklist created', tone: 'info', rank: 3, help: 'On a picklist made from POST FG; picking has not started' },
+  picking: { label: 'Picking', tone: 'warn', rank: 4, help: 'Being picked in Uniware' },
+  picked: { label: 'Picked', tone: 'warn', rank: 5, help: 'Picked, not packed yet' },
+  packed: { label: 'Packed', tone: 'info', rank: 6, help: 'Packed, not ready to ship yet' },
+  rts: { label: 'RTS', tone: 'primary', rank: 7, help: 'Ready to ship' },
+  dispatched: { label: 'Dispatched', tone: 'ok', rank: 8, help: 'Dispatched in Uniware' },
+  cancelled: { label: 'Cancelled', tone: 'crit', rank: 9, help: 'The sale order is cancelled in Uniware' },
+}
+export const OPW_PO_STATUS_TEXT = {
+  COLUMN: 'PO status', MULTI: 'Multiple Shipments', SHIPMENTS_FILTER: 'Shipments', SINGLE: 'One shipment', NONE: 'No shipment yet',
+  SHIPMENT: (n: number) => `Shipment ${n}`, COUNT: (n: number) => `${n} shipments`, MORE: (n: number) => `+${n} more`,
+  LOWEST: 'The lowest status of its shipments', LEFT: (n: string) => `${n} left to pack`,
+  WORK_STATUS: 'Team status',
+} as const
 export const OPW_PACK_TEXT = {
   TITLE: 'Packages (from Uniware)',
   BUTTON: (n: number) => `Packages (${n})`,

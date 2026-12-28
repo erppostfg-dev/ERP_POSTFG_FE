@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { CheckCircle2, Circle, ExternalLink, Info } from 'lucide-react'
-import { getOpwPackages, type OpwPack } from '../../api/poWorking'
-import { OPW_PACK_STAGE, OPW_PACK_TEXT as T } from '../../constants/poWorking'
+import { getOpwPackages, type OpwPack, type OpwPoStatusInfo } from '../../api/poWorking'
+import { OPW_PACK_STAGE, OPW_PACK_TEXT as T, OPW_PO_STATUS, OPW_PO_STATUS_TEXT as ST } from '../../constants/poWorking'
 import { errorText } from '../../lib/friendlyError'
 import { OpwBadge as Badge, OpwLoading } from './OpwUi'
 
@@ -22,6 +22,34 @@ export function StageBadge({ pack }: { pack: OpwPack | undefined }) {
     <span className="inline-flex items-center gap-1.5" title={s?.help}>
       <Badge tone={s?.tone ?? 'neutral'}>{s?.label ?? pack.stage}</Badge>
       {pack.packages > 0 && <span className="tnum text-[11px] text-ink-400">{pack.rtsPackages}/{pack.packages} RTS</span>}
+    </span>
+  )
+}
+
+/** The PO's status (lowest of its shipments) + the 'n shipments' / 'left to pack' tags below. */
+export function PoStatusCell({ s }: { s: OpwPoStatusInfo }) {
+  const m = OPW_PO_STATUS[s.status]
+  const many = s.shipments.length > 1
+  const title = [m?.help, many ? `${ST.LOWEST}: ${s.shipments.map((x) => `${x.code} ${OPW_PO_STATUS[x.status]?.label ?? x.status}`).join(', ')}` : ''].filter(Boolean).join('. ')
+  return (
+    <span className="flex flex-col items-start gap-0.5" title={title}>
+      <Badge tone={m?.tone ?? 'neutral'}>{m?.label ?? s.status}</Badge>
+      {many && <span className="text-[11px] font-medium text-ink-600">{ST.COUNT(s.shipments.length)}</span>}
+      {s.leftUnits > 0 && <span className="tnum text-[11px] text-warn">{ST.LEFT(s.leftUnits.toLocaleString('en-IN'))}</span>}
+    </span>
+  )
+}
+
+/** Shipment 1 / 2 / 3 column: that package's own status and code (the third also says how many more there are). */
+export function ShipmentCell({ s, n }: { s: OpwPoStatusInfo; n: number }) {
+  const x = s.shipments[n - 1]
+  if (!x) return <span className="text-ink-400">—</span>
+  const m = OPW_PO_STATUS[x.status]
+  return (
+    <span className="flex flex-col items-start gap-0.5" title={m?.help}>
+      <Badge tone={m?.tone ?? 'neutral'}>{m?.label ?? x.status}</Badge>
+      <span className="font-mono text-[11px] text-ink-600">{x.code}</span>
+      {n === 3 && s.shipments.length > 3 && <span className="text-[11px] text-ink-400">{ST.MORE(s.shipments.length - 3)}</span>}
     </span>
   )
 }
