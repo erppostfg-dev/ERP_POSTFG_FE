@@ -1,19 +1,22 @@
 import { useMemo, useRef, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, CheckCircle2, Download, FileUp, History, Plus, Upload } from 'lucide-react'
+import { Link } from 'react-router'
 import { ApiError } from '../../api/client'
 import {
   addOpwRow, applyOpwBulk, checkOpwBulk, editOpwRow, getOpwEngineStatus, getOpwOptions, getOpwRowHistory, getOpwSettings, getOpwSettingsHistory, listOpwMaster,
   saveOpwSettings, setOpwRowActive, type OpwBulkResult, type OpwHistoryItem, type OpwOptions, type OpwRow, type OpwSettings, type OpwTextSetting, type OpwValue,
 } from '../../api/poWorking'
 import type { HistoryItem } from '../../api/poOverview'
-import { Button, Drawer, Modal } from '../../components/ui'
+import { useAuth } from '../../auth/AuthContext'
+import { Button, Drawer, Modal, PageTitle } from '../../components/ui'
 import { DataGrid, Field, inputCls, textareaCls } from '../../components/kit'
+import { ACCESS } from '../../constants/auth'
 import { PATHS } from '../../constants/pages'
 import {
-  OPW_ACTION_LABEL, OPW_FINAL_TEXT, OPW_MASTER, OPW_MASTERS, OPW_OPTION_LABEL, OPW_PO_TEXT, OPW_RECO_TEXT, OPW_SETTINGS_VIEW, OPW_SOURCE_LABEL, OPW_TEXT as T, OPW_TIE_OPTIONS,
+  OPW_ACTION_LABEL, OPW_FINAL_TEXT, OPW_MASTER, OPW_MASTERS, OPW_MASTERS_PAGE as P, OPW_OPTION_LABEL, OPW_PO_TEXT, OPW_RECO_TEXT, OPW_SOURCE_LABEL, OPW_TEXT as T, OPW_TIE_OPTIONS,
   OPW_TIE_SETTINGS, OPW_VIEW_PARAM,
-  opwMasterDef, type OpwField, type OpwMasterDef, type OpwView,
+  opwMasterDef, type OpwField, type OpwMasterDef,
 } from '../../constants/poWorking'
 import { downloadExcel } from '../../lib/excelExport'
 import { errorText } from '../../lib/friendlyError'
@@ -25,7 +28,7 @@ import { Timeline } from './ShipmentHistory'
 import { OpwBadge as Badge, OpwHelp, OpwLoading, OpwNote, OpwSeg, OpwSelect } from './OpwUi'
 
 /*
- * Open PO Working > Masters & settings (2026-12-02, step 1): the masters the engine reads (channel rules, warehouses,
+ * Masters > PO Working Masters + Open PO Working > Settings (one tab there until 2026-12-28; step 1, 2026-12-02): the masters the engine reads (channel rules, warehouses,
  * rate cities, lanes, pincodes, cities, SKU packs) + its settings. List / Add / Edit (with the values seen, so a change made meanwhile is
  * caught: 409) / switch off / History / bulk upload (check, then all or nothing). Editors: admin / developer always,
  * else Editor on Open PO Working (the backend checks the same).
@@ -58,21 +61,38 @@ function DefaultedRules() {
   )
 }
 
-export default function OpwMasters() {
+/** Masters > PO Working Masters: the masters the engine reads (moved from Open PO Working 2026-12-28). */
+export function PoWorkingMastersPage() {
   const canEdit = useCanEditOpwRules()
-  const views: { key: OpwView; label: string }[] = [...OPW_MASTERS.map((m) => ({ key: m.type, label: m.label })), { key: OPW_SETTINGS_VIEW, label: T.SETTINGS_TITLE }]
-  const [view, setView] = useUrlParam<OpwView>(PATHS.PO_WORKING, OPW_VIEW_PARAM, (v) => views.some((x) => x.key === v), OPW_MASTER.CHANNEL_RULES)
+  const lists = useQueries({ queries: OPW_MASTERS.map((m) => ({ queryKey: listKey(m.type), queryFn: ({ signal }: { signal: AbortSignal }) => listOpwMaster(m.type, signal) })) })
+  const views = OPW_MASTERS.map((m) => ({ key: m.type, label: m.label }))
+  const [view, setView] = useUrlParam<string>(PATHS.PO_WORKING_MASTERS, OPW_VIEW_PARAM, (v) => views.some((x) => x.key === v), OPW_MASTER.CHANNEL_RULES)
   const options = useQuery({ queryKey: OPTIONS_KEY, queryFn: ({ signal }) => getOpwOptions(signal) })
   const def = opwMasterDef(view)
+  const empty = OPW_MASTERS.filter((_, i) => lists[i].data?.length === 0).map((m) => m.label)
   return (
-    <div className="space-y-4">
-      <OpwHelp>{T.TAB_SUB}</OpwHelp>
+    <div className="opw space-y-4">
+      <PageTitle title={P.TITLE} sub={T.TAB_SUB} />
+      {empty.length > 0 && <OpwNote tone="warn" icon={<AlertTriangle />}>{P.EMPTY(empty.join(', '))}</OpwNote>}
       <DefaultedRules />
       <OpwMissingDownload />
       <OpwSeg value={view} onChange={setView} options={views} />
       {!canEdit && <div><Badge tone="neutral">{T.VIEW_ONLY}</Badge></div>}
       {options.error && <div className="text-[12.5px] text-crit">{errorText(options.error)}</div>}
-      {def ? <MasterView key={def.type} def={def} canEdit={canEdit} options={options.data} /> : <SettingsView canEdit={canEdit} />}
+      {def && <MasterView key={def.type} def={def} canEdit={canEdit} options={options.data} />}
+    </div>
+  )
+}
+
+/** Open PO Working > Settings (the masters are on their own page). */
+export default function OpwSettingsTab() {
+  const canEdit = useCanEditOpwRules()
+  const auth = useAuth()
+  return (
+    <div className="space-y-4">
+      {auth.accessFor(PATHS.PO_WORKING_MASTERS) !== ACCESS.NONE && <OpwHelp>{P.MOVED} <Link to={PATHS.PO_WORKING_MASTERS} className="font-semibold underline underline-offset-2">{P.LINK}</Link>.</OpwHelp>}
+      {!canEdit && <div><Badge tone="neutral">{T.VIEW_ONLY}</Badge></div>}
+      <SettingsView canEdit={canEdit} />
     </div>
   )
 }

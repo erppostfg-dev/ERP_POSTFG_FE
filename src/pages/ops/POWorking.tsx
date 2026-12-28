@@ -7,7 +7,7 @@ import { Button, Card, Drawer, PageTitle } from '../../components/ui'
 import { DataGrid, FilterPanel, SectionToolbar, applyFilters, exportRows, exportRowsExcel, inputCls, useSection, type FilterDef } from '../../components/kit'
 import { Reveal } from '../../components/shell'
 import { ActionBar, BarWarn, FloatingNote } from '../../components/ActionBar'
-import { OPW_BLOCKERS, OPW_CARD_TEXT as CARD, OPW_CLASS, OPW_CLASS_TEXT as CT, OPW_DATE_TEXT as DT, OPW_DEADLINE_LABEL, OPW_OUTCOME_TEXT as OT, OPW_SCOPE_TEXT as ST, OPW_SKU_PIVOT_TEXT as PV, OPW_FINAL_TEXT as F, OPW_OPTION_LABEL, OPW_PACK_TEXT as PK, OPW_PO_STATUS, OPW_PO_STATUS_TEXT as PS, OPW_PICKLIST_TEXT, OPW_PO_TEXT as T, OPW_RECO_TEXT as RT, OPW_TAG, opwOptionText } from '../../constants/poWorking'
+import { type OpwGroupAction, OPW_GROUP_TEXT as GT, OPW_BLOCKERS, OPW_CARD_TEXT as CARD, OPW_CLASS, OPW_CLASS_TEXT as CT, OPW_DATE_TEXT as DT, OPW_DEADLINE_LABEL, OPW_OUTCOME_TEXT as OT, OPW_SCOPE_TEXT as ST, OPW_SKU_PIVOT_TEXT as PV, OPW_FINAL_TEXT as F, OPW_OPTION_LABEL, OPW_PACK_TEXT as PK, OPW_PO_STATUS, OPW_PO_STATUS_TEXT as PS, OPW_PICKLIST_TEXT, OPW_PO_TEXT as T, OPW_RECO_TEXT as RT, OPW_TAG, opwOptionText } from '../../constants/poWorking'
 import { PATHS, PO_WORKING_TAB_LABEL, PO_WORKING_TAB_PARAM, PO_WORKING_TABS, type PoWorkingTab } from '../../constants/pages'
 import { errorText } from '../../lib/friendlyError'
 import { finalState, OPW_KEYS, useCanEditOpw } from '../../lib/opwFinal'
@@ -16,6 +16,7 @@ import { inScope, useOpwScope } from '../../lib/opwScope'
 import { useUrlParam } from '../../lib/urlState'
 import { AccuracyCard, ActivityLog, FinalCell, FinalFact, TakeActionModal } from './OpwFinalAction'
 import OpwCapacity from './OpwCapacity'
+import { GroupActionDialog } from './OpwGroupAction'
 import OpwComplete from './OpwComplete'
 import OpwMasters from './OpwMasters'
 import { PackagesPanel, PoStatusCell, ShipmentCell } from './OpwPackages'
@@ -102,14 +103,14 @@ export default function POWorking() {
               : tab === PO_WORKING_TABS.CAPACITY ? <OpwCapacity onOpenPo={(uid) => { setOpenUid(String(uid)); setTab(PO_WORKING_TABS.POS) }} />
                 : open.error ? <OpwNote tone="crit" icon={<AlertTriangle />}>{errorText(open.error)}</OpwNote>
                   : !open.data ? <OpwLoading />
-                    : <POLevel data={open.data} openUid={openUid} onClosePo={() => setOpenUid('')} onTab={setTab} />}
+                    : <POLevel data={open.data} openUid={openUid} onClosePo={() => setOpenUid('')} />}
       </div>
     </div>
   )
 }
 
 // ---- PO level ---------------------------------------------------------------------------------------------------------
-function POLevel({ data, openUid, onClosePo, onTab }: { data: OpwOpenPos; openUid: string; onClosePo: () => void; onTab: (t: PoWorkingTab) => void }) {
+function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: string; onClosePo: () => void }) {
   const today = data.today
   const qc = useQueryClient()
   const canEdit = useCanEditOpw()
@@ -118,6 +119,7 @@ function POLevel({ data, openUid, onClosePo, onTab }: { data: OpwOpenPos; openUi
   const [acting, setActing] = useState<Row | null>(null)
   const [ticked, setTicked] = useState<Set<string>>(new Set())
   const [picking, setPicking] = useState<number[] | null>(null)
+  const [grouping, setGrouping] = useState<{ action: OpwGroupAction; label: string; uids: number[] } | null>(null)
   const [bulkBusy, setBulkBusy] = useState(false)
   const [bulkNote, setBulkNote] = useState('')
   const mothers = data.warehouses.filter((w) => w.isMother && w.code).map((w) => w.code)
@@ -240,7 +242,7 @@ function POLevel({ data, openUid, onClosePo, onTab }: { data: OpwOpenPos; openUi
   const todayRows = inView.filter((r) => r.blockText === CARD.FULL && !!r.workingDate && r.workingDate <= today)
   const partialRows = inView.filter((r) => PARTIAL_TEXTS.includes(r.blockText) && !!r.workingDate && r.workingDate <= until)
   const criticalRows = inView.filter((r) => r.classText === OPW_CLASS.critical.label)
-  const groups = [...Object.entries(OPW_BLOCKERS).map(([key, b]) => ({ key, ...b })), { key: 'unknown', label: CARD.UNKNOWN, help: CARD.OLD_RUN, action: '', tab: undefined }]
+  const groups = [...Object.entries(OPW_BLOCKERS).map(([key, b]) => ({ key, ...b })), { key: 'unknown', label: CARD.UNKNOWN, help: CARD.OLD_RUN, actions: null }]
     .map((b) => { const list = partialRows.filter((r) => r.blockText === b.label); return { ...b, list, loss: list.reduce((a, r) => a + (r.oLossPo ?? 0), 0) } })
     .filter((g) => g.list.length).sort((a, b) => b.loss - a.loss)
   const working = f.filter((r) => WORKING_STATUSES.includes(r.status)).length
@@ -297,7 +299,8 @@ function POLevel({ data, openUid, onClosePo, onTab }: { data: OpwOpenPos; openUi
                 </button>
                 <span className="tnum">{CARD.POS(g.list.length)}</span>
                 <span className="tnum w-32 text-right font-semibold text-crit">{CARD.AT_RISK(inrShort(g.loss))}</span>
-                {g.action && (g.tab || canEdit) && <Button onClick={() => (g.tab ? onTab(g.tab) : select())}>{g.action}</Button>}
+                {canEdit && g.actions?.length === 0 && <Button onClick={select}>{GT.SELECT}</Button>}
+                {canEdit && !!data.engineRunId && g.actions?.map((a) => <Button key={a} onClick={() => setGrouping({ action: a, label: g.label, uids: g.list.map((r) => r.uid) })}>{GT.LABEL[a]}</Button>)}
               </div>
             )
           })}
@@ -340,6 +343,7 @@ function POLevel({ data, openUid, onClosePo, onTab }: { data: OpwOpenPos; openUi
         </ActionBar>
       )}
 
+      {grouping && !!data.engineRunId && <GroupActionDialog {...grouping} runId={data.engineRunId} today={today} onClose={() => setGrouping(null)} />}
       {picking && <PicklistDialog uids={picking} onClose={() => setPicking(null)} onDone={() => setTicked(new Set())} />}
       {all.length === 0 ? <OpwEmpty icon={<Inbox className="size-5" />} title={T.EMPTY_TITLE} sub={T.EMPTY_SUB} /> : (
         <OpwFade dep={`${whKey}|${chKey}|${JSON.stringify(sec.filters)}`}><DataGrid<Row>
@@ -805,7 +809,7 @@ function Rules({ maxAge }: { maxAge: number }) {
       <span className="mb-2 block text-[13px] font-semibold text-ink-900">{T.RULES_LABEL}</span>
       <ol className="list-decimal space-y-1.5 pl-4">
         <li>Open PO = active in PO Overview, no dispatch date, not cancelled / dispatched / delivered, PO date in the last {maxAge} days.</li>
-        <li>Deadline = Current appointment date, else First appointment date (COPT), else PO expiry date, else PO date + the channel&apos;s closing TAT (Masters & settings).</li>
+        <li>Deadline = Current appointment date, else First appointment date (COPT), else PO expiry date, else PO date + the channel&apos;s closing TAT (PO Working Masters).</li>
         <li>Critical dispatch = deadline − lane days (warehouse → rate city of the location&apos;s pincode / city). Red = due today or overdue.</li>
         <li>Engine: POs in order of last dispatch day, partial picklist first, channel priority, bigger value. Stock on the shelf first (B2B only fresh stock), then stock coming in time (purchase orders, putaway), then a transfer from another mother warehouse.</li>
         <li>A PO that cannot reach its channel&apos;s minimum fill in time gives its stock to POs it can save; it is saved again only when the total loss goes down. Loss = value not sent (the whole PO below the minimum fill).</li>

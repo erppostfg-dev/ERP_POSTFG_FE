@@ -18,6 +18,8 @@ export const PATHS = {
   WAREHOUSES: '/masters/warehouses',
   /** D2C internal transfer routes (2026-11-03); its own backend page key since 2026-11-26 (Users & Roles > Roles). */
   TRANSFER_ROUTES: '/masters/transfer-routes',
+  /** Open PO Working's masters (2026-12-28, PM POSTFG-64 item 5); own backend page key. */
+  PO_WORKING_MASTERS: '/masters/po-working',
   OPERATIONS: '/operations',
   PO_OVERVIEW: '/operations/po-overview',
   PO_REVIEW: '/operations/po-review',
@@ -63,6 +65,7 @@ const LIVE_PAGES: ReadonlySet<string> = new Set<string>([
   PATHS.CHANNEL_LOCATIONS, // GET /masters/channel-locations (details_channels)
   PATHS.WAREHOUSES, // GET /masters/warehouses/pep; no warehouse table, so most PEP facility fields = NOT_IN_DB
   PATHS.TRANSFER_ROUTES, // GET /masters/transfer-routes (d2c_transfer_routes)
+  PATHS.PO_WORKING_MASTERS, // GET /po-working/masters/:type
   PATHS.AMAZON_INBOUND, // GET /amazon/inbound/* (inbound plans + shipments)
   PATHS.INVENTORY, // GET /intransit/snapshot (the Daily Snapshot's Sheet35(2), worked out in the browser); DRR / aging / WoW not available yet
   PATHS.INTRANSIT_STOCK, // /intransit: input files, API fetches, report builds
@@ -95,7 +98,7 @@ export const RAIL_PAGES: ReadonlySet<string> = new Set<string>([PATHS.PO_OVERVIE
 export const PO_WORKING_TAB_PARAM = 'tab'
 export const PO_WORKING_TABS = { POS: 'pos', COMPLETE: 'complete', SKUS_SHORT: 'skus-short', PLANNING: 'planning', TRANSFERS: 'transfers', CAPACITY: 'capacity', STOCK: 'stock', MASTERS: 'masters' } as const
 export type PoWorkingTab = (typeof PO_WORKING_TABS)[keyof typeof PO_WORKING_TABS]
-export const PO_WORKING_TAB_LABEL: Record<PoWorkingTab, string> = { pos: 'PO level', complete: 'Complete Orders', 'skus-short': 'SKU short', planning: 'Planning requests', transfers: 'Transfers', capacity: 'Table capacity', stock: 'Daily stock', masters: 'Masters & settings' }
+export const PO_WORKING_TAB_LABEL: Record<PoWorkingTab, string> = { pos: 'PO level', complete: 'Complete Orders', 'skus-short': 'SKU short', planning: 'Planning requests', transfers: 'Transfers', capacity: 'Table capacity', stock: 'Daily stock', masters: 'Settings' }
 
 /** Where the app opens after sign-in. */
 export const HOME_PATH = PATHS.PO_OVERVIEW
@@ -108,6 +111,7 @@ export const MASTER_TAB_BY_PATH: Record<string, string> = {
   [PATHS.CHANNEL_LOCATIONS]: MASTER_TABS[3],
   [PATHS.WAREHOUSES]: MASTER_TABS[4],
   [PATHS.TRANSFER_ROUTES]: MASTER_TABS[5],
+  [PATHS.PO_WORKING_MASTERS]: MASTER_TABS[6],
 }
 
 /*
