@@ -44,6 +44,8 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
   const [reason, setReason] = useState('')
   const [note, setNote] = useState('')
   const [locationId, setLocationId] = useState('')
+  // 2026-12-28: ship from another warehouse, apart from the location ('' = not picked)
+  const [facility, setFacility] = useState('')
   const [edits, setEdits] = useState<Map<string, Edit>>(new Map())
   const [removed, setRemoved] = useState<Set<string>>(new Set())
   const [accept, setAccept] = useState<Map<string, string>>(new Map())
@@ -81,6 +83,12 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
   const reasonLabel = data?.reasons.find((r) => r.value === reason)?.label ?? ''
   const locLabel = (l: RepunchView['locations'][number]) => [l.locationCode, l.facilityCode, l.pincode].filter(Boolean).join(' · ')
   const currentLoc = data?.location?.detailsChannelId ?? ''
+  const moved = !!locationId && locationId !== currentLoc
+  const locMaster = data?.locations.find((l) => l.detailsChannelId === (locationId || currentLoc))?.facilityCode ?? ''
+  // nothing picked: the warehouse it ships from now; another location brings its own
+  const stays = moved ? locMaster : (data?.shipFrom ?? data?.facility ?? '')
+  const shipTo = facility || stays
+  const facLabel = (code: string) => (code && code === data?.facility ? T.FACILITY_NOW(code) : code)
 
   // The request: only what differs from the sale order now.
   const body = useMemo((): RepunchBody | null => {
@@ -101,11 +109,12 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
       reason,
       note: note.trim(),
       location: locationId && locationId !== currentLoc ? { detailsChannelId: locationId } : undefined,
+      facility: facility && facility !== stays ? { code: facility } : undefined,
       lines,
       removeLines: [...removed].filter((n) => !data.lines.find((l) => l.lineNo === n)?.removed),
       accept: issues.filter((i) => i.canAccept && accept.get(issueKey(i))?.trim()).map((i) => ({ type: i.type, lineNo: i.lineNo, field: i.field, remark: accept.get(issueKey(i))!.trim() })),
     }
-  }, [data, edits, removed, reason, note, locationId, currentLoc, accept, checked])
+  }, [data, edits, removed, reason, note, locationId, currentLoc, facility, stays, accept, checked])
   const bodyKey = JSON.stringify(body)
   const fresh = checked?.key === bodyKey
   // re-punch v2 (2026-12-23): a remark on every request
@@ -278,13 +287,14 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
                       <div className={label}>{T.LOCATION}</div>
                       <SelectBox value={locLabel(data.locations.find((l) => l.detailsChannelId === (locationId || currentLoc)) ?? { detailsChannelId: '', locationCode: null, customerCode: null, facilityCode: null, address: null, pincode: null })}
                         options={data.locations.map(locLabel)} allowEmpty={false}
-                        onChange={(l) => setLocationId(data.locations.find((x) => locLabel(x) === l)?.detailsChannelId ?? '')} />
-                      {(() => {
-                        // step 3: a location of another warehouse = facility switch (same code) when the order is still CREATED
-                        const to = data.locations.find((l) => l.detailsChannelId === locationId)?.facilityCode
-                        return locationId && locationId !== currentLoc && to && data.facility && to !== data.facility
-                          ? <div className="mt-1 text-[11.5px] text-info">{SS.SWITCH_HINT(data.facility, to)}</div> : null
-                      })()}
+                        onChange={(l) => { setLocationId(data.locations.find((x) => locLabel(x) === l)?.detailsChannelId ?? ''); setFacility('') }} />
+                    </div>)}
+                    {!data.bulk && !!data.facilityOptions?.length && (<div className="sm:col-span-2">
+                      <div className={label}>{T.FACILITY}</div>
+                      <SelectBox value={facLabel(shipTo)} options={data.facilityOptions.map((f) => facLabel(f.code))} allowEmpty={false}
+                        onChange={(l) => setFacility(data.facilityOptions?.find((f) => facLabel(f.code) === l)?.code ?? '')} />
+                      {data.facility && shipTo && shipTo !== data.facility && <div className="mt-1 text-[11.5px] text-info">{SS.SWITCH_HINT(data.facility, shipTo)}</div>}
+                      {locMaster && locMaster !== shipTo && <div className="mt-1 text-[11.5px] text-ink-400">{T.FACILITY_MASTER(locMaster)}</div>}
                     </div>)}
                   </div>
 
@@ -333,9 +343,10 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
                     <div className="rounded-[var(--radius)] bg-alt px-3 py-2 text-[12px] text-ink-600">
                       <div className="font-semibold text-ink-900">{T.CHANGES}</div>
                       {checked.result.changes.location && <div>Location: {checked.result.changes.location.from} → {checked.result.changes.location.to}</div>}
+                      {checked.result.changes.facility && <div>{T.FACILITY}: {checked.result.changes.facility.from ?? '—'} → {checked.result.changes.facility.to}</div>}
                       {checked.result.changes.lines.map((l) => <div key={l.lineNo}>Line {l.lineNo}: {l.changes.map((c) => `${c.field} ${shown(c.from)} → ${shown(c.to)}`).join(', ')}</div>)}
                       {checked.result.changes.removed.map((l) => <div key={l.lineNo} className="text-crit">Line {l.lineNo} removed ({l.channelSkuCode})</div>)}
-                      <div className="mt-1">{!checked.result.changes.location && !checked.result.changes.lines.length && !checked.result.changes.removed.length ? T.CODE_ONLY : T.NEEDS_VERIFY}</div>
+                      <div className="mt-1">{!checked.result.changes.location && !checked.result.changes.facility && !checked.result.changes.lines.length && !checked.result.changes.removed.length ? T.CODE_ONLY : T.NEEDS_VERIFY}</div>
                     </div>
                   )}
 

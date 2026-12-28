@@ -94,7 +94,8 @@ export interface OpwOpenPo {
   /** Board 2026-12-15: the PO's current escalation (null = not escalated). */
   escalation?: { note: string; by: string | null; at: string } | null
   laneMode: string | null; laneDays: number | null; criticalDispatch: string | null
-  orderedQty: number; orderedValue: number; lines: number; saleOrderCode: string | null
+  /** originalQty = as the PO came; orderedQty = latest (0 when the balance moved to another PO). */
+  orderedQty: number; originalQty?: number; orderedValue: number; originalValue?: number; orderedGmv?: number; originalGmv?: number; lines: number; saleOrderCode: string | null
   /** PO Overview Pick List No (typed by the warehouse; "/ PP" = partial picklist). */
   pickListNo: string | null
   uniware: { lines: number; total: number; allocated: number; unallocated: number; inProcess: number; complete: number; cancelled: number } | null
@@ -104,6 +105,8 @@ export interface OpwOpenPo {
   final: OpwFinal | null
   /** Step 9: stage + packages from Uniware (read only). */
   pack: OpwPack
+  /** PM 2026-12-28: the PO's status = the lowest of its shipping packages (Uniware sync, read only). */
+  poStatus: OpwPoStatusInfo
   /** Rollout step A (2026-12-16): working / dispatch dates, mode, class worked out live (backend opw-dates.ts). */
   dates: OpwDatePlan
   /** The mode the last engine run had, when it differs now ('was PTL: appointment moved'). */
@@ -315,6 +318,7 @@ export const getOpwCapacityPos = (p: { warehouse: string; col: string; group?: s
 
 /* Packages from Uniware (step 9, 2026-12-07): read only (backend opw-packages.ts, API #189). */
 export interface OpwPack { stage: string; packages: number; rtsPackages: number; allSent: boolean; allRts: boolean; ready: boolean; changedAt: string | null }
+export interface OpwPoStatusInfo { status: string; shipments: { code: string; status: string }[]; leftUnits: number }
 export interface OpwUniPackage { code: string; status: string; step: string | null }
 export interface OpwUniState {
   soCode: string; soStatus: string | null; warehouseStep: string | null; fullyDispatched: boolean

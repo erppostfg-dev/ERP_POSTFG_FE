@@ -515,7 +515,7 @@ function ApprovalBody({ a }: { a: ApprovalDetail }) {
           <Info label="PO date" value={r.po.poDate ? fmtDate(r.po.poDate) : ''} />
           <Info label="Expiry date" value={r.po.expiryDate ? fmtDate(r.po.expiryDate) : ''} />
           <Info label="Delivery location" value={fixes?.location?.to ?? r.location?.locationCode ?? r.po.deliveryFacility} mono />
-          <Info label="Facility" value={r.location?.facilityCode} mono />
+          <Info label="Facility" value={fixes?.facility?.to ?? r.location?.facilityCode} mono />
           <Info label="PO value" value={money(r.po.poValue)} />
           <Info label="Lines" value={String(r.lines.length)} />
         </div>
@@ -556,13 +556,16 @@ function ApprovalBody({ a }: { a: ApprovalDetail }) {
       )}
 
       <Section title={fixes?.repunch ? 'What changes in the sale order' : 'What the reviewer changed'}>
-        {!fixes || (!fixes.location && !fixes.lines.length) ? <p className="text-[12.5px] text-ink-400">{fixes?.repunch ? 'No line or location changed (new code only).' : 'No field changed (issues accepted only).'}</p> : (
+        {!fixes || (!fixes.location && !fixes.facility && !fixes.lines.length) ? <p className="text-[12.5px] text-ink-400">{fixes?.repunch ? 'No line, location or warehouse changed (new code only).' : 'No field changed (issues accepted only).'}</p> : (
           <div className="overflow-hidden rounded-[var(--radius)] border border-line">
             <table className="w-full text-[12.5px]">
               <thead className="bg-alt"><tr>{['Where', 'Field', 'Change'].map((h) => <th key={h} className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-ink-600">{h}</th>)}</tr></thead>
               <tbody>
                 {fixes.location && (
                   <tr className="border-t border-line"><td className="px-3 py-2 text-ink-600">PO header</td><td className="px-3 py-2">Delivery location</td><td className="px-3 py-2 font-mono"><OldNew from={fixes.location.from} to={fixes.location.to} /></td></tr>
+                )}
+                {fixes.facility && (
+                  <tr className="border-t border-line"><td className="px-3 py-2 text-ink-600">PO header</td><td className="px-3 py-2">Ships from (warehouse)</td><td className="px-3 py-2 font-mono"><OldNew from={fixes.facility.from} to={fixes.facility.to} /></td></tr>
                 )}
                 {fixes.lines.flatMap((l) => l.changes.map((c, i) => (
                   <tr key={`${l.lineNo}-${c.field}`} className="border-t border-line">

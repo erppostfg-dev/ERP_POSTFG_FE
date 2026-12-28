@@ -549,6 +549,25 @@ export const OPW_PACK_STAGE: Record<string, { label: string; tone: 'ok' | 'warn'
   dispatched: { label: 'Dispatched', tone: 'ok', help: 'Uniware shows it fully dispatched / complete' },
   cancelled_in_uniware: { label: 'Cancelled in Uniware', tone: 'crit', help: 'The sale order is cancelled in Uniware' },
 }
+/** PO status column (PM 2026-12-28), in ladder order; the PO shows the lowest of its shipments. */
+export const OPW_PO_STATUS: Record<string, { label: string; tone: 'ok' | 'warn' | 'crit' | 'info' | 'neutral' | 'primary'; rank: number; help: string }> = {
+  not_in_uniware: { label: 'Not in Uniware yet', tone: 'neutral', rank: 0, help: 'No sale order code on this PO yet' },
+  not_read: { label: 'Not read yet', tone: 'neutral', rank: 1, help: 'The PO has a sale order code, but POST FG has not read it from Uniware' },
+  so_created: { label: 'SO Created', tone: 'neutral', rank: 2, help: 'The sale order is in Uniware; picking has not started' },
+  picklist_created: { label: 'Picklist created', tone: 'info', rank: 3, help: 'On a picklist made from POST FG; picking has not started' },
+  picking: { label: 'Picking', tone: 'warn', rank: 4, help: 'Being picked in Uniware' },
+  picked: { label: 'Picked', tone: 'warn', rank: 5, help: 'Picked, not packed yet' },
+  packed: { label: 'Packed', tone: 'info', rank: 6, help: 'Packed, not ready to ship yet' },
+  rts: { label: 'RTS', tone: 'primary', rank: 7, help: 'Ready to ship' },
+  dispatched: { label: 'Dispatched', tone: 'ok', rank: 8, help: 'Dispatched in Uniware' },
+  cancelled: { label: 'Cancelled', tone: 'crit', rank: 9, help: 'The sale order is cancelled in Uniware' },
+}
+export const OPW_PO_STATUS_TEXT = {
+  COLUMN: 'PO status', MULTI: 'Multiple Shipments', SHIPMENTS_FILTER: 'Shipments', SINGLE: 'One shipment', NONE: 'No shipment yet',
+  SHIPMENT: (n: number) => `Shipment ${n}`, COUNT: (n: number) => `${n} shipments`, MORE: (n: number) => `+${n} more`,
+  LOWEST: 'The lowest status of its shipments', LEFT: (n: string) => `${n} left to pack`,
+  WORK_STATUS: 'Team status',
+} as const
 export const OPW_PACK_TEXT = {
   TITLE: 'Packages (from Uniware)',
   BUTTON: (n: number) => `Packages (${n})`,
@@ -580,23 +599,25 @@ export const OPW_OUTCOME_TEXT = {
   PO_QTY: 'PO qty', PO_VALUE: 'PO value', GMV: 'GMV value', AVAILABLE: 'Available qty', ALLOCATED: 'Allocated in Uniware', LOSS: 'Loss',
   FILL_NOW: 'Current fill rate', FILL_HOLD: 'Fill if hold', HOLD_DAYS: 'Hold days', WHY_HOLD: 'Why hold', CANCEL: 'Cancel',
   HELP: {
-    PO_QTY: 'Open qty on the PO: ordered minus what is already sent or cancelled in Uniware',
-    PO_VALUE: 'PO qty x PO price',
-    GMV: 'PO qty x MRP (MRP = the PO line GMV / qty)',
+    PO_QTY: 'The full PO qty, whatever its status. Left to send = PO qty minus what is already sent or cancelled in Uniware',
+    PO_VALUE: 'The full PO value (PO qty x PO price), whatever its status; hover a value = what is left to send',
+    GMV: 'The full PO qty x MRP, whatever its status; hover a value = what is left to send',
     AVAILABLE: 'Units on the shelf for this PO once stock is split to lose the least money. POs not planned (Done in Uniware / not a mother warehouse): units of its SKUs on the shelf at its warehouse, not reserved for it',
     ALLOCATED: "Units Uniware has allocated or in process for this PO's sale orders (Uniware daily file)",
-    LOSS: 'If nothing more arrives: short qty x PO price (red), short qty x MRP (grey). Short = PO qty - available',
+    LOSS: 'If nothing more arrives: short qty x PO price (red), short qty x MRP (grey). Short = qty left to send - available',
     FILL_NOW: '(Already sent + available) x MRP / GMV of the full PO',
     FILL_HOLD: '(Already sent + available + held) x MRP / GMV of the full PO; blank when there is nothing to hold for',
     HOLD_DAYS: 'Days until the held stock can leave; blank when holding would miss the dispatch date',
     WHY_HOLD: 'Stock arriving in time: a transfer from another warehouse or a new inward from a manufacturer',
-    CANCEL: 'PO qty - (available + held) and its loss at PO price',
+    CANCEL: 'Qty left to send - (available + held) and its loss at PO price',
   },
+  VALUE_LEFT: (v: string) => `${v} left to send`,
+  LEFT_TO_SEND: (n: number) => `${n.toLocaleString('en-IN')} left to send`,
   NOT_RUN: 'Comes with the next recommendations run',
   SHELF_ONLY: 'On the shelf at its warehouse (not planned, not reserved for this PO)',
   NO_MRP: (n: number) => `${n} line(s) have no MRP: their GMV is counted as 0`,
   FILL_SUMMARY: 'fill rate (GMV)',
-  EXPORT_LOSS_GMV: 'Loss at GMV', EXPORT_HOLD_QTY: 'Why hold (qty)', EXPORT_CANCEL_LOSS: 'Cancel loss',
+  EXPORT_LEFT: 'Left to send', EXPORT_LEFT_VALUE: 'Left to send (PO value)', EXPORT_LEFT_GMV: 'Left to send (GMV)', EXPORT_LOSS_GMV: 'Loss at GMV', EXPORT_HOLD_QTY: 'Why hold (qty)', EXPORT_CANCEL_LOSS: 'Cancel loss',
 } as const
 
 /** Rollout step D (2026-12-16): SKU contribution + the warehouse-wise view (PRD 11). */

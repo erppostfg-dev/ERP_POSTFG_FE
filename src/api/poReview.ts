@@ -403,6 +403,8 @@ export type RepunchLine = {
 export type RepunchIssue = { type: string; field: string | null; lineNo: string | null; message: string; canAccept: boolean; accepted: boolean }
 export type RepunchResult = {
   location: PoReviewLocation | null
+  /** The warehouse it ships from (2026-12-28). */
+  shipFrom?: string | null
   lines: RepunchLine[]
   totals: { poValue: number | ''; ourValue: number | ''; difference: number | '' }
   issues: RepunchIssue[]
@@ -470,17 +472,20 @@ export type RepunchView = RepunchResult & {
   /** Re-punch v2 step 3: the PO's other sale orders from POST FG records; the warehouse it is in now. */
   linked?: { uploadId: string; poNumber: string | null; saleOrderCode: string | null; facility: string | null; receiverNo: number | null; receiverName: string | null }[]
   facility?: string | null
+  /** Active warehouses to ship from (empty for bulk). */
+  facilityOptions?: { code: string; name: string | null }[]
   history: { submissionId: string; action?: 'cancel' | 'repunch'; status: string; fromCode: string; toCode: string; reason: string; note: string | null; by: string | null; at: string; decidedBy: string | null; decidedAt: string | null; remark: string | null }[]
 }
 export type RepunchChange = { field: string; from: unknown; to: unknown }
 export type RepunchCheck = RepunchResult & {
   nextCode: string
-  changes: { location: { from: string | null; to: string | null } | null; lines: { lineNo: string; channelSku: string | null; description: string | null; changes: RepunchChange[] }[]; removed: RepunchLine[] }
+  changes: { location: { from: string | null; to: string | null } | null; facility?: { from: string | null; to: string } | null; lines: { lineNo: string; channelSku: string | null; description: string | null; changes: RepunchChange[] }[]; removed: RepunchLine[] }
 }
 export type RepunchBody = {
   reason: string
   note: string
   location?: { detailsChannelId: string }
+  facility?: { code: string }
   lines?: { lineNo: string; pepCode?: string; qty?: number; rate?: number; mrp?: number }[]
   removeLines?: string[]
   accept?: { type: string; lineNo: string | null; field: string | null; remark: string }[]
