@@ -58,6 +58,8 @@ const notMother = (r: { engine?: { tag: string } | null }) => r.engine?.tag === 
 const unplanned = (r: { engine?: { tag: string } | null }) => inUniware(r) || notMother(r)
 const isQuiet = (r: Row) => (!!r.engine && NO_ACTION_TAGS.includes(r.engine.tag)) || r.finalState === F.STATE.ACCEPTED || r.finalState === F.STATE.OVERRIDDEN
 
+/** Fixed columns (px): working, dispatch, PO number, channel. */
+const OPEN_WIDTHS = [132, 132, 184, 132]
 const OPEN_KEY = OPW_KEYS.OPEN
 const ENGINE_KEY = OPW_KEYS.ENGINE
 const NOT_RUN = 'Not run'
@@ -293,11 +295,12 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
       {picking && <PicklistDialog uids={picking} onClose={() => setPicking(null)} onDone={() => setTicked(new Set())} />}
       {all.length === 0 ? <OpwEmpty icon={<Inbox className="size-5" />} title={T.EMPTY_TITLE} sub={T.EMPTY_SUB} /> : (
         <OpwFade dep={`${whKey}|${chKey}|${JSON.stringify(sec.filters)}`}><DataGrid<Row>
-          pageSizeKey="opw-open-pos" cols={cols} rows={f} rowKey={(r) => String(r.uid)} sticky={4} onRowClick={setSel}
+          pageSizeKey="opw-open-pos" cols={cols} rows={f} rowKey={(r) => String(r.uid)} sticky={4} stickyWidths={OPEN_WIDTHS} onRowClick={setSel}
           selected={canEdit && data.engineRunId ? ticked : undefined} onSelectedChange={canEdit && data.engineRunId ? setTicked : undefined}
           renderCell={{
             workingDate: (r) => <DateCell r={r} field="working" today={today} />,
             dispatchDate: (r) => <DateCell r={r} field="dispatch" today={today} />,
+            poNumber: (r) => <PoNumber v={r.poNumber} />,
           }}
           rowClass={(r) => [r.dates.poClass === 'critical' && !isQuiet(r) && !unplanned(r) ? '[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-crit)]' : '', isQuiet(r) ? 'opw-row-quiet' : ''].join(' ')}
           trailing={[
@@ -826,15 +829,24 @@ const n0 = (v: number | null) => (v === null ? -1 : v)
 const Num = ({ v, title }: { v: number | null; title?: string }) => (v === null ? dash : <span className="tnum text-[12.5px]" title={title}>{num(v)}</span>)
 const Inr = ({ v }: { v: number | null }) => (v === null ? dash : <span className="tnum text-[12.5px]">{inrShort(v)}</span>)
 const Pct = ({ v }: { v: number | null }) => (v === null ? dash : <span className={`tnum text-[12.5px] font-medium ${v >= 99 ? 'text-ok' : v >= 90 ? 'text-ink-900' : 'text-warn'}`}>{v.toFixed(1)}%</span>)
+/** 2026-12-28: a Done in Uniware PO shows its full qty (its open qty is 0 and read as an empty PO). */
+const shownQty = (r: Row) => (inUniware(r) ? r.orderedQty : r.oPoQty)
+/** 2026-12-28: a PO number too long for its column loses its middle, never its end (/1, /2, /3 = different POs). */
+const PO_TAIL = 8
+const PoNumber = ({ v }: { v: string }) => (
+  <span className="flex min-w-0 font-mono text-[12.5px]" title={v}>
+    <span className="min-w-0 truncate">{v.slice(0, -PO_TAIL)}</span><span className="shrink-0">{v.slice(-PO_TAIL)}</span>
+  </span>
+)
 function outcomeColumns(): { label: string; render: (r: Row) => ReactNode; sortValue: (r: Row) => number | string; sortHint: string }[] {
   const H = OT.HELP
   return [
     { label: OT.PO_QTY, sortHint: H.PO_QTY, render: (r) => (r.o || !r.engine ? <Num v={r.oPoQty} /> : (
       <div className="leading-tight" title={OPW_TAG[r.engine.tag]?.help}>
-        <Num v={r.oPoQty} />
-        <div className="whitespace-nowrap text-[11px] text-ink-400">{OPW_TAG[r.engine.tag]?.label ?? r.engine.tag}</div>
+        <Num v={shownQty(r)} />
+        <div className="whitespace-nowrap text-[11px] text-ink-400">{inUniware(r) ? OT.LEFT_TO_SEND(r.oPoQty ?? 0) : OPW_TAG[r.engine.tag]?.label ?? r.engine.tag}</div>
       </div>
-    )), sortValue: (r) => n0(r.oPoQty) },
+    )), sortValue: (r) => n0(shownQty(r)) },
     { label: OT.PO_VALUE, sortHint: H.PO_VALUE, render: (r) => <Inr v={r.oPoValue} />, sortValue: (r) => n0(r.oPoValue) },
     { label: OT.GMV, sortHint: H.GMV, render: (r) => (r.o?.missingMrp ? <span title={OT.NO_MRP(r.o.missingMrp)} className="inline-flex items-center gap-1"><Inr v={r.oGmv} /><AlertTriangle className="size-3 text-warn" /></span> : <Inr v={r.oGmv} />), sortValue: (r) => n0(r.oGmv) },
     { label: OT.AVAILABLE, sortHint: H.AVAILABLE, render: (r) => (r.oShelfOnly && r.oAvail !== null ? <span className="text-ink-400"><Num v={r.oAvail} title={OT.SHELF_ONLY} /></span> : <Num v={r.oAvail} />), sortValue: (r) => n0(r.oAvail) },
