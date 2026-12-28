@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, CheckCheck, ClipboardList, Clock, Flag, PencilLine, RotateCcw, Gavel, Inbox, Boxes, IndianRupee, Info, Plane, RefreshCw, Sparkles, TrainFront, Truck, Warehouse } from 'lucide-react'
+import { AlertTriangle, CheckCheck, ClipboardList, Clock, Flag, PencilLine, RotateCcw, Inbox, Boxes, IndianRupee, Info, Plane, RefreshCw, Sparkles, TrainFront, Truck, Warehouse } from 'lucide-react'
 import { acceptOpwRecommended, escalateOpwPo, getOpwEnginePo, getOpwEngineStatus, listOpwOpenPos, runOpwEngine, setOpwDate, type OpwDateField, type OpwEngineStatus, type OpwOpenPo, type OpwEngineLine, type OpwOpenPos, type OpwOutcome } from '../../api/poWorking'
 import { Button, Card, Drawer, PageTitle } from '../../components/ui'
 import { DataGrid, FilterPanel, SectionToolbar, applyFilters, exportRows, exportRowsExcel, inputCls, useSection, type FilterDef } from '../../components/kit'
 import { Reveal } from '../../components/shell'
 import { ActionBar, BarWarn, FloatingNote } from '../../components/ActionBar'
-import { OPW_CLASS, OPW_CLASS_TEXT as CT, OPW_DATE_TEXT as DT, OPW_DEADLINE_LABEL, OPW_OUTCOME_TEXT as OT, OPW_SCOPE_TEXT as ST, OPW_SKU_PIVOT_TEXT as PV, OPW_FINAL_TEXT as F, OPW_OPTION_LABEL, OPW_PACK_TEXT as PK, OPW_PO_STATUS, OPW_PO_STATUS_TEXT as PS, OPW_PICKLIST_TEXT, OPW_PO_TEXT as T, OPW_RECO_TEXT as RT, OPW_TAG, opwOptionText } from '../../constants/poWorking'
+import { OPW_BLOCKERS, OPW_CARD_TEXT as CARD, OPW_CLASS, OPW_CLASS_TEXT as CT, OPW_DATE_TEXT as DT, OPW_DEADLINE_LABEL, OPW_OUTCOME_TEXT as OT, OPW_SCOPE_TEXT as ST, OPW_SKU_PIVOT_TEXT as PV, OPW_FINAL_TEXT as F, OPW_OPTION_LABEL, OPW_PACK_TEXT as PK, OPW_PO_STATUS, OPW_PO_STATUS_TEXT as PS, OPW_PICKLIST_TEXT, OPW_PO_TEXT as T, OPW_RECO_TEXT as RT, OPW_TAG, opwOptionText } from '../../constants/poWorking'
 import { PATHS, PO_WORKING_TAB_LABEL, PO_WORKING_TAB_PARAM, PO_WORKING_TABS, type PoWorkingTab } from '../../constants/pages'
 import { errorText } from '../../lib/friendlyError'
 import { finalState, OPW_KEYS, useCanEditOpw } from '../../lib/opwFinal'
@@ -16,6 +16,7 @@ import { inScope, useOpwScope } from '../../lib/opwScope'
 import { useUrlParam } from '../../lib/urlState'
 import { AccuracyCard, ActivityLog, FinalCell, FinalFact, TakeActionModal } from './OpwFinalAction'
 import OpwCapacity from './OpwCapacity'
+import OpwComplete from './OpwComplete'
 import OpwMasters from './OpwMasters'
 import { PackagesPanel, PoStatusCell, ShipmentCell } from './OpwPackages'
 import OpwSkuShort from './OpwSkuShort'
@@ -42,14 +43,9 @@ const stockAgeDays = (from: string, to: string) => Math.round((Date.parse(`${to}
 
 type Row = OpwOpenPo & { fullQty: number; fullValue: number; fullGmvValue: number; o: OpwOutcome | null; oPoQty: number | null; oPoValue: number | null; oGmv: number | null; oAvail: number | null; oShelfOnly: boolean; oAllocated: number | null; oLossPo: number | null; oLossGmv: number | null;
   oFillNow: number | null; oFillHold: number | null; oHoldDays: number | null; oWhyHold: string; oHoldQty: number | null; oCancelQty: number | null; oCancelLoss: number | null;
-  workingDate: string | null; dispatchDate: string | null; modeText: string; classText: string; classRank: number; escalatedText: string; poStatusText: string; shipmentsText: string; ship1: string; ship2: string; ship3: string; poTypeText: string; deadlineText: string; laneText: string; tagText: string; recText: string; finalText: string; finalState: string; overrideReason: string }
+  workingDate: string | null; dispatchDate: string | null; modeText: string; classText: string; classRank: number; escalatedText: string; blockText: string; poStatusText: string; shipmentsText: string; ship1: string; ship2: string; ship3: string; poTypeText: string; deadlineText: string; laneText: string; tagText: string; recText: string; finalText: string; finalState: string; overrideReason: string }
 /** Tags with nothing to decide (backend: no final action). */
 const NO_ACTION_TAGS = ['done', 'not_mother']
-/** Tags a person still has to decide on. */
-const ACTION_TAGS = ['ready', 'hold', 'transfer', 'short', 'at_risk', 'late'] as const
-/** Decisions that still need a person: none yet, or the old one no longer fits. */
-const DECIDE_STATES = [F.STATE.NONE, F.STATE.STALE, F.STATE.HOLD_PASSED] as const
-const needsDecision = (r: Row) => !!r.engine && !NO_ACTION_TAGS.includes(r.engine.tag) && (DECIDE_STATES as readonly string[]).includes(r.finalState)
 /** Nothing to do on this row (done in Uniware, not a mother warehouse, or decided): it steps back in the table. */
 /** Tester 2026-12-16: Uniware already has every unit allocated / in process / complete: nothing left to plan or decide. */
 const inUniware = (r: { engine?: { tag: string } | null }) => r.engine?.tag === 'done'
@@ -98,6 +94,7 @@ export default function POWorking() {
 
       <div key={tab} className="opw-enter">
         {tab === PO_WORKING_TABS.MASTERS ? <OpwMasters />
+          : tab === PO_WORKING_TABS.COMPLETE ? <OpwComplete />
           : tab === PO_WORKING_TABS.STOCK ? <OpwStock />
             : tab === PO_WORKING_TABS.SKUS_SHORT ? <OpwSkuShort />
             : tab === PO_WORKING_TABS.PLANNING ? <OpwPlanning />
@@ -105,14 +102,14 @@ export default function POWorking() {
               : tab === PO_WORKING_TABS.CAPACITY ? <OpwCapacity onOpenPo={(uid) => { setOpenUid(String(uid)); setTab(PO_WORKING_TABS.POS) }} />
                 : open.error ? <OpwNote tone="crit" icon={<AlertTriangle />}>{errorText(open.error)}</OpwNote>
                   : !open.data ? <OpwLoading />
-                    : <POLevel data={open.data} openUid={openUid} onClosePo={() => setOpenUid('')} />}
+                    : <POLevel data={open.data} openUid={openUid} onClosePo={() => setOpenUid('')} onTab={setTab} />}
       </div>
     </div>
   )
 }
 
 // ---- PO level ---------------------------------------------------------------------------------------------------------
-function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: string; onClosePo: () => void }) {
+function POLevel({ data, openUid, onClosePo, onTab }: { data: OpwOpenPos; openUid: string; onClosePo: () => void; onTab: (t: PoWorkingTab) => void }) {
   const today = data.today
   const qc = useQueryClient()
   const canEdit = useCanEditOpw()
@@ -160,6 +157,7 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
       : { fullQty: r.originalQty ?? 0, fullValue: r.originalValue ?? 0, fullGmvValue: r.originalGmv ?? 0 }),
     modeText: r.dates.pickup ? 'Pickup' : r.dates.mode ?? (r.dates.noMode ? DT.NO_MODE : DT.NO_LANE),
     escalatedText: r.escalation ? r.escalation.note : '',
+    blockText: blockTextOf(r),
   })), [data])
   // rollout step B: warehouse + channel picks (in the address, shared with the other tabs); several per row, rows AND
   const whKey = scope.warehouses.join('~')
@@ -198,6 +196,7 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
   const opts = (k: 'group' | 'poTypeText' | 'status' | 'laneText' | 'modeText') => [...new Set(all.map((r) => r[k]).filter(Boolean))].sort()
   const defs: FilterDef[] = [
     { key: 'classText', label: CT.COLUMN, type: 'multi', options: [...Object.values(OPW_CLASS).map((c) => c.label), CT.IN_UNIWARE, CT.NONE] },
+    { key: 'blockText', label: CARD.COLUMN, type: 'multi', options: [CARD.FULL, ...Object.values(OPW_BLOCKERS).map((b) => b.label), CARD.UNKNOWN] },
     { key: 'tagText', label: 'Tag', type: 'multi', options: [...new Set(all.map((r) => r.tagText))].sort() },
     { key: 'recText', label: 'Recommended', type: 'multi', options: [...new Set(all.map((r) => r.recText))].sort() },
     { key: 'finalText', label: F.FILTER_FINAL, type: 'multi', options: [...new Set(all.map((r) => r.finalText))].sort() },
@@ -215,28 +214,45 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
     { key: 'poDate', label: DT.PO_DATE, type: 'dateRange', fromKey: 'poDateFrom', toKey: 'poDateTo', presets: true },
     { key: 'currentAppointment', label: DT.APPOINTMENT, type: 'dateRange', fromKey: 'currentAppointmentFrom', toKey: 'currentAppointmentTo', presets: true },
   ]
-  const f = sec.filtered
-  // POs Uniware already has fully allocated are left out: nothing to send or decide (they keep their dispatch date)
-  const due = f.filter((r) => !unplanned(r) && r.dispatchDate && r.dispatchDate <= today).length
-  const working = f.filter((r) => WORKING_STATUSES.includes(r.status)).length
-  const ran = f.some((r) => r.engine)
-  const ready = f.filter((r) => r.engine?.tag === 'ready')
-  const partial = f.filter((r) => r.engine && ['hold', 'transfer', 'short'].includes(r.engine.tag))
-  const lossSum = f.reduce((a, r) => a + (r.engine?.lossValue ?? 0), 0)
-  const atRisk = f.filter((r) => r.engine && ['at_risk', 'late'].includes(r.engine.tag)).length
-  const lossPos = f.filter((r) => (r.engine?.lossValue ?? 0) > 0).length
-  const toDecide = f.filter(needsDecision).length
-  const critical = f.filter((r) => !unplanned(r) && r.dates.poClass === 'critical').length
-  const priority = f.filter((r) => !unplanned(r) && r.dates.poClass === 'priority').length
-  // a tile of the attention strip filters the list to its rows; pressed again = those filters off
+  // POSTFG-64: a tile filters the list; pressed again = those filters off
   const isOn = (patch: Record<string, unknown>) => Object.entries(patch).every(([k, v]) => JSON.stringify(sec.filters[k]) === JSON.stringify(v))
   const toggle = (patch: Record<string, unknown>) => {
     const rest = Object.fromEntries(Object.entries(sec.filters).filter(([k]) => !(k in patch)))
     sec.setFilters((isOn(patch) ? rest : { ...rest, ...patch }) as typeof sec.filters)
   }
-  const DUE = { dispatchDateTo: today, tagText: [...Object.entries(OPW_TAG).filter(([k]) => k !== 'done').map(([, t]) => t.label), RT.AWAITING, NOT_RUN] }
-  const DECIDE = { finalState: [...DECIDE_STATES], tagText: ACTION_TAGS.map((k) => OPW_TAG[k].label) }
-  const RISK = { tagText: [OPW_TAG.at_risk.label, OPW_TAG.late.label] }
+  const until = new Date(Date.parse(`${today}T00:00:00Z`) + CARD.PARTIAL_DAYS * DAY_MS).toISOString().slice(0, 10)
+  const TODAY = { workingDateTo: today, blockText: [CARD.FULL] }
+  const PARTIAL_TEXTS = [...Object.values(OPW_BLOCKERS).map((b) => b.label), CARD.UNKNOWN]
+  const PARTIAL = { workingDateTo: until, blockText: PARTIAL_TEXTS }
+  const CRITICAL = { classText: [OPW_CLASS.critical.label] }
+  const picked = Array.isArray(sec.filters.blockText) ? sec.filters.blockText : []
+  const partialOn = sec.filters.workingDateTo === until && picked.length > 0 && !picked.includes(CARD.FULL)
+  // partial POs: the group with the most value at risk first, inside it the biggest value, then criticality
+  const f = useMemo(() => {
+    if (!partialOn) return sec.filtered
+    const total = new Map<string, number>()
+    for (const r of sec.filtered) total.set(r.blockText, (total.get(r.blockText) ?? 0) + (r.oLossPo ?? 0))
+    return [...sec.filtered].sort((a, b) => (total.get(b.blockText) ?? 0) - (total.get(a.blockText) ?? 0) || a.blockText.localeCompare(b.blockText) || (b.oLossPo ?? 0) - (a.oLossPo ?? 0) || a.classRank - b.classRank)
+  }, [sec.filtered, partialOn])
+  // the tiles count what the warehouse / channel picks and the search leave, whatever tile is on
+  const needleNow = sec.q.trim().toLowerCase()
+  const inView = needleNow ? rows.filter((r) => SEARCH_KEYS.some((k) => String((r[k] as string | number | null) ?? '').toLowerCase().includes(needleNow))) : rows
+  const todayRows = inView.filter((r) => r.blockText === CARD.FULL && !!r.workingDate && r.workingDate <= today)
+  const partialRows = inView.filter((r) => PARTIAL_TEXTS.includes(r.blockText) && !!r.workingDate && r.workingDate <= until)
+  const criticalRows = inView.filter((r) => r.classText === OPW_CLASS.critical.label)
+  const groups = [...Object.entries(OPW_BLOCKERS).map(([key, b]) => ({ key, ...b })), { key: 'unknown', label: CARD.UNKNOWN, help: CARD.OLD_RUN, action: '', tab: undefined }]
+    .map((b) => { const list = partialRows.filter((r) => r.blockText === b.label); return { ...b, list, loss: list.reduce((a, r) => a + (r.oLossPo ?? 0), 0) } })
+    .filter((g) => g.list.length).sort((a, b) => b.loss - a.loss)
+  const working = f.filter((r) => WORKING_STATUSES.includes(r.status)).length
+  const ran = f.some((r) => r.engine)
+  const ready = f.filter((r) => r.engine?.tag === 'ready')
+  const partial = f.filter((r) => r.engine && ['hold', 'transfer', 'short'].includes(r.engine.tag))
+  // POSTFG-64: the card = the total of the Loss column (nothing more arrives); after the recommended actions = the small line
+  const lossSum = f.reduce((a, r) => a + (r.oLossPo ?? 0), 0)
+  const lossAfter = f.reduce((a, r) => a + (r.engine?.lossValue ?? 0), 0)
+  const lossPos = f.filter((r) => (r.oLossPo ?? 0) > 0).length
+  const critical = f.filter((r) => !unplanned(r) && r.dates.poClass === 'critical').length
+  const priority = f.filter((r) => !unplanned(r) && r.dates.poClass === 'priority').length
   const notRun = { value: 'Not run yet', count: 1, hint: T.RECO_BUTTON }
 
   const cols: [string, keyof Row, ColKind][] = [
@@ -248,7 +264,7 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
     [OT.EXPORT_LEFT, 'oPoQty', 'num'], [OT.EXPORT_LEFT_VALUE, 'oPoValue', 'money'], [OT.EXPORT_LEFT_GMV, 'oGmv', 'money'], [OT.AVAILABLE, 'oAvail', 'num'], [OT.ALLOCATED, 'oAllocated', 'num'],
     [OT.LOSS, 'oLossPo', 'money'], [OT.EXPORT_LOSS_GMV, 'oLossGmv', 'money'], [OT.FILL_NOW, 'oFillNow', 'num'], [OT.FILL_HOLD, 'oFillHold', 'num'],
     [OT.HOLD_DAYS, 'oHoldDays', 'num'], [OT.WHY_HOLD, 'oWhyHold', 'text'], [OT.EXPORT_HOLD_QTY, 'oHoldQty', 'num'], [OT.CANCEL, 'oCancelQty', 'num'], [OT.EXPORT_CANCEL_LOSS, 'oCancelLoss', 'money'],
-    ['PO date', 'poDate', 'date'], ['Location', 'location', 'text'], ['Warehouse', 'warehouse', 'mono'],
+    [CARD.COLUMN, 'blockText', 'text'], ['PO date', 'poDate', 'date'], ['Location', 'location', 'text'], ['Warehouse', 'warehouse', 'mono'],
     ['Recommended mode', 'modeText', 'text'], ['Critical dispatch (fastest mode)', 'criticalDispatch', 'date'], ['Class', 'classText', 'text'], [PS.WORK_STATUS, 'status', 'text'], ['Group', 'group', 'text'], ['PO type', 'poTypeText', 'text'], ['City', 'city', 'text'], ['Rate city', 'rateCity', 'text'], ['Rate city from', 'rateCityFrom', 'text'],
     ['Deadline', 'deadline', 'date'], ['Deadline from', 'deadlineText', 'text'], ['Why projected', 'projectedNote', 'text'], ['Escalated (note)', 'escalatedText', 'text'], ['Current appointment', 'currentAppointment', 'date'],
     ['First appointment (COPT)', 'firstAppointment', 'date'], ['PO expiry', 'expiry', 'date'], ['Closing TAT (days)', 'closingTatDays', 'num'],
@@ -261,11 +277,32 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
   return (
     <div className="space-y-5">
       <OpwAttention items={[
-        { key: 'due', tone: 'crit', icon: <Clock />, value: num(due), count: due, label: 'Due today or overdue', hint: 'dispatch date has come: send or decide now', onClick: () => toggle(DUE), active: isOn(DUE) },
-        { key: 'decide', tone: ran ? 'warn' : 'neutral', icon: <Gavel />, label: 'Need your decision', ...(ran ? { value: num(toDecide), count: toDecide, hint: 'recommendation ready, no final action yet', onClick: () => toggle(DECIDE), active: isOn(DECIDE) } : notRun) },
-        { key: 'risk', tone: ran ? 'crit' : 'neutral', icon: <AlertTriangle />, label: 'At risk or late', ...(ran ? { value: num(atRisk), count: atRisk, hint: 'cannot reach the minimum fill in time', onClick: () => toggle(RISK), active: isOn(RISK) } : notRun) },
-        { key: 'loss', tone: ran ? 'crit' : 'neutral', icon: <IndianRupee />, label: 'Expected loss', ...(ran ? { value: inrShort(lossSum), count: lossSum > 0 ? 1 : 0, hint: `on ${num(lossPos)} POs, after the recommended actions` } : notRun) },
+        { key: 'today', tone: 'primary', icon: <Clock />, ...(ran ? { value: num(todayRows.length), count: todayRows.length, hint: CARD.TODAY_HINT(todayRows.filter((r) => (r.workingDate ?? today) < today).length), onClick: () => toggle(TODAY), active: isOn(TODAY) } : notRun), label: CARD.TODAY },
+        { key: 'partial', tone: ran ? 'warn' : 'neutral', icon: <Boxes />, ...(ran ? { value: num(partialRows.length), count: partialRows.length, hint: CARD.PARTIAL_HINT, onClick: () => toggle(PARTIAL), active: isOn(PARTIAL) } : notRun), label: CARD.PARTIAL },
+        { key: 'critical', tone: 'crit', icon: <AlertTriangle />, value: num(criticalRows.length), count: criticalRows.length, label: CARD.CRITICAL, hint: CARD.CRITICAL_HINT, onClick: () => toggle(CRITICAL), active: isOn(CRITICAL) },
+        { key: 'loss', tone: ran ? 'crit' : 'neutral', icon: <IndianRupee />, label: OT.HELP.LOSS_CARD, ...(ran ? { value: inrShort(lossSum), count: lossSum > 0 ? 1 : 0, hint: OT.HELP.LOSS_CARD_HINT(num(lossPos), inrShort(lossAfter)) } : notRun) },
       ]} />
+      {partialOn && groups.length > 0 && (
+        <section className="opw-box opw-list text-[12.5px]" aria-label={CARD.GROUPS}>
+          <div className="flex items-center justify-between px-3 py-2 font-semibold"><span>{CARD.GROUPS}</span>
+            {!isOn(PARTIAL) && <Button onClick={() => sec.setFilters({ ...sec.filters, ...PARTIAL })}>{CARD.GROUP_ALL}</Button>}
+          </div>
+          {groups.map((g) => {
+            const only = picked.length === 1 && picked[0] === g.label
+            const select = () => { sec.setFilters({ ...sec.filters, workingDateTo: until, blockText: [g.label] }); setTicked(new Set(g.list.map((r) => String(r.uid)))) }
+            return (
+              <div key={g.key} className={`flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2.5 ${only ? 'opw-hl' : ''}`}>
+                <button type="button" className="min-w-0 flex-1 text-left" aria-pressed={only} onClick={() => sec.setFilters({ ...sec.filters, blockText: only ? PARTIAL_TEXTS : [g.label] })}>
+                  <span className="font-medium">{g.label}</span> <span className="text-ink-600">{g.help}</span>
+                </button>
+                <span className="tnum">{CARD.POS(g.list.length)}</span>
+                <span className="tnum w-32 text-right font-semibold text-crit">{CARD.AT_RISK(inrShort(g.loss))}</span>
+                {g.action && (g.tab || canEdit) && <Button onClick={() => (g.tab ? onTab(g.tab) : select())}>{g.action}</Button>}
+              </div>
+            )
+          })}
+        </section>
+      )}
       <OpwSummary items={[
         { label: 'open POs', value: num(f.length) },
         { label: CT.SUMMARY, value: ran ? `${num(critical)} critical · ${num(priority)}` : '—' },
@@ -291,7 +328,7 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
       <div className="text-[12px] text-ink-600">{data.stock?.dataDay ? T.STOCK_AS_OF(data.stock.dataDay) : T.NO_STOCK}</div>
       {data.stock?.dataDay && stockAgeDays(data.stock.dataDay, today) > 1 && <OpwNote tone="crit" icon={<AlertTriangle />}>{T.STOCK_STALE(data.stock.dataDay, stockAgeDays(data.stock.dataDay, today))}</OpwNote>}
       {data.truncated && <OpwNote tone="warn" icon={<AlertTriangle />}>{T.TRUNCATED(data.rows.length)}</OpwNote>}
-      {!!data.doneInUniware && <OpwNote icon={<Info />}>{T.DONE_IN_UNIWARE(data.doneInUniware)}</OpwNote>}
+      {!!(data.doneInUniware || data.complete) && <OpwNote icon={<Info />}>{T.DONE_IN_UNIWARE((data.doneInUniware ?? 0) + (data.complete ?? 0))}</OpwNote>}
       <FloatingNote text={bulkNote} onClose={() => setBulkNote('')} />
       {canEdit && (
         <ActionBar count={ticked.size} onClear={() => setTicked(new Set())}>
@@ -318,6 +355,7 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
           trailing={[
             // rollout step C: the outcome, left to right (each sorts by its top line)
             ...outcomeColumns(),
+            { label: CARD.COLUMN, render: (r) => (r.blockText ? <span className="whitespace-nowrap text-[12.5px]" title={OPW_BLOCKERS[r.o?.blocker ?? '']?.help}>{r.blockText}</span> : dash), sortValue: (r) => r.blockText },
             { label: 'PO date', render: (r) => <span className="tnum text-[12.5px]">{fmtShort(r.poDate)}</span>, sortValue: (r) => r.poDate ?? '' },
             { label: 'Location', render: (r) => <span className="text-[12.5px]">{r.location ?? '—'}</span>, sortValue: (r) => r.location ?? '' },
             { label: 'Warehouse', render: (r) => <span className="font-mono text-[12px]">{r.warehouse ?? '—'}</span>, sortValue: (r) => r.warehouse ?? '' },
@@ -847,6 +885,14 @@ const qtyNote = (r: Row) => (r.engine && unplanned(r) ? OPW_TAG[r.engine.tag]?.l
   : r.oPoQty !== null && r.oPoQty < r.fullQty ? OT.LEFT_TO_SEND(r.oPoQty) : null)
 /** 2026-12-28: a PO number too long for its column loses its middle, never its end (/1, /2, /3 = different POs). */
 const PO_TAIL = 8
+/** POSTFG-64: 'Full stock', what blocks the PO, or '' for a PO the engine does not plan. */
+const blockTextOf = (r: OpwOpenPo): string => {
+  const o = r.engine?.outcome
+  if (!o || o.notWorked || unplanned(r)) return ''
+  if (o.blocker) return OPW_BLOCKERS[o.blocker]?.label ?? o.blocker
+  if (o.poQty > 0 && o.availableQty >= o.poQty) return CARD.FULL
+  return CARD.UNKNOWN
+}
 const PoNumber = ({ v }: { v: string }) => (
   <span className="flex min-w-0 font-mono text-[12.5px]" title={v}>
     <span className="min-w-0 truncate">{v.slice(0, -PO_TAIL)}</span><span className="shrink-0">{v.slice(-PO_TAIL)}</span>

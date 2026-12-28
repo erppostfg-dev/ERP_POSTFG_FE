@@ -17,12 +17,14 @@ export const PO_WORKING_ENDPOINT = {
   STOCK: `${BASE}/stock`,
   STOCK_REFRESH: `${BASE}/stock/refresh`,
   OPEN_POS: `${BASE}/open-pos`,
+  COMPLETE_POS: (days: number) => `${BASE}/complete-pos?days=${days}`,
   ENGINE_STATUS: `${BASE}/engine/status`,
   ENGINE_RUN: `${BASE}/engine/run`,
   ENGINE_PO: (uid: number) => `${BASE}/engine/pos/${uid}`,
   SKU_SHORT: `${BASE}/sku-short`,
   SKU_SHORT_POS: `${BASE}/sku-short/pos`,
   TRANSFERS: `${BASE}/transfers`,
+  TRANSFER_DRAFTS: `${BASE}/transfers/drafts`,
   MFG_REQUESTS: `${BASE}/mfg-requests`,
   MFG_REQUEST_CANCEL: (id: number) => `${BASE}/mfg-requests/${id}/cancel`,
   MFG_REQUEST_REPLY: (id: number) => `${BASE}/mfg-requests/${id}/reply`,
@@ -313,7 +315,7 @@ export const OPW_PO_TEXT = {
   EMPTY_TITLE: 'No open POs',
   EMPTY_SUB: 'Every PO is dispatched, cancelled or older than the window. New POs appear here after PO Processing & Review.',
   TRUNCATED: (n: number) => `Showing the first ${n.toLocaleString('en-IN')} open POs.`,
-  DONE_IN_UNIWARE: (n: number) => `${n.toLocaleString('en-IN')} POs already dispatched or cancelled in Uniware are not shown (nothing left to send), even where PO Overview still shows them open.`,
+  DONE_IN_UNIWARE: (n: number) => `${n.toLocaleString('en-IN')} POs are ready to ship, dispatched or cancelled in Uniware, with nothing left to send. They are in the Complete Orders tab.`,
   STOCK_AS_OF: (d: string) => `Uniware open orders as of ${d}`,
   NO_STOCK: 'Uniware open orders: not loaded yet (Daily stock tab)',
   /** 2026-12-17: newest stock file older than 1 day = the plan uses old stock. */
@@ -562,6 +564,33 @@ export const OPW_PO_STATUS: Record<string, { label: string; tone: 'ok' | 'warn' 
   dispatched: { label: 'Dispatched', tone: 'ok', rank: 8, help: 'Dispatched in Uniware' },
   cancelled: { label: 'Cancelled', tone: 'crit', rank: 9, help: 'The sale order is cancelled in Uniware' },
 }
+/** 'Partial POs' (PM 2026-12-28, POSTFG-64): what blocks a PO, in the order shown on a tie, and what to do for the whole group. */
+export const OPW_BLOCKERS: Record<string, { label: string; help: string; action: string; tab?: 'skus-short' | 'transfers' }> = {
+  other_warehouse: { label: 'Stock in another warehouse', help: 'Most of the short units are on the shelf at another warehouse', action: 'Raise transfers', tab: 'transfers' },
+  inward_in_time: { label: 'Inward before dispatch', help: 'Most of the short units come in before the last dispatch day: hold the PO', action: 'Select these POs' },
+  inward_late: { label: 'Inward after dispatch', help: 'Most of the short units come in after the last dispatch day: ask COPT for a later appointment', action: 'Select these POs' },
+  no_inward: { label: 'No inward', help: 'Nothing is planned for most of the short units: ask planning to produce them', action: 'Ask planning', tab: 'skus-short' },
+  appointment: { label: 'Appointment', help: 'The last dispatch day has passed: ask COPT for a new appointment', action: 'Select these POs' },
+  capacity: { label: 'Packing capacity', help: 'The stock is there, but the packing tables are full up to the last pack day', action: 'Select these POs' },
+}
+export const OPW_CARD_TEXT = {
+  PARTIAL_DAYS: 7, FULL: 'Full stock', UNKNOWN: 'Not worked out yet', COLUMN: "What's blocking",
+  TODAY: 'Working Date: Today', TODAY_HINT: (overdue: number) => `full stock, ready to work${overdue ? ` · ${overdue} from earlier days` : ''}`,
+  PARTIAL: 'Partial POs', PARTIAL_HINT: 'not full stock, working date up to 7 days from today',
+  CRITICAL: 'Critical POs', CRITICAL_HINT: 'tagged Critical by POST FG',
+  GROUPS: "Partial POs by what's blocking them", GROUP_ALL: 'Show all', AT_RISK: (v: string) => `${v} at risk`, POS: (n: number) => `${n} PO${n === 1 ? '' : 's'}`,
+  OLD_RUN: 'These POs are from an older run. Press Refresh on Recommendations to see what blocks them.',
+} as const
+/** 'Complete Orders' tab (PM 2026-12-28, POSTFG-64). */
+export const OPW_COMPLETE_TEXT = {
+  HELP: 'POs where every shipment is RTS or dispatched and nothing is left to send, and cancelled POs. A PO sent only in part stays in PO level.',
+  WINDOW: 'PO date', DAYS: (n: number) => `Last ${n} days`, RTS_ALWAYS: 'POs still at RTS are always listed, whatever their PO date.',
+  SEARCH: 'Search PO number, channel, location, sale order', STATUS: 'Status', STATUSES: ['rts', 'dispatched', 'cancelled'],
+  TOTAL: 'complete POs', VALUE: 'PO value', FROM: 'Known from', CLOSED_BY: { uniware: 'Uniware', team: 'Team (PO Overview)' } as Record<string, string>,
+  TEAM_STATUS: 'Team status', DISPATCHED_ON: 'Dispatched on', DELIVERED_ON: 'Delivered on', INVOICE: 'Invoice no.',
+  TRUNCATED: (n: number) => `Only the newest ${n.toLocaleString('en-IN')} POs are shown. Choose fewer days to see all of them.`,
+  EMPTY_TITLE: 'No complete POs', EMPTY_SUB: 'Nothing matches these picks. Try more days or clear the search.',
+} as const
 export const OPW_PO_STATUS_TEXT = {
   COLUMN: 'PO status', MULTI: 'Multiple Shipments', SHIPMENTS_FILTER: 'Shipments', SINGLE: 'One shipment', NONE: 'No shipment yet',
   SHIPMENT: (n: number) => `Shipment ${n}`, COUNT: (n: number) => `${n} shipments`, MORE: (n: number) => `+${n} more`,
@@ -604,6 +633,7 @@ export const OPW_OUTCOME_TEXT = {
     GMV: 'The full PO qty x MRP, whatever its status; hover a value = what is left to send',
     AVAILABLE: 'Units on the shelf for this PO once stock is split to lose the least money. POs not planned (Done in Uniware / not a mother warehouse): units of its SKUs on the shelf at its warehouse, not reserved for it',
     ALLOCATED: "Units Uniware has allocated or in process for this PO's sale orders (Uniware daily file)",
+    LOSS_CARD: 'Expected loss', LOSS_CARD_HINT: (n: string, after: string) => `on ${n} POs if no more stock arrives · ${after} after the recommended actions`,
     LOSS: 'If nothing more arrives: short qty x PO price (red), short qty x MRP (grey). Short = qty left to send - available',
     FILL_NOW: '(Already sent + available) x MRP / GMV of the full PO',
     FILL_HOLD: '(Already sent + available + held) x MRP / GMV of the full PO; blank when there is nothing to hold for',
@@ -674,11 +704,16 @@ export const OPW_TRANSFER_TEXT = {
   EMPTY_TITLE: 'No transfers suggested', EMPTY_SUB: 'The engine found no stock worth moving between mother warehouses in time.',
   RUN: (run: string, data: string) => `Recommendations of ${run} · stock of ${data}`,
   SEARCH: 'Search SKU / product / PO',
-  CREATE: 'Create D2C internal transfer', CREATE_SOON: 'Raising these as D2C internal transfers comes once the D2C transfers link is agreed. Until then, use the list or Excel.',
+  CREATE: (n: number) => (n ? `Create transfer drafts (${n})` : 'Create transfer drafts'),
+  CREATE_HINT: 'Tick the transfers to move. Same city: the draft is made at once in D2C Internal Transfers. Different cities: it goes to Approvals first.',
+  CONFIRM: (same: number, other: number) => `${same ? `${same} same-city route${same === 1 ? '' : 's'}: draft made now. ` : ''}${other ? `${other} route${other === 1 ? '' : 's'} to another city: sent to Approvals. ` : ''}Nothing goes to Uniware yet.`,
+  CONFIRM_YES: 'Yes, go ahead', CONFIRM_NO: 'Cancel',
+  RESULT: { created: 'draft made', pending: 'sent to Approvals', failed: 'not made' } as Record<string, string>,
+  SKIPPED: (n: number) => `${n} left out: already in a transfer or waiting for approval.`, OPEN_D2C: 'Open D2C Internal Transfers',
   LATE: 'Arrives after the earliest PO last dispatch day',
   LEFT_NEG: 'The source would go below its own open POs: check before moving',
   POS_SUB: 'POs this transfer covers, earliest last dispatch first',
-  STATUS: { suggested: 'Suggested' } as Record<string, string>,
+  STATUS: { suggested: 'Suggested', waiting: 'Waiting for approval', in_transfer: 'In a transfer' } as Record<string, string>,
   HELP: 'Every transfer the recommendations suggest, one row per route and SKU. Value saved = loss avoided at PO price (GMV at MRP below). Left at source = shelf at the source minus its own POs and every transfer out.',
 } as const
 

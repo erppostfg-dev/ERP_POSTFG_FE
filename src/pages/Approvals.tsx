@@ -7,10 +7,10 @@ import { DataGrid, FilterChips, FilterPanel, countActive, inputCls, type FilterD
 import { Reveal } from '../components/shell'
 import { FloatingNote } from '../components/ActionBar'
 import { ApiError } from '../api/client'
-import { approveSubmission, putbackDone, bulkApprove, bulkReject, getApproval, listApprovals, listMarginRequests, rejectSubmission, type ApprovalDetail, type ApprovalItem, type BulkItemResult, type SoApproval } from '../api/approvals'
+import { approveSubmission, putbackDone, bulkApprove, bulkReject, getApproval, listApprovals, listMarginRequests, listTransferRequests, rejectSubmission, type ApprovalDetail, type ApprovalItem, type BulkItemResult, type SoApproval } from '../api/approvals'
 import type { Num } from '../api/poReview'
 import {
-  APPROVAL_BULK, APPROVAL_BULK_RESULT, APPROVAL_ERROR, APPROVAL_FILTER, APPROVAL_KIND, APPROVAL_KIND_LABEL, APPROVAL_STATUS, APPROVAL_TABS, APPROVAL_TEXT,
+  APPROVAL_BULK, APPROVAL_BULK_RESULT, APPROVAL_ERROR, APPROVAL_FILTER, APPROVAL_KIND, APPROVAL_KIND_LABEL, APPROVAL_STATUS, APPROVAL_TABS, APPROVAL_TEXT, TRANSFER_APPROVAL_TEXT,
   APPROVAL_REOPENED_LABEL, APPROVALS_VIEW, FIX_FIELD_LABEL, ISSUE_LABELS, MARGIN_TEXT, PO_REVIEW_REMARK_MAX, type ApprovalKind, type ApprovalsView, type ApprovalStatus,
 } from '../constants/poReview'
 import { SEARCH_DELAY_MS } from '../constants/poOverview'
@@ -24,6 +24,7 @@ import { oneOf, useUrlParam } from '../lib/urlState'
 import { fmtDate, type ColKind } from '../lib/ops'
 import { useOutsideGuard } from './ops/useOutsideGuard'
 import MarginApprovals from './MarginApprovals'
+import TransferApprovals from './TransferApprovals'
 import { SO_PART_LABEL, SO_STAGE_TEXT, SO_TEXT, type SoPart } from '../constants/poReview'
 import { SoStageLine } from '../components/SoStageLine'
 import { errorText } from '../lib/friendlyError'
@@ -100,12 +101,14 @@ const shown = (v: unknown) => (v === null || v === undefined || v === '' ? '' : 
 export default function Approvals() {
   const [view, setView] = useUrlParam<ApprovalsView>(PATHS.APPROVALS, URL_PARAM.VIEW, oneOf(Object.values(APPROVALS_VIEW)), APPROVALS_VIEW.PO)
   const margins = useQuery({ queryKey: ['approvals', 'margins', 'open'], queryFn: ({ signal }) => listMarginRequests('open', signal) })
+  const transfers = useQuery({ queryKey: ['approvals', 'transfers', 'open'], queryFn: ({ signal }) => listTransferRequests('open', signal) })
+  const waiting: Partial<Record<ApprovalsView, number>> = { [APPROVALS_VIEW.MARGIN]: margins.data?.counts.open, [APPROVALS_VIEW.TRANSFER]: transfers.data?.open }
   const switcher = (
     <div className="inline-flex rounded-[var(--radius)] bg-alt/70 p-1">
-      {([[APPROVALS_VIEW.PO, MARGIN_TEXT.VIEW_PO], [APPROVALS_VIEW.MARGIN, MARGIN_TEXT.VIEW_MARGIN]] as const).map(([k, label]) => (
+      {([[APPROVALS_VIEW.PO, MARGIN_TEXT.VIEW_PO], [APPROVALS_VIEW.MARGIN, MARGIN_TEXT.VIEW_MARGIN], [APPROVALS_VIEW.TRANSFER, TRANSFER_APPROVAL_TEXT.VIEW]] as const).map(([k, label]) => (
         <button key={k} type="button" onClick={() => setView(k)}
           className={`rounded-md px-3 py-1 text-[12.5px] font-semibold transition-colors ${view === k ? 'bg-surface text-ink-900 shadow-sm' : 'text-ink-600 hover:text-ink-900'}`}>
-          {label}{k === APPROVALS_VIEW.MARGIN && margins.data?.counts.open ? <span className="ml-1.5 rounded-full bg-warn-soft px-1.5 text-[11px] text-warn">{margins.data.counts.open}</span> : null}
+          {label}{waiting[k] ? <span className="ml-1.5 rounded-full bg-warn-soft px-1.5 text-[11px] text-warn">{waiting[k]}</span> : null}
         </button>
       ))}
     </div>
@@ -116,6 +119,15 @@ export default function Approvals() {
         <PageTitle title="Approvals" sub={MARGIN_TEXT.VIEW_MARGIN} />
         {switcher}
         <MarginApprovals />
+      </div>
+    )
+  }
+  if (view === APPROVALS_VIEW.TRANSFER) {
+    return (
+      <div className="space-y-5">
+        <PageTitle title="Approvals" sub={TRANSFER_APPROVAL_TEXT.VIEW} />
+        {switcher}
+        <TransferApprovals />
       </div>
     )
   }

@@ -93,9 +93,9 @@ export const RAIL_PAGES: ReadonlySet<string> = new Set<string>([PATHS.PO_OVERVIE
 
 /** Open PO Working's tabs (2026-12-01): ?tab=skus-short = SKUs Short (was its own page). */
 export const PO_WORKING_TAB_PARAM = 'tab'
-export const PO_WORKING_TABS = { POS: 'pos', SKUS_SHORT: 'skus-short', PLANNING: 'planning', TRANSFERS: 'transfers', CAPACITY: 'capacity', STOCK: 'stock', MASTERS: 'masters' } as const
+export const PO_WORKING_TABS = { POS: 'pos', COMPLETE: 'complete', SKUS_SHORT: 'skus-short', PLANNING: 'planning', TRANSFERS: 'transfers', CAPACITY: 'capacity', STOCK: 'stock', MASTERS: 'masters' } as const
 export type PoWorkingTab = (typeof PO_WORKING_TABS)[keyof typeof PO_WORKING_TABS]
-export const PO_WORKING_TAB_LABEL: Record<PoWorkingTab, string> = { pos: 'PO level', 'skus-short': 'SKU short', planning: 'Planning requests', transfers: 'Transfers', capacity: 'Table capacity', stock: 'Daily stock', masters: 'Masters & settings' }
+export const PO_WORKING_TAB_LABEL: Record<PoWorkingTab, string> = { pos: 'PO level', complete: 'Complete Orders', 'skus-short': 'SKU short', planning: 'Planning requests', transfers: 'Transfers', capacity: 'Table capacity', stock: 'Daily stock', masters: 'Masters & settings' }
 
 /** Where the app opens after sign-in. */
 export const HOME_PATH = PATHS.PO_OVERVIEW

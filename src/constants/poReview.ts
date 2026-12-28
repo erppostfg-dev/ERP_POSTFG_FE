@@ -314,7 +314,7 @@ export const APPROVALS_PUTBACK = (id: string) => `${APPROVALS_ENDPOINT}/${encode
 
 /** Margin changes, two-layer approval (2026-11-06): Operations Manager (layer 1), then Admin (layer 2). */
 export const MARGIN_ENDPOINT = '/approvals/margin-changes'
-export const APPROVALS_VIEW = { PO: 'po', MARGIN: 'margin' } as const
+export const APPROVALS_VIEW = { PO: 'po', MARGIN: 'margin', TRANSFER: 'transfer' } as const
 export type ApprovalsView = (typeof APPROVALS_VIEW)[keyof typeof APPROVALS_VIEW]
 export const MARGIN_TABS: { key: 'open' | 'applied' | 'rejected'; label: string }[] = [
   { key: 'open', label: 'Waiting' }, { key: 'applied', label: 'Applied' }, { key: 'rejected', label: 'Rejected' },
@@ -715,4 +715,18 @@ export const BULK_ENDED_TEXT = {
   CANCEL: 'Cancel',
   TOO_MANY: (max: number) => `At most ${max} at once: tick fewer.`,
   RESULT: (done: number, skipped: number, what: string) => `${done} ${what}${skipped ? `, ${skipped} not: ` : ''}`,
+} as const
+
+/** Approvals > Transfers (2026-12-28, POSTFG-64): transfers between two cities from Open PO Working. */
+export const TRANSFER_REQUEST_ENDPOINT = '/approvals/transfer-requests'
+export const TRANSFER_APPROVAL_TABS: { key: 'open' | 'created' | 'rejected'; label: string }[] = [
+  { key: 'open', label: 'Waiting' }, { key: 'created', label: 'Draft made' }, { key: 'rejected', label: 'Rejected' },
+]
+export const TRANSFER_APPROVAL_TEXT = {
+  VIEW: 'Transfers',
+  SUB: 'Stock transfers between two cities, asked for in Open PO Working. Approving makes the draft in D2C Internal Transfers; the sale order is still created there.',
+  EMPTY: 'Nothing here.',
+  STATUS: { pending: 'Waiting for approval', creating: 'Making the draft', created: 'Draft made', rejected: 'Rejected', failed: 'Draft refused' } as Record<string, string>,
+  DRAFT: 'D2C draft', DECIDED_BY: 'Decided by', REMARK: 'Remark (needed to reject)', REMARK_NEEDED: 'Write why you reject it', APPROVE: 'Approve and make the draft', REJECT: 'Reject',
+  APPROVED: (code: string) => `Approved: draft ${code} is in D2C Internal Transfers`, REJECTED: (id: number) => `Request #${id} rejected`,
 } as const
