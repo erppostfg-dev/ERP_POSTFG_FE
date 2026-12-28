@@ -580,7 +580,7 @@ export const OPW_OUTCOME_TEXT = {
   PO_QTY: 'PO qty', PO_VALUE: 'PO value', GMV: 'GMV value', AVAILABLE: 'Available qty', ALLOCATED: 'Allocated in Uniware', LOSS: 'Loss',
   FILL_NOW: 'Current fill rate', FILL_HOLD: 'Fill if hold', HOLD_DAYS: 'Hold days', WHY_HOLD: 'Why hold', CANCEL: 'Cancel',
   HELP: {
-    PO_QTY: 'Open qty on the PO: ordered minus what is already sent or cancelled in Uniware',
+    PO_QTY: 'Open qty on the PO: ordered minus what is already sent or cancelled in Uniware. Done in Uniware: the full PO qty, nothing left to send',
     PO_VALUE: 'PO qty x PO price',
     GMV: 'PO qty x MRP (MRP = the PO line GMV / qty)',
     AVAILABLE: 'Units on the shelf for this PO once stock is split to lose the least money. POs not planned (Done in Uniware / not a mother warehouse): units of its SKUs on the shelf at its warehouse, not reserved for it',
@@ -592,6 +592,7 @@ export const OPW_OUTCOME_TEXT = {
     WHY_HOLD: 'Stock arriving in time: a transfer from another warehouse or a new inward from a manufacturer',
     CANCEL: 'PO qty - (available + held) and its loss at PO price',
   },
+  LEFT_TO_SEND: (n: number) => `${n.toLocaleString('en-IN')} left to send`,
   NOT_RUN: 'Comes with the next recommendations run',
   SHELF_ONLY: 'On the shelf at its warehouse (not planned, not reserved for this PO)',
   NO_MRP: (n: number) => `${n} line(s) have no MRP: their GMV is counted as 0`,
