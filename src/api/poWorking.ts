@@ -307,6 +307,15 @@ export const setOpwDate = (body: { uid: number; field: OpwDateField; date: strin
 export const escalateOpwPo = (body: { uid: number; escalated: boolean; note: string }) =>
   send<{ uid: number; poNumber: string; escalated: boolean; changed: boolean }>(E.ESCALATIONS, 'POST', body)
 export const takeOpwFinalAction = (body: OpwFinalBody) => send<{ final: OpwFinalBrief | null }>(E.FINAL_ACTIONS, 'POST', body)
+/** One action for a whole group of partial POs (POSTFG-64); preview = what it would do, nothing written. */
+export interface OpwGroupAnswer {
+  action: string; preview: boolean; pos: number; units: number; rows: number; already: number; cancelUnits: number; loss: number; emails: boolean
+  skipped: { uid: number; poNumber: string | null; why: string }[]
+  lanes: { from: string; to: string; sameCity: boolean; units: number }[]
+  results: OpwTransferDraftResult[]
+}
+export const opwGroupAction = (body: { action: string; runId: number; uids: number[]; date?: string; remark?: string; preview?: boolean }) =>
+  send<OpwGroupAnswer>(E.GROUP_ACTIONS, 'POST', body)
 export const acceptOpwRecommended = (runId: number, uids: number[]) =>
   send<{ saved: number; skipped: { uid: number; poNumber: string | null; why: string }[] }>(E.FINAL_ACCEPT, 'POST', { runId, uids })
 export const getOpwFinalLog = (uid: number, signal?: AbortSignal) => api<OpwFinalLog>(E.FINAL_PO(uid), { signal })

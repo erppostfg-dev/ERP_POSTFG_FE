@@ -338,7 +338,7 @@ export function fillRate(po: PO): number {
 // ---- Masters: SKU Management (matches channel-level mgmt screen) --------
 /** Masters menu (2026-10-16, user): Title Case; Channel Master (was Channel / Customer master); Channel Location Master
  *  (was the Channel warehouses sub-tab of Warehouses). */
-export const MASTER_TABS = ['PEP SKU Master', 'Channel SKU Master', 'Channel Master', 'Channel Location Master', 'Warehouses', 'Transfer Routes']
+export const MASTER_TABS = ['PEP SKU Master', 'Channel SKU Master', 'Channel Master', 'Channel Location Master', 'Warehouses', 'Transfer Routes', 'PO Working Masters']
 
 export interface SkuMaster {
   brand: 'mCaffeine' | 'Hyphen'
