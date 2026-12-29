@@ -565,38 +565,40 @@ export const OPW_PO_STATUS: Record<string, { label: string; tone: 'ok' | 'warn' 
   cancelled: { label: 'Cancelled', tone: 'crit', rank: 9, help: 'The sale order is cancelled in Uniware' },
 }
 /** 'Partial POs' (PM 2026-12-28, POSTFG-64): what blocks a PO, in the order shown on a tie, and what to do for the whole group. */
-/** actions = one press for the whole group (OpwGroupAction.tsx); empty = 'Select these POs', then Accept recommended. */
-export type OpwGroupAction = 'planning' | 'transfer' | 'copt' | 'partial'
+/** actions = one press for the whole group (OpwGroupAction.tsx); 'hold' since 2026-12-29. */
+export type OpwGroupAction = 'planning' | 'transfer' | 'copt' | 'partial' | 'hold'
 export const OPW_BLOCKERS: Record<string, { label: string; help: string; actions: OpwGroupAction[] }> = {
   other_warehouse: { label: 'Stock in another warehouse', help: 'Most of the short units are on the shelf at another warehouse', actions: ['transfer', 'partial'] },
-  inward_in_time: { label: 'Waiting on inward', help: 'Most of the short units come in before the last dispatch day: hold the PO', actions: [] },
+  inward_in_time: { label: 'Waiting on inward', help: 'Most of the short units come in before the last dispatch day: hold the PO', actions: ['hold'] },
   inward_late: { label: 'Inward lands too late', help: 'Most of the short units come in after the last dispatch day: ask COPT for a later appointment', actions: ['copt', 'partial'] },
   no_inward: { label: 'No stock coming', help: 'Nothing is planned for most of the short units: ask planning to produce them', actions: ['planning', 'partial'] },
   appointment: { label: 'Appointment at risk', help: 'The last dispatch day has passed: ask COPT for a new appointment', actions: ['copt'] },
   capacity: { label: 'Packing capacity', help: 'The stock is there, but the packing tables are full up to the last pack day', actions: ['copt'] },
 }
-type GroupNumbers = { pos: number; units: number; rows: number; cancelUnits: number; loss: number }
+type GroupNumbers = { holdTo: string | null; pos: number; units: number; rows: number; cancelUnits: number; loss: number }
 const nIN = (n: number) => n.toLocaleString('en-IN')
 const nPos = (n: number) => `${nIN(n)} PO${n === 1 ? '' : 's'}`
 export const OPW_GROUP_TEXT = {
-  SELECT: 'Select these POs',
-  LABEL: { planning: 'Request production', transfer: 'Raise transfers', copt: 'Ask COPT for a new appointment', partial: 'Ship partial, cancel the rest' } as Record<OpwGroupAction, string>,
-  CONFIRM: { planning: 'Send to planning', transfer: 'Create the transfers', copt: 'Send to COPT', partial: 'Ship partial, cancel the rest' } as Record<OpwGroupAction, string>,
+  LABEL: { planning: 'Request production', transfer: 'Raise transfers', copt: 'Ask COPT for a new appointment', partial: 'Ship partial, cancel the rest', hold: 'Confirm holds' } as Record<OpwGroupAction, string>,
+  CONFIRM: { planning: 'Send to planning', transfer: 'Create the transfers', copt: 'Send to COPT', partial: 'Ship partial, cancel the rest', hold: 'Confirm holds' } as Record<OpwGroupAction, string>,
   SUB: (group: string, n: number) => `${group} · ${nPos(n)}`,
   WHAT: {
     planning: (a: GroupNumbers) => `${nIN(a.rows)} production request${a.rows === 1 ? '' : 's'} (one per warehouse and SKU), ${nIN(a.units)} units, for ${nPos(a.pos)}`,
     transfer: (a: GroupNumbers) => `${nIN(a.rows)} suggested transfer${a.rows === 1 ? '' : 's'}, ${nIN(a.units)} units, for ${nPos(a.pos)}`,
     copt: (a: GroupNumbers) => `${nPos(a.pos)} marked "Appointment change", and the COPT team gets a bell message`,
     partial: (a: GroupNumbers, inr: (v: number) => string) => `${nPos(a.pos)}: send the ${nIN(a.units)} units on the shelf, cancel ${nIN(a.cancelUnits)} units (loss ${inr(a.loss)})`,
+    hold: (a: GroupNumbers, inr: (v: number) => string) => `${nPos(a.pos)} held for ${nIN(a.units)} units on their way${a.holdTo ? `, the latest until ${a.holdTo}` : ''} (loss left after waiting ${inr(a.loss)})`,
   } as Record<string, (a: GroupNumbers, inr: (v: number) => string) => string>,
   NOTE: {
     planning: 'Planning answers on the Planning requests tab. Units already asked for are not asked again.',
     transfer: 'A transfer moves the whole suggested quantity, so it can also serve POs outside this group. Drafts only: nothing goes to Uniware until someone creates the sale order.',
     copt: 'The date is a request. The appointment itself is changed by COPT in PO Overview.',
     partial: 'This is recorded as the final action. Nothing is cancelled in Uniware by itself. POs with nothing on the shelf are left out.',
+    hold: 'This is recorded as the final action. Each PO is held until its own stock lands. Nothing changes in Uniware.',
   } as Record<OpwGroupAction, string>,
   EMAIL_ON: 'The planning team gets one email.', EMAIL_OFF: 'The planning email is switched off, so the planning roles get a bell message.',
-  SAME_CITY: 'draft at once (same city)', OTHER_CITY: 'to Approvals first (different city)',
+  SAME_CITY: 'Same city: sale order draft now', OTHER_CITY: 'Other city: Approvals first', TOTAL: (n: number, saves: string) => `${nIN(n)} transfer${n === 1 ? '' : 's'} · ${saves} saved`,
+  COLS: ['Route', 'SKU', 'Qty', 'POs', 'Saves'],
   RESULT: { created: 'draft created', pending: 'waiting in Approvals', failed: 'not created' } as Record<string, string>,
   COVERED: (n: number) => `${nIN(n)} transfer${n === 1 ? ' is' : 's are'} already raised`, ALREADY: (n: number) => `${nIN(n)} units already asked for`,
   LEFT_OUT: (n: number, why: string) => `${nPos(n)} left out: ${why}`,
@@ -635,6 +637,12 @@ export const OPW_PARTIAL_TEXT = {
   SKU_NOTE: 'Available / required counts only the POs short of that SKU. "Spare" is stock beyond what that warehouse needs for its own open POs.',
   PER_PO: (n: number) => `${n.toLocaleString('en-IN')} POs (appointment, packing capacity) are decided per PO: see PO view.`,
   SKU_ACTIONS: 'Actions are taken in PO view for now.',
+} as const
+/** Working Date: Today as a board by PO status (PM design W1b, 2026-12-29); the table stays the default. */
+export const OPW_TODAY = {
+  PARAM: 'today', LOOK: { TABLE: 'table', BOARD: 'board' },
+  /** Always shown, in this order; any other status only when a PO has it. */
+  COLUMNS: ['so_created', 'picklist_created', 'picking', 'picked', 'packed'], NOTHING: 'Nothing here', UNITS: 'units', PICK: (po: string) => `Select ${po}`,
 } as const
 /** 'Complete Orders' tab (PM 2026-12-28, POSTFG-64). */
 export const OPW_COMPLETE_TEXT = {

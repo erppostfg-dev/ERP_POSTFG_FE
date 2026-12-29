@@ -203,7 +203,7 @@ export const getOpwEngineStatus = (signal?: AbortSignal) => api<OpwEngineStatus>
 export const runOpwEngine = () => send<{ runId: number; summary: OpwEngineSummary }>(E.ENGINE_RUN, 'POST', {})
 export const getOpwEnginePo = (uid: number, signal?: AbortSignal) => api<OpwEnginePo>(E.ENGINE_PO(uid), { signal })
 
-/* Partial POs board (2026-12-29, API #243): the newest run's short lines, stock on its way no PO uses yet, spare stock. */
+/* Partial POs board (2026-12-29, API #248): the newest run's short lines, stock on its way no PO uses yet, spare stock. */
 export interface OpwPartialLine {
   uid: number; warehouse: string; sku: string; remaining: number; now: number; unitPrice: number; coming: number; transfers: { from: string; qty: number }[]
 }
@@ -321,6 +321,9 @@ export const takeOpwFinalAction = (body: OpwFinalBody) => send<{ final: OpwFinal
 export interface OpwGroupAnswer {
   action: string; preview: boolean; pos: number; units: number; rows: number; already: number; cancelUnits: number; loss: number; emails: boolean
   skipped: { uid: number; poNumber: string | null; why: string }[]
+  transfers: { from: string; to: string; sameCity: boolean; sku: string; productName: string | null; qty: number; pos: number; saves: number }[]
+  /** hold: the latest day a PO is held to. */
+  holdTo: string | null
   lanes: { from: string; to: string; sameCity: boolean; units: number }[]
   results: OpwTransferDraftResult[]
 }
