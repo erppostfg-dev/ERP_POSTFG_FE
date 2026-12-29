@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, ChevronDown, ChevronRight, Info, PackageCheck } from 'lucide-react'
 import { getOpwEnginePo, listOpwPartialLines, type OpwOpenPo } from '../../api/poWorking'
 import { Button } from '../../components/ui'
-import { OPW_BLOCKERS, OPW_CARD_TEXT as CARD, OPW_GROUP_TEXT as GT, OPW_PARTIAL as P, OPW_PARTIAL_TEXT as T, OPW_PO_STATUS, type OpwGroupAction } from '../../constants/poWorking'
+import { OPW_BLOCKERS, OPW_CARD_TEXT as CARD, OPW_GROUP_TEXT as GT, OPW_PARTIAL as P, OPW_PARTIAL_TEXT as T, OPW_PO_STATUS, OPW_TODAY as TD, type OpwGroupAction } from '../../constants/poWorking'
 import { errorText } from '../../lib/friendlyError'
 import { skuRows, transferRoutes, type SkuGroupRow, type TransferRoute } from '../../lib/opwPartial'
 import { OpwBadge as Badge, OpwEmpty, OpwLoading, OpwNote } from './OpwUi'
@@ -28,10 +28,10 @@ const Mono = ({ children }: { children: ReactNode }) => <span className="break-a
 
 interface Props<R> {
   groups: PartialGroup<R>[]; by: PartialBy; look: PartialLook; runId: number | null; canEdit: boolean
-  onOpen: (r: R) => void; onSelect: (g: PartialGroup<R>) => void; onAction: (action: OpwGroupAction, g: PartialGroup<R>) => void
+  onOpen: (r: R) => void; onAction: (action: OpwGroupAction, g: PartialGroup<R>) => void
 }
 
-export function OpwPartial<R extends PartialRow>({ groups, by, look, runId, canEdit, onOpen, onSelect, onAction }: Props<R>) {
+export function OpwPartial<R extends PartialRow>({ groups, by, look, runId, canEdit, onOpen, onAction }: Props<R>) {
   const lines = useQuery({ queryKey: ['po-working', 'partial-lines', runId], queryFn: ({ signal }) => listOpwPartialLines(signal), enabled: !!runId })
   const board = look === P.LOOK.BOARD
   const skus = useMemo(() => (lines.data ? skuRows(lines.data, groups.flatMap((g) => g.list.map((r) => ({ uid: r.uid, blocker: g.key })))) : []), [lines.data, groups])
@@ -40,7 +40,6 @@ export function OpwPartial<R extends PartialRow>({ groups, by, look, runId, canE
   if (by === P.BY.PO) {
     const buttons = (g: PartialGroup<R>) => canEdit && !!runId && (
       <div className="flex flex-wrap gap-1.5">
-        {g.actions?.length === 0 && <Button onClick={() => onSelect(g)}>{GT.SELECT}</Button>}
         {g.actions?.map((a) => <Button key={a} onClick={() => onAction(a, g)}>{GT.LABEL[a]}</Button>)}
       </div>
     )
@@ -151,6 +150,43 @@ const SkuCard = ({ s }: { s: SkuGroupRow }) => (
     <Warehouses s={s} />
   </div>
 )
+
+/**
+ * Working Date: Today as a board by PO status (PM design W1b). A ticked card = the same tick as in the table, so the bar's
+ * actions work from here too.
+ */
+export function OpwTodayBoard<R extends PartialRow & { fullQty: number; fullGmvValue: number }>({ rows, ticked, onTick, onOpen }: { rows: R[]; ticked: Set<string>; onTick?: (uid: string) => void; onOpen: (r: R) => void }) {
+  const extra = [...new Set(rows.map((r) => r.poStatus.status))].filter((s) => !(TD.COLUMNS as readonly string[]).includes(s))
+    .sort((a, b) => (OPW_PO_STATUS[a]?.rank ?? 99) - (OPW_PO_STATUS[b]?.rank ?? 99))
+  return (
+    <Board>
+      {[...TD.COLUMNS, ...extra].map((status) => {
+        const list = rows.filter((r) => r.poStatus.status === status), m = OPW_PO_STATUS[status]
+        return (
+          <section key={status} className="opw-col" aria-label={m?.label ?? status}>
+            <header className="flex items-center justify-between gap-2" title={m?.help}><Badge tone={m?.tone ?? 'neutral'}>{m?.label ?? status}</Badge><span className="opw-count">{num(list.length)}</span></header>
+            {!list.length && <p className="text-[12px] text-ink-600">{TD.NOTHING}</p>}
+            <Cards items={list} id={(r) => String(r.uid)} render={(r) => {
+              const on = ticked.has(String(r.uid))
+              return (
+                <div className={`opw-card ${on ? 'opw-hl-box' : ''}`}>
+                  <span className="flex items-start gap-2">
+                    {onTick && <input type="checkbox" className="mt-0.5" checked={on} aria-label={TD.PICK(r.poNumber)} onChange={() => onTick(String(r.uid))} />}
+                    <button type="button" className="min-w-0 flex-1 text-left hover:underline" onClick={() => onOpen(r)}><Mono>{r.poNumber}</Mono></button>
+                    <span className="tnum shrink-0 font-semibold">{inr(r.fullGmvValue)}</span>
+                  </span>
+                  <span className="flex justify-between gap-2 text-ink-600"><span>{r.channel} · {r.location ?? '—'}</span><span className="tnum shrink-0">{num(r.fullQty)} {TD.UNITS}</span></span>
+                  {r.poStatus.shipments.length > 0 && <span className="flex flex-wrap gap-1">{r.poStatus.shipments.map((s) => <span key={s.code} className="opw-wh" title={s.code}>{s.code.split('/').at(-1)} · {OPW_PO_STATUS[s.status]?.label ?? s.status}</span>)}</span>}
+                  <span className="flex flex-wrap items-center gap-1.5">{T.DISPATCH} {day(r.dispatchDate)}<CriticalTag r={r} /></span>
+                </div>
+              )
+            }} />
+          </section>
+        )
+      })}
+    </Board>
+  )
+}
 
 // ---- lists --------------------------------------------------------------------------------------------------------------
 /** Open / closed by key. `all` = every key, for Expand all. */
