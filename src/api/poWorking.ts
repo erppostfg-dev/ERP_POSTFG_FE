@@ -362,12 +362,15 @@ export interface OpwPicklistRow {
   uid: number; poNumber: string; channel: string; warehouse: string; saleOrderCode: string | null
   state: 'ready' | 'needs_package' | 'picked' | 'not_allocated' | 'not_in_uniware' | 'no_code' | 'other_warehouse' | 'error'
   reason: string | null; packages: string[]; items: string[]; units: number; made?: string; error?: string
+  /** No stock allocated yet: what 'allocate first' would ask Uniware for. */
+  toAllocate?: { items: string[]; units: number }
 }
 export interface OpwPicklistPreview {
   enabled: boolean; warehouse: string | null
   /** The warehouse's default, else the general one ('warehouse' | 'default'); the person may pick another for this press. */
   destination: OpwPicklistDestination; destinationSource: 'warehouse' | 'default'; destinations: OpwPicklistDestination[]
   rows: OpwPicklistRow[]; canGo: number; units: number
+  allocateEnabled: boolean; canAllocate: number; allocateUnits: number
 }
 export interface OpwPicklistRun {
   id: number; warehouse?: string; facilityCode?: string; destination: string; status: 'running' | 'created' | 'failed'
@@ -377,8 +380,8 @@ export interface OpwPicklistRun {
 export const getOpwPicklists = (signal?: AbortSignal) =>
   api<{ enabled: boolean; settings: OpwPicklistSettings; destinations: OpwPicklistDestination[]; warehouses: string[]; runs: OpwPicklistRun[] }>(E.PICKLISTS, { signal })
 export const previewOpwPicklist = (poUids: number[]) => send<OpwPicklistPreview>(E.PICKLIST_PREVIEW, 'POST', { poUids })
-export const createOpwPicklist = (poUids: number[], destination?: OpwPicklistDestination) =>
-  send<{ run: OpwPicklistRun }>(E.PICKLISTS, 'POST', { poUids, ...(destination ? { destination } : {}) })
+export const createOpwPicklist = (poUids: number[], destination?: OpwPicklistDestination, allocate = false) =>
+  send<{ run: OpwPicklistRun }>(E.PICKLISTS, 'POST', { poUids, ...(destination ? { destination } : {}), ...(allocate ? { allocate } : {}) })
 /** warehouses: only the ones named change; null = back to the general default. */
 export const saveOpwPicklistSettings = (body: { destination?: OpwPicklistDestination; maxPos?: number; warehouses?: Record<string, OpwPicklistDestination | null> }) =>
   send<OpwPicklistSettings>(E.PICKLIST_SETTINGS, 'PUT', body)
