@@ -23,6 +23,7 @@ export const PO_WORKING_ENDPOINT = {
   ENGINE_PO: (uid: number) => `${BASE}/engine/pos/${uid}`,
   SKU_SHORT: `${BASE}/sku-short`,
   SKU_SHORT_POS: `${BASE}/sku-short/pos`,
+  PARTIAL_LINES: `${BASE}/partial-lines`,
   TRANSFERS: `${BASE}/transfers`,
   TRANSFER_DRAFTS: `${BASE}/transfers/drafts`,
   MFG_REQUESTS: `${BASE}/mfg-requests`,
@@ -568,10 +569,10 @@ export const OPW_PO_STATUS: Record<string, { label: string; tone: 'ok' | 'warn' 
 export type OpwGroupAction = 'planning' | 'transfer' | 'copt' | 'partial'
 export const OPW_BLOCKERS: Record<string, { label: string; help: string; actions: OpwGroupAction[] }> = {
   other_warehouse: { label: 'Stock in another warehouse', help: 'Most of the short units are on the shelf at another warehouse', actions: ['transfer', 'partial'] },
-  inward_in_time: { label: 'Inward before dispatch', help: 'Most of the short units come in before the last dispatch day: hold the PO', actions: [] },
-  inward_late: { label: 'Inward after dispatch', help: 'Most of the short units come in after the last dispatch day: ask COPT for a later appointment', actions: ['copt', 'partial'] },
-  no_inward: { label: 'No inward', help: 'Nothing is planned for most of the short units: ask planning to produce them', actions: ['planning', 'partial'] },
-  appointment: { label: 'Appointment', help: 'The last dispatch day has passed: ask COPT for a new appointment', actions: ['copt'] },
+  inward_in_time: { label: 'Waiting on inward', help: 'Most of the short units come in before the last dispatch day: hold the PO', actions: [] },
+  inward_late: { label: 'Inward lands too late', help: 'Most of the short units come in after the last dispatch day: ask COPT for a later appointment', actions: ['copt', 'partial'] },
+  no_inward: { label: 'No stock coming', help: 'Nothing is planned for most of the short units: ask planning to produce them', actions: ['planning', 'partial'] },
+  appointment: { label: 'Appointment at risk', help: 'The last dispatch day has passed: ask COPT for a new appointment', actions: ['copt'] },
   capacity: { label: 'Packing capacity', help: 'The stock is there, but the packing tables are full up to the last pack day', actions: ['copt'] },
 }
 type GroupNumbers = { pos: number; units: number; rows: number; cancelUnits: number; loss: number }
@@ -613,6 +614,27 @@ export const OPW_CARD_TEXT = {
   CRITICAL: 'Critical POs', CRITICAL_HINT: 'tagged Critical by POST FG',
   GROUPS: "Partial POs by what's blocking them", GROUP_ALL: 'Show all', AT_RISK: (v: string) => `${v} at risk`, POS: (n: number) => `${n} PO${n === 1 ? '' : 's'}`,
   OLD_RUN: 'These POs are from an older run. Press Refresh on Recommendations to see what blocks them.',
+} as const
+/** Partial POs board (PM design 2026-12-29, P1 / P1b / P1c / P1d): PO view + SKU view, each as a board or a list. */
+export const OPW_PARTIAL = {
+  BY: { PO: 'po', SKU: 'sku' }, LOOK: { BOARD: 'board', LIST: 'list', TABLE: 'table' }, PARAM: { BY: 'by', LOOK: 'look' },
+  /** Cards per board column / rows per list group before 'more'. */
+  FIRST: 5, STEP: 20,
+  /** Decided per PO, never per SKU. */
+  PO_ONLY: ['appointment', 'capacity', 'unknown'] as readonly string[],
+} as const
+export const OPW_PARTIAL_TEXT = {
+  PO: 'PO view', SKU: 'SKU view', BOARD: 'Board', LIST: 'List', TABLE: 'Table',
+  MORE: (n: number) => `+ ${n.toLocaleString('en-IN')} more`, EXPAND: 'Expand all', COLLAPSE: 'Collapse all',
+  RISK: 'at risk', DISPATCH: 'Dispatch', FILL: 'Fill now', REC: 'Recommended', SHORT: 'Short', VALUE: 'Value at risk', NEXT: 'Next inward or source',
+  NO_NEXT: 'No inward date', NEXT_IN: (qty: string, day: string) => `${qty} on ${day}`, FROM: (codes: string) => `Transfer from ${codes}`,
+  IN_TIME: 'Comes before dispatch', SPARE: 'spare', SKUS: (n: number) => `${n.toLocaleString('en-IN')} SKU${n === 1 ? '' : 's'}`,
+  ROUTES: (n: number) => `${n.toLocaleString('en-IN')} route${n === 1 ? '' : 's'}`, SAVES: 'saves', AVAIL_REQ: 'Available / required',
+  FULL_LINES: (n: number) => `${n.toLocaleString('en-IN')} SKU${n === 1 ? ' is' : 's are'} fully available`, OPEN: 'Open PO panel', EMPTY: 'No partial POs for these picks',
+  EMPTY_SUB: 'Every PO here has full stock, or is due later than 7 days from today.',
+  SKU_NOTE: 'Available / required counts only the POs short of that SKU. "Spare" is stock beyond what that warehouse needs for its own open POs.',
+  PER_PO: (n: number) => `${n.toLocaleString('en-IN')} POs (appointment, packing capacity) are decided per PO: see PO view.`,
+  SKU_ACTIONS: 'Actions are taken in PO view for now.',
 } as const
 /** 'Complete Orders' tab (PM 2026-12-28, POSTFG-64). */
 export const OPW_COMPLETE_TEXT = {

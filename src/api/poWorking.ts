@@ -203,6 +203,16 @@ export const getOpwEngineStatus = (signal?: AbortSignal) => api<OpwEngineStatus>
 export const runOpwEngine = () => send<{ runId: number; summary: OpwEngineSummary }>(E.ENGINE_RUN, 'POST', {})
 export const getOpwEnginePo = (uid: number, signal?: AbortSignal) => api<OpwEnginePo>(E.ENGINE_PO(uid), { signal })
 
+/* Partial POs board (2026-12-29, API #243): the newest run's short lines, stock on its way no PO uses yet, spare stock. */
+export interface OpwPartialLine {
+  uid: number; warehouse: string; sku: string; remaining: number; now: number; unitPrice: number; coming: number; transfers: { from: string; qty: number }[]
+}
+export interface OpwPartialLines {
+  run: { id: number; dataDay: string } | null; lines: OpwPartialLine[]; names: Record<string, string>
+  inward: { warehouse: string; sku: string; day: string; qty: number; left: number }[]; spare: { warehouse: string; sku: string; qty: number }[]
+}
+export const listOpwPartialLines = (signal?: AbortSignal) => api<OpwPartialLines>(E.PARTIAL_LINES, { signal })
+
 /* SKU short (step 5, 2026-12-07, API #179-180): per mother warehouse x SKU from the engine's newest run. */
 export interface OpwSkuShortRow {
   warehouse: string; sku: string; productName: string | null; pos: number; firstDispatch: string | null
