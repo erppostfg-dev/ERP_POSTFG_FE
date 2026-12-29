@@ -83,7 +83,7 @@ export function OpwPartial<R extends PartialRow>({ groups, by, look, runId, canE
 }
 
 // ---- board --------------------------------------------------------------------------------------------------------------
-const Board = ({ children }: { children: ReactNode }) => <div className="opw-board">{children}</div>
+const Board = ({ fit, children }: { fit?: boolean; children: ReactNode }) => <div className={`opw-board ${fit ? 'is-fit' : ''}`}>{children}</div>
 
 function Column({ title, help, count, side, actions, children }: { title: string; help: string; count: string; side: string; actions?: ReactNode; children: ReactNode }) {
   return (
@@ -159,7 +159,7 @@ export function OpwTodayBoard<R extends PartialRow & { fullQty: number; fullGmvV
   const extra = [...new Set(rows.map((r) => r.poStatus.status))].filter((s) => !(TD.COLUMNS as readonly string[]).includes(s))
     .sort((a, b) => (OPW_PO_STATUS[a]?.rank ?? 99) - (OPW_PO_STATUS[b]?.rank ?? 99))
   return (
-    <Board>
+    <Board fit>
       {[...TD.COLUMNS, ...extra].map((status) => {
         const list = rows.filter((r) => r.poStatus.status === status), m = OPW_PO_STATUS[status]
         return (
