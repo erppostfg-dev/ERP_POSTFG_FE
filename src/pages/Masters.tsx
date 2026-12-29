@@ -6,6 +6,7 @@ import { setMasterActive, listChannelCustomers, listChannelSkus, listChannelWare
 import { ADD_TEXT, LIFECYCLE_TEXT, SKU_LIFECYCLE, BULK_TEXT, BULK_TYPES, EDIT_TEXT, HISTORY_TEXT, MASTER_ADD_ROLES, SWITCH_OFF_EFFECT, SWITCH_ON_EFFECT, MASTER_LOG_TYPE, NOT_AVAILABLE_YET, NOT_IN_DB, OWNED_TEXT, SKU_STATUS, STOCK_FEED_LABEL, STOCK_FORMULA_LABEL, STOCK_NOT_COUNTED } from '../constants/masters'
 import { IconBtn, RecentChangesDrawer, RowHistoryDrawer } from './masters/MasterHistory'
 import TransferRoutes from './masters/TransferRoutes'
+import { PoWorkingMastersPage } from './ops/OpwMasters'
 import { BulkUploadDialog } from './masters/BulkUploadDialog'
 import { DiscontinuedOrdersDialog, LifecycleDialog } from './masters/SkuLifecycle'
 import { useAuth } from '../auth/AuthContext'
@@ -226,6 +227,7 @@ const TAB_ID: Record<string, string> = {
 
 /** Transfer Routes (2026-11-03) has its own grid and edit form (pages/masters/TransferRoutes.tsx). */
 export default function Masters({ tab = MASTER_TABS[0] }: { tab?: string }) {
+  if (tab === MASTER_TABS[6]) return <PoWorkingMastersPage />
   return tab === MASTER_TABS[5] ? <TransferRoutes /> : <MasterPage tab={tab} />
 }
 

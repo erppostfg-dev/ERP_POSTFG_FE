@@ -126,11 +126,21 @@ export interface OpwOpenPos {
   today: string; maxAgeDays: number; stock: { loadId: number; dataDay: string | null } | null; truncated: boolean
   /** POs left out because Uniware already finished them (dispatched / complete / cancelled; 2026-12-09). */
   doneInUniware?: number
+  /** PM 2026-12-28: POs of this read that are complete (in the Complete Orders tab, not in rows). */
+  complete?: number
   warehouses: { code: string; isMother: boolean; count: number }[]; rows: OpwOpenPo[]; engineRunId: number | null
   /** Step 9: when the PO Uniware sync last ran (null = never). */
   uniwareSyncAt: string | null
 }
 export const listOpwOpenPos = (signal?: AbortSignal) => api<OpwOpenPos>(E.OPEN_POS, { signal })
+/** Complete Orders tab (backend opw-complete-pos.ts): closedBy = uniware | team. */
+export interface OpwCompletePo {
+  uid: number; poNumber: string; poDate: string | null; channel: string; group: string; location: string | null; warehouse: string | null
+  saleOrderCode: string | null; status: string; shipments: { code: string; status: string }[]; closedBy: string; teamStatus: string | null
+  dispatchDate: string | null; deliveredDate: string | null; invoices: string | null; qty: number; value: number; gmv: number
+}
+export interface OpwCompletePos { today: string; days: number; dayOptions: number[]; truncated: boolean; rows: OpwCompletePo[] }
+export const listOpwCompletePos = (days: number, signal?: AbortSignal) => api<OpwCompletePos>(E.COMPLETE_POS(days), { signal })
 export const refreshOpwStock = () => send<{ loadId: number | null; dataDay: string; counts: Record<string, unknown> | null }>(E.STOCK_REFRESH, 'POST', {})
 
 /* Engine (step 4, 2026-12-07): loss-minimising plan per open PO (backend opw-engine.ts, API #176-178). */
@@ -152,6 +162,8 @@ export interface OpwOutcome {
   fullGmv: number; filledGmv: number
   /** 2026-12-22: a PO the engine does not plan: PO qty / value / GMV only, the rest is '-'. */
   notWorked?: boolean
+  /** POSTFG-64: why it cannot go out in full (null = it can; absent = an older engine run). */
+  blocker?: string | null
 }
 export interface OpwEngineSummary {
   pos: number; byTag: Record<string, { pos: number; lossValue: number; remainingValue: number }>; recommended: Record<string, number>
@@ -228,6 +240,8 @@ export interface OpwTransferRow {
   from: string; to: string; sku: string; productName: string | null; qty: number; poCount: number; pos: OpwTransferPo[]; channels: string[]
   valueSaved: number; gmvSaved: number; transferDays: number; arrivesBy: string; firstDispatch: string | null; onTime: boolean
   shelfAtSource: number; leftAtSource: number; status: string
+  /** 2026-12-28: what covers it already (D2C transfer code or #request), and whether both warehouses are in one city. */
+  coveredBy: string | null; sameCity: boolean
 }
 export interface OpwTransfers { today: string; run: { id: number; runDay: string | null; dataDay: string } | null; rows: OpwTransferRow[]; lanes: number }
 /** Rollout item 7: manufacturer requests (own table; the engine counts a 'requested' one as stock coming). */
@@ -259,6 +273,9 @@ export const saveOpwPlanningSettings = (body: Partial<OpwPlanningSettings>) => s
 /** The requests not emailed yet, in one email now (editors of the page). */
 export const sendOpwPlanningNow = () => send<{ sent: number; units: number }>(E.PLANNING_SEND, 'POST', {})
 
+export interface OpwTransferDraftResult { from: string; to: string; id: number; status: string; units: number; transferCode: string | null; reference: string | null; error: string | null }
+export const createOpwTransferDrafts = (runId: number, items: { from: string; to: string; sku: string }[]) =>
+  send<{ results: OpwTransferDraftResult[]; skipped: { sku: string }[] }>(E.TRANSFER_DRAFTS, 'POST', { runId, items })
 export const getOpwTransfers = (signal?: AbortSignal) => api<OpwTransfers>(E.TRANSFERS, { signal })
 
 export const getOpwSkuShort = (window: string, signal?: AbortSignal) => api<OpwSkuShort>(`${E.SKU_SHORT}?${new URLSearchParams({ window }).toString()}`, { signal })
@@ -290,6 +307,15 @@ export const setOpwDate = (body: { uid: number; field: OpwDateField; date: strin
 export const escalateOpwPo = (body: { uid: number; escalated: boolean; note: string }) =>
   send<{ uid: number; poNumber: string; escalated: boolean; changed: boolean }>(E.ESCALATIONS, 'POST', body)
 export const takeOpwFinalAction = (body: OpwFinalBody) => send<{ final: OpwFinalBrief | null }>(E.FINAL_ACTIONS, 'POST', body)
+/** One action for a whole group of partial POs (POSTFG-64); preview = what it would do, nothing written. */
+export interface OpwGroupAnswer {
+  action: string; preview: boolean; pos: number; units: number; rows: number; already: number; cancelUnits: number; loss: number; emails: boolean
+  skipped: { uid: number; poNumber: string | null; why: string }[]
+  lanes: { from: string; to: string; sameCity: boolean; units: number }[]
+  results: OpwTransferDraftResult[]
+}
+export const opwGroupAction = (body: { action: string; runId: number; uids: number[]; date?: string; remark?: string; preview?: boolean }) =>
+  send<OpwGroupAnswer>(E.GROUP_ACTIONS, 'POST', body)
 export const acceptOpwRecommended = (runId: number, uids: number[]) =>
   send<{ saved: number; skipped: { uid: number; poNumber: string | null; why: string }[] }>(E.FINAL_ACCEPT, 'POST', { runId, uids })
 export const getOpwFinalLog = (uid: number, signal?: AbortSignal) => api<OpwFinalLog>(E.FINAL_PO(uid), { signal })
