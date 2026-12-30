@@ -350,7 +350,7 @@ export const OPW_DATE_TEXT = {
   CALC: (d: string, by: string | null, at: string) => `Calculated: ${d}
 Edited by ${by ?? 'someone'} · ${new Date(at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
 Kept until the appointment changes`,
-  CRITICAL: { dispatch_today: 'Dispatch today', air_only: 'Air only', appointment_at_risk: 'Appointment at risk' } as Record<string, string>,
+  CRITICAL: { dispatch_today: 'Dispatch today', air_only: 'Air only', appointment_at_risk: 'Appointment at risk', channel_out: 'Channel running out' } as Record<string, string>,
   NO_MODE: 'No mode meets the date',
   NO_MODE_HELP: 'No transport mode reaches the appointment from the dispatch date: ask for an appointment change',
   APPROVAL: 'needs approval',
@@ -652,7 +652,7 @@ export const OPW_DECIDE = {
   SHIP_ALL: (n: string) => `Ship all ${n}`, SHIP_CANCEL: (n: string, c: string) => `Ship ${n}, cancel ${c}`, CANCEL_SHORT: (c: string) => `Cancel ${c}, none available`,
   HOLD: (d: string) => `Hold until ${d}`, TRANSFER: (w: string) => `Wait for transfer from ${w}`, CANCEL_LINE: 'Cancel this SKU',
   COVER: (d: number) => (d < 1 ? 'Channel runs out today' : `Channel runs out in ${d} d`),
-  COVER_HELP: (hand: string, way: string, drr: string) => `The channel has ${hand} units and ${way} on the way, and sells about ${drr} a day (last 7 days). A label only.`,
+  COVER_HELP: (hand: string, way: string, drr: string) => `The channel has ${hand} units and ${way} on the way, and sells about ${drr} a day (last 7 days). Under 7 days = the PO is Critical and gets stock first.`,
   IF: 'If approved', SEND: 'Send', CANCEL: 'Cancel', LOSS: 'loss', LOSS_CAP: 'Loss', WAITS: (d: string) => `The whole PO waits until ${d}`, WAITS_TRANSFER: 'The whole PO waits for the transfer',
   ONCE: 'The PO goes to the channel once, with what we can send, and is then closed. If one SKU waits, the whole PO waits. This is a record only: nothing changes in Uniware.',
   WHY: 'Not the recommendation: give a reason and a remark', RESET: 'Back to recommended', APPROVE: (n: number) => `Approve ${n} SKU action${n === 1 ? '' : 's'}`, SAVED: (t: string) => `Saved. Final action: ${t}`,

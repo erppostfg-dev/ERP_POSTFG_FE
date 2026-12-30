@@ -32,7 +32,7 @@ export interface OpwBulkRow { row: number; key: string; status: 'new' | 'update'
 export interface OpwBulkResult { rows: OpwBulkRow[]; counts: Record<OpwBulkRow['status'], number> }
 
 export interface OpwSettings {
-  b2bMinShelfMonths: number; b2cReplenishDays: number; replenishDaysMwhToCwh: number; replenishDaysMarketplace: number; recallCostPerUnit: number; holdMinSavePct?: number; holdMinSaveValue?: number; transferDays: number; ftlMinKg: number; dailyRunTime: string
+  b2bMinShelfMonths: number; b2cReplenishDays: number; replenishDaysMwhToCwh: number; replenishDaysMarketplace: number; recallCostPerUnit: number; holdMinSavePct?: number; holdMinSaveValue?: number; deliveryTargetDays?: number; transferDays: number; ftlMinKg: number; dailyRunTime: string
   /** Step 6: option order on the same loss, comma-separated (hold,transfer,appointment_change,cancel_short). */
   tieOrderB2b: string; tieOrderB2c: string
   /** Step 7: reasons for an override, ';'-separated. */
@@ -117,7 +117,7 @@ export interface OpwDatePlan {
   workingDate: string | null; dispatchDate: string | null; calcWorking: string | null; calcDispatch: string | null
   workingEdit: OpwDateEdit | null; dispatchEdit: OpwDateEdit | null
   pickup: boolean; mode: string | null; modeDays: number | null; needsApproval: boolean; noMode: boolean; noLane: boolean
-  /** Why Critical: dispatch_today / air_only / appointment_at_risk (empty = not critical). */
+  /** Why Critical: dispatch_today / air_only / appointment_at_risk / channel_out (empty = not critical). */
   critical: string[]
   poClass: 'critical' | 'priority' | 'normal'; classReason: string
 }
