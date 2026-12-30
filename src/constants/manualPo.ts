@@ -1,12 +1,10 @@
-/* PO upload in the PEPIMS format (2026-12-30; POST_FG constants/manual-po.ts): Manual Upload > "PO format". */
+/* PO upload in the PEPIMS format (2026-12-30; POST_FG constants/manual-po.ts): PO Overview > Upload PO. */
 export const MANUAL_PO_ENDPOINT = '/manual-pos'
 
 export const MANUAL_PO_TEXT = {
-  TITLE: 'PO format (raw material and hand-made POs)',
-  SUB: 'The same Excel as PEPIMS. POs go straight to PO Overview: no sale order code, nothing sent to Uniware. Not for our sales channels.',
-  OPEN: 'Upload PO format',
-  NEED_OVERVIEW: 'You also need edit access to PO Overview.',
-  DIALOG_SUB: 'One row per product; one file can hold several POs. Nothing is saved until you click Save.',
+  TITLE: 'Upload PO (raw material and hand-made POs)',
+  OPEN: 'Upload PO',
+  DIALOG_SUB: 'The same Excel as PEPIMS: one row per product, one file can hold several POs. No sale order code, nothing sent to Uniware. Not for our sales channels. Nothing is saved until you click Save.',
   TEMPLATE: 'Download template',
   TEMPLATE_FILE: 'PO_format_template',
   SHEET_FILL: 'PO format',
@@ -31,6 +29,6 @@ export const MANUAL_PO_TEXT = {
   CANCEL: 'Cancel',
   SAVED: (n: number) => `${n} PO${n === 1 ? '' : 's'} added to PO Overview.`,
   SETTINGS_TITLE: 'PO format upload',
-  SETTINGS_SUB: 'Lets the team add raw material and hand-made POs with the PEPIMS Excel (PO Processing & Review > Manual Upload). Off = the upload is hidden; POs already added stay.',
+  SETTINGS_SUB: 'Lets the team add raw material and hand-made POs with the PEPIMS Excel (PO Overview > Upload PO). Off = the upload is hidden; POs already added stay.',
   SETTINGS_SAVED: (on: boolean) => `PO format upload is ${on ? 'on' : 'off'}.`,
 } as const

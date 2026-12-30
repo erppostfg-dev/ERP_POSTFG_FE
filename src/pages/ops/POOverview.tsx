@@ -13,6 +13,7 @@ import { Reveal } from '../../components/shell'
 import { useLiveShipments } from '../../lib/liveShipments'
 import { readPageSize } from '../../lib/pageSize'
 import { LiveDot } from '../../components/LiveDot'
+import { ManualPoUpload } from './ManualPoUpload'
 import { ShipmentDrawer } from './ShipmentDrawer'
 import { HistoryDrawer } from './ShipmentHistory'
 import { NOT_AVAILABLE_YET } from '../../constants/masters'
@@ -194,7 +195,7 @@ export default function POOverview() {
   return (
     <div className={full ? 'pf-fade-in fixed inset-0 z-50 space-y-4 overflow-auto bg-canvas p-5' : 'space-y-5'}>
       <PageTitle title="PO Overview (PEP IMS)" sub="Every PO at shipment level and SKU-line level · edit on the row, export anytime"
-        right={<div className="flex items-center gap-3"><LiveDot mode={live.mode} /><Button icon={full ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />} onClick={() => setFull(!full)}>{full ? 'Exit full screen' : 'Full screen'}</Button></div>} />
+        right={<div className="flex items-center gap-3"><LiveDot mode={live.mode} /><ManualPoUpload /><Button icon={full ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />} onClick={() => setFull(!full)}>{full ? 'Exit full screen' : 'Full screen'}</Button></div>} />
       <div className="relative grid grid-cols-2 gap-1 rounded-[var(--radius-card)] bg-alt p-1">
         {/* The white pill slides under the picked tab (trial, 2026-10-15: user keeps or undoes it). */}
         <span aria-hidden className="pf-seg-pill absolute inset-y-1 left-1 w-[calc(50%-6px)] rounded-[var(--radius)] bg-surface shadow-sm ring-1 ring-line"
