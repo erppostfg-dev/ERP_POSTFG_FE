@@ -1,5 +1,5 @@
 import { api } from './client'
-import { PO_WORKING_ENDPOINT as E } from '../constants/poWorking'
+import { PO_WORKING_ENDPOINT as E, type OpwSkuPick } from '../constants/poWorking'
 
 /* Open PO Working step 1 (2026-12-02): masters + settings (backend routes/po-working.routes.ts, API #161-171). */
 
@@ -32,7 +32,7 @@ export interface OpwBulkRow { row: number; key: string; status: 'new' | 'update'
 export interface OpwBulkResult { rows: OpwBulkRow[]; counts: Record<OpwBulkRow['status'], number> }
 
 export interface OpwSettings {
-  b2bMinShelfMonths: number; b2cReplenishDays: number; replenishDaysMwhToCwh: number; replenishDaysMarketplace: number; recallCostPerUnit: number; transferDays: number; ftlMinKg: number; dailyRunTime: string
+  b2bMinShelfMonths: number; b2cReplenishDays: number; replenishDaysMwhToCwh: number; replenishDaysMarketplace: number; recallCostPerUnit: number; holdMinSavePct?: number; holdMinSaveValue?: number; transferDays: number; ftlMinKg: number; dailyRunTime: string
   /** Step 6: option order on the same loss, comma-separated (hold,transfer,appointment_change,cancel_short). */
   tieOrderB2b: string; tieOrderB2c: string
   /** Step 7: reasons for an override, ';'-separated. */
@@ -329,6 +329,18 @@ export interface OpwGroupAnswer {
 }
 export const opwGroupAction = (body: { action: string; runId: number; uids: number[]; date?: string; remark?: string; preview?: boolean }) =>
   send<OpwGroupAnswer>(E.GROUP_ACTIONS, 'POST', body)
+/* Decide per SKU (2026-12-30, API #249-251): one dispatch per PO, no split. */
+export interface OpwSkuChoice { choice: OpwSkuPick; send: number; cancel: number; loss: number; until: string | null; from: string | null }
+export interface OpwSkuPlan {
+  sku: string; name: string; required: number; now: number; unitPrice: number; options: OpwSkuChoice[]; recommended: OpwSkuPick; saved: OpwSkuPick | null
+  /** Days the channel's own stock lasts; null = not known. */
+  cover: { days: number; drr: number; onHand: number; onWay: number } | null
+}
+export interface OpwSkuDecision { runId: number; uid: number; recommended: string | null; coverDays: number; skus: OpwSkuPlan[] }
+export interface OpwSkuActionAnswer { sku: string; choice: OpwSkuPick; preview: boolean; pos: number; send: number; cancel: number; loss: number; until: string | null; skipped: { uid: number; poNumber: string | null; why: string }[] }
+export const getOpwSkuDecision = (uid: number, signal?: AbortSignal) => api<OpwSkuDecision>(E.SKU_DECISION_PO(uid), { signal })
+export const decideOpwSkus = (body: { uid: number; runId: number; skus: { sku: string; choice: OpwSkuPick }[]; reason?: string; remark?: string }) => send<{ final: OpwFinalBrief | null }>(E.SKU_DECISIONS, 'POST', body)
+export const decideOpwOneSku = (body: { runId: number; sku: string; choice: OpwSkuPick; uids: number[]; remark?: string; preview?: boolean }) => send<OpwSkuActionAnswer>(E.SKU_DECISION_SKU, 'POST', body)
 export const acceptOpwRecommended = (runId: number, uids: number[]) =>
   send<{ saved: number; skipped: { uid: number; poNumber: string | null; why: string }[] }>(E.FINAL_ACCEPT, 'POST', { runId, uids })
 export const getOpwFinalLog = (uid: number, signal?: AbortSignal) => api<OpwFinalLog>(E.FINAL_PO(uid), { signal })

@@ -7,7 +7,7 @@ import { Button, Card, Drawer, PageTitle } from '../../components/ui'
 import { DataGrid, FilterPanel, SectionToolbar, applyFilters, exportRows, exportRowsExcel, inputCls, useSection, type FilterDef } from '../../components/kit'
 import { Reveal } from '../../components/shell'
 import { ActionBar, BarWarn, FloatingNote } from '../../components/ActionBar'
-import { type OpwGroupAction, OPW_PARTIAL as PP, OPW_TODAY as TD, OPW_PARTIAL_TEXT as PT, OPW_GROUP_TEXT as GT, OPW_BLOCKERS, OPW_CARD_TEXT as CARD, OPW_CLASS, OPW_CLASS_TEXT as CT, OPW_DATE_TEXT as DT, OPW_DEADLINE_LABEL, OPW_OUTCOME_TEXT as OT, OPW_SCOPE_TEXT as ST, OPW_SKU_PIVOT_TEXT as PV, OPW_FINAL_TEXT as F, OPW_OPTION_LABEL, OPW_PACK_TEXT as PK, OPW_PO_STATUS, OPW_PO_STATUS_TEXT as PS, OPW_PICKLIST_TEXT, OPW_PO_TEXT as T, OPW_RECO_TEXT as RT, OPW_TAG, opwOptionText } from '../../constants/poWorking'
+import { type OpwGroupAction, OPW_DECIDE, OPW_PARTIAL as PP, OPW_TODAY as TD, OPW_PARTIAL_TEXT as PT, OPW_GROUP_TEXT as GT, OPW_BLOCKERS, OPW_CARD_TEXT as CARD, OPW_CLASS, OPW_CLASS_TEXT as CT, OPW_DATE_TEXT as DT, OPW_DEADLINE_LABEL, OPW_OUTCOME_TEXT as OT, OPW_SCOPE_TEXT as ST, OPW_SKU_PIVOT_TEXT as PV, OPW_FINAL_TEXT as F, OPW_OPTION_LABEL, OPW_PACK_TEXT as PK, OPW_PO_STATUS, OPW_PO_STATUS_TEXT as PS, OPW_PICKLIST_TEXT, OPW_PO_TEXT as T, OPW_RECO_TEXT as RT, OPW_TAG, opwOptionText } from '../../constants/poWorking'
 import { PATHS, PO_WORKING_TAB_LABEL, PO_WORKING_TAB_PARAM, PO_WORKING_TABS, type PoWorkingTab } from '../../constants/pages'
 import { errorText } from '../../lib/friendlyError'
 import { finalState, OPW_KEYS, useCanEditOpw } from '../../lib/opwFinal'
@@ -17,6 +17,7 @@ import { useUrlParam } from '../../lib/urlState'
 import { AccuracyCard, ActivityLog, FinalCell, FinalFact, TakeActionModal } from './OpwFinalAction'
 import OpwCapacity from './OpwCapacity'
 import { GroupActionDialog } from './OpwGroupAction'
+import { SkuDecide } from './OpwSkuDecide'
 import OpwComplete from './OpwComplete'
 import { OpwPartial, OpwTodayBoard, type PartialBy, type PartialLook } from './OpwPartial'
 import OpwMasters from './OpwMasters'
@@ -412,6 +413,7 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
   )
 }
 
+const DECIDE_TITLE = OPW_DECIDE.TITLE
 // ---- PO drawer --------------------------------------------------------------------------------------------------------
 function PODrawer({ r, today, onClose, onAct }: { r: Row; today: string; onClose: () => void; onAct?: () => void }) {
   const dates: [string, string, string | null][] = [
@@ -447,6 +449,10 @@ function PODrawer({ r, today, onClose, onAct }: { r: Row; today: string; onClose
       {r.projectedNote && <div className="mt-3"><OpwNote tone="warn" icon={<Clock />}>{r.projectedNote}</OpwNote></div>}
       <EscalateBox r={r} />
       {(r.final?.stale || r.final?.holdPassed) && <div className="mt-3"><OpwNote tone="warn" icon={<AlertTriangle />}>{r.final.stale ? F.STALE : F.HOLD_PASSED}</OpwNote></div>}
+
+      {onAct && (
+        <section className="mt-7"><SectionTitle>{DECIDE_TITLE}</SectionTitle><SkuDecide key={r.uid} uid={r.uid} canEdit /></section>
+      )}
 
       <EnginePanel r={r} />
 
