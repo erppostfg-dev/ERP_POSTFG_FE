@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Download, FileUp } from 'lucide-react'
 import { ApiError } from '../../api/client'
-import { checkManualPos, manualPoFormat, manualPoFormatKey, saveManualPos, type ManualPoBody, type ManualPoCheck, type ManualPoFormat, type ManualPoPlan } from '../../api/manualPo'
+import { checkManualPos, manualPoFormat, manualPoFormatKey, saveManualPos, type ManualPoBody, type ManualPoCheck, type ManualPoColumn, type ManualPoFormat, type ManualPoPlan } from '../../api/manualPo'
 import { useAuth } from '../../auth/AuthContext'
 import { FloatingNote } from '../../components/ActionBar'
 import { SelectBox } from '../../components/pickers'
@@ -10,7 +10,7 @@ import { Badge, Button, Modal } from '../../components/ui'
 import { ACCESS } from '../../constants/auth'
 import { MANUAL_PO_TEXT as T } from '../../constants/manualPo'
 import { PATHS } from '../../constants/pages'
-import { downloadExcel } from '../../lib/excelExport'
+import { downloadExcel, type ExcelRule } from '../../lib/excelExport'
 import { errorText } from '../../lib/friendlyError'
 import { readManualPoFile } from '../../lib/manualPoFile'
 
@@ -34,6 +34,17 @@ export function ManualPoUpload() {
   )
 }
 
+/** Excel's own day number of a date (what a date cell holds). */
+const excelDay = (ms: number) => Math.floor(ms / 86_400_000) + 25_569
+/** The template refuses a wrong date / number as it is typed (a date typed as text too); the server checks again. */
+const templateRules = (fmt: ManualPoFormat): ExcelRule[] => fmt.columns.flatMap((c, col): ExcelRule[] => {
+  const base = { col, title: c.label, prompt: c.help }
+  if (c.key === 'poDate') return [{ ...base, type: 'whole', min: excelDay(Date.now()) - 365, max: excelDay(Date.now()) + 365, error: T.DATE_ERROR }]
+  if (c.key === 'qty') return [{ ...base, type: 'whole', min: 1, max: 10_000_000 }]
+  if (c.key === 'gmv' || c.key === 'poValue') return [{ ...base, type: 'decimal', min: 0.01, max: 1_000_000_000 }]
+  return [{ ...base, type: 'textLength', max: 255 }]
+})
+
 function UploadDialog({ fmt, onClose, onSaved }: { fmt: ManualPoFormat; onClose: () => void; onSaved: (message: string) => void }) {
   const qc = useQueryClient()
   const input = useRef<HTMLInputElement>(null)
@@ -52,7 +63,7 @@ function UploadDialog({ fmt, onClose, onSaved }: { fmt: ManualPoFormat; onClose:
     } finally { setBusy('') }
   }
   const template = () => run('template', () => downloadExcel(T.TEMPLATE_FILE, [
-    { name: T.SHEET_FILL, header: fmt.columns.map((c) => c.label), rows: [] },
+    { name: T.SHEET_FILL, header: fmt.columns.map((c) => c.label), rows: [], rules: templateRules(fmt), ruleRows: fmt.maxRows },
     { name: T.SHEET_HOW, header: ['Column', 'How to fill', 'Example'], rows: fmt.columns.map((c) => [c.label, c.help, c.example]) },
   ]))
   const pick = (f: File | undefined) => {
@@ -109,7 +120,7 @@ function UploadDialog({ fmt, onClose, onSaved }: { fmt: ManualPoFormat; onClose:
               )}
             </div>
             {pos.map((p) => (
-              <PoCard key={p.key} po={p} facility={facilities[p.key] ?? ''} options={clean ? fmt.facilities : null} onFacility={(v) => setFacilities((cur) => ({ ...cur, [p.key]: v }))} />
+              <PoCard key={p.key} po={p} columns={fmt.columns.filter((c) => LINE_COLUMNS.has(c.key))} facility={facilities[p.key] ?? ''} options={clean ? fmt.facilities : null} onFacility={(v) => setFacilities((cur) => ({ ...cur, [p.key]: v }))} />
             ))}
           </>
         )}
@@ -118,8 +129,12 @@ function UploadDialog({ fmt, onClose, onSaved }: { fmt: ManualPoFormat; onClose:
   )
 }
 
+/** The file's columns shown per line (the others are the PO's own facts), in the file's order. */
+const LINE_COLUMNS = new Set(['srNo', 'productName', 'skuCode', 'labelCode', 'qty', 'gmv', 'poValue'])
+const NUMBERS = new Set(['qty', 'gmv', 'poValue'])
+
 /** One PO of the file: its facts, warehouse, problems, then its lines. */
-function PoCard({ po, facility, options, onFacility }: { po: ManualPoPlan; facility: string; options: string[] | null; onFacility: (v: string) => void }) {
+function PoCard({ po, columns, facility, options, onFacility }: { po: ManualPoPlan; columns: ManualPoColumn[]; facility: string; options: string[] | null; onFacility: (v: string) => void }) {
   const money = (n: number) => `₹${n.toLocaleString('en-IN')}`
   const td = 'border-t border-line px-2 py-1 text-[12px]'
   return (
@@ -137,12 +152,13 @@ function PoCard({ po, facility, options, onFacility }: { po: ManualPoPlan; facil
       {po.warnings.length > 0 && <ul className="border-t border-line bg-warn-soft px-3 py-2 text-[12px] text-warn">{po.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>}
       <div className="max-h-[220px] overflow-auto">
         <table className="min-w-full">
+          <thead><tr>{columns.map((c) => <th key={c.key} className={`px-2 py-1 text-[11px] font-semibold text-ink-600 ${NUMBERS.has(c.key) ? 'text-right' : 'text-left'}`}>{c.label}</th>)}</tr></thead>
           <tbody>
             {po.lines.map((l) => (
               <tr key={l.row}>
                 <td className={`${td} text-ink-400`}>{l.srNo}</td>
-                <td className={`${td} font-mono`}>{l.skuCode}</td>
                 <td className={td}>{l.productName}</td>
+                <td className={`${td} font-mono`}>{l.skuCode}</td>
                 <td className={`${td} font-mono text-ink-600`}>{l.labelCode}</td>
                 <td className={`${td} tnum text-right`}>{l.qty.toLocaleString('en-IN')}</td>
                 <td className={`${td} tnum text-right`}>{money(l.gmv)}</td>
