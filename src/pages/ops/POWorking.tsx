@@ -450,8 +450,8 @@ function PODrawer({ r, today, onClose, onAct }: { r: Row; today: string; onClose
       <EscalateBox r={r} />
       {(r.final?.stale || r.final?.holdPassed) && <div className="mt-3"><OpwNote tone="warn" icon={<AlertTriangle />}>{r.final.stale ? F.STALE : F.HOLD_PASSED}</OpwNote></div>}
 
-      {onAct && (
-        <section className="mt-7"><SectionTitle>{DECIDE_TITLE}</SectionTitle><SkuDecide key={r.uid} uid={r.uid} canEdit /></section>
+      {!!r.engine && !NO_ACTION_TAGS.includes(r.engine.tag) && (
+        <section className="mt-7"><SectionTitle>{DECIDE_TITLE}</SectionTitle><SkuDecide key={r.uid} uid={r.uid} canEdit={!!onAct} /></section>
       )}
 
       <EnginePanel r={r} />

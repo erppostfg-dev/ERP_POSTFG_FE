@@ -646,7 +646,9 @@ export type OpwSkuPick = 'ship' | 'hold' | 'transfer' | 'cancel'
 export const OPW_DECIDE = {
   TITLE: 'Decide per SKU', SHOW: { CALL: 'call', RISK: 'risk', ALL: 'all' }, NEEDS: 'Needs a call', RISK: 'At risk', ALL: 'All SKUs',
   HEAD: (n: number, risk: number) => `${n} SKU${n === 1 ? ' needs' : 's need'} a call${risk ? ` · ${risk} running out at the channel` : ''}`,
-  COLS: ['SKU', 'Required', 'Available', 'Fill now', 'Loss', 'Inward lands', 'Action'], ACTION_OF: (sku: string) => `Action for ${sku}`, NONE: 'No SKU here.',
+  /** Rows shown before 'Show all'. */
+  FIRST: 10, SHOW_ALL: (n: number) => `Show all ${n} SKUs`,
+  COLS: [['SKU', '30%'], ['Required', '11%'], ['Available', '12%'], ['Loss', '11%'], ['Inward', '9%'], ['Action', '27%']], ACTION_OF: (sku: string) => `Action for ${sku}`, NONE: 'No SKU here.',
   SHIP_ALL: (n: string) => `Ship all ${n}`, SHIP_CANCEL: (n: string, c: string) => `Ship ${n}, cancel ${c}`, CANCEL_SHORT: (c: string) => `Cancel ${c}, none available`,
   HOLD: (d: string) => `Hold until ${d}`, TRANSFER: (w: string) => `Wait for transfer from ${w}`, CANCEL_LINE: 'Cancel this SKU',
   COVER: (d: number) => (d < 1 ? 'Channel runs out today' : `Channel runs out in ${d} d`),

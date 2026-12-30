@@ -28,6 +28,7 @@ export function SkuDecide({ uid, canEdit }: { uid: number; canEdit: boolean }) {
   const settings = useQuery({ queryKey: OPW_KEYS.SETTINGS, queryFn: ({ signal }) => getOpwSettings(signal), enabled: canEdit })
   const [changed, setChanged] = useState<Record<string, OpwSkuPick>>({})
   const [show, setShow] = useState<string>(D.SHOW.CALL)
+  const [full, setFull] = useState(false)
   const [reason, setReason] = useState('')
   const [remark, setRemark] = useState('')
   const [busy, setBusy] = useState(false)
@@ -66,22 +67,22 @@ export function SkuDecide({ uid, canEdit }: { uid: number; canEdit: boolean }) {
         <OpwSeg value={show} onChange={setShow} options={[{ key: D.SHOW.CALL, label: `${D.NEEDS} ${call.length}` }, { key: D.SHOW.RISK, label: `${D.RISK} ${risk.length}` }, { key: D.SHOW.ALL, label: `${D.ALL} ${skus.length}` }]} />
       </div>
       {!list.length ? <OpwNote icon={<CheckCircle2 />}>{D.NONE}</OpwNote> : (
-        <div className="opw-box overflow-x-auto" style={{ maxHeight: 420 }}>
-          <table className="opw-table">
-            <thead><tr>{D.COLS.map((h, i) => <th key={h} className={i > 0 && i < 5 ? 'text-right' : 'text-left'}>{h}</th>)}</tr></thead>
+        // fixed widths = always fits the panel; not a scroll box, so an open dropdown is never cut off
+        <div className="opw-box" style={{ overflow: 'visible' }}>
+          <table className="opw-table" style={{ tableLayout: 'fixed' }}>
+            <thead><tr>{D.COLS.map(([h, w], i) => <th key={h} style={{ width: w }} className={i > 0 && i < 4 ? 'text-right' : 'text-left'}>{h}</th>)}</tr></thead>
             <tbody>
-              {list.map((s) => {
+              {(full ? list : list.slice(0, D.FIRST)).map((s) => {
                 const o = pickOf(s), hold = s.options.find((x) => x.choice === 'hold')
                 return (
                   <tr key={s.sku}>
                     <td><span className="break-all font-mono text-[12px]">{s.sku}</span><span className="block text-[11.5px] text-ink-600">{s.name}</span>
                       {s.cover && atRisk(s) && <span title={D.COVER_HELP(num(s.cover.onHand), num(s.cover.onWay), num(s.cover.drr))}><Badge tone="warn">{D.COVER(s.cover.days)}</Badge></span>}</td>
                     <td className="tnum text-right">{num(s.required)}</td>
-                    <td className={`tnum text-right ${s.now < s.required ? 'font-semibold text-crit' : ''}`}>{num(s.now)}</td>
-                    <td className="tnum text-right">{Math.floor((s.now / s.required) * 100)}%</td>
+                    <td className={`tnum text-right ${s.now < s.required ? 'font-semibold text-crit' : ''}`}>{num(s.now)}<span className="block text-[11.5px] font-normal text-ink-600">{Math.floor((s.now / s.required) * 100)}%</span></td>
                     <td className={`tnum text-right font-semibold ${o.loss ? 'text-crit' : ''}`}>{inr(o.loss)}</td>
                     <td className="tnum">{day(hold?.until ?? null)}</td>
-                    <td style={{ minWidth: 210 }}>
+                    <td>
                       {canEdit && s.options.length > 1
                         ? <OpwSelect label={D.ACTION_OF(s.sku)} value={o.choice} onChange={(v) => { setSaved(''); setChanged((c) => ({ ...c, [s.sku]: v as OpwSkuPick })) }}
                           options={s.options.map((x) => ({ value: x.choice, label: `${choiceText(x, s.now)}${x.choice === s.recommended ? ` (${F.RECOMMENDED.toLowerCase()})` : ''} · ${D.LOSS} ${inr(x.loss)}` }))} />
@@ -94,6 +95,7 @@ export function SkuDecide({ uid, canEdit }: { uid: number; canEdit: boolean }) {
           </table>
         </div>
       )}
+      {!full && list.length > D.FIRST && <Button onClick={() => setFull(true)}>{D.SHOW_ALL(list.length)}</Button>}
       <div className="opw-hl-box flex flex-wrap items-center gap-x-5 gap-y-1 rounded-[var(--radius-card)] px-3.5 py-2.5 text-[12.5px]">
         <b>{D.IF}</b><span className="tnum">{D.SEND} <b>{num(send)}</b></span><span className="tnum">{D.CANCEL} <b>{num(cancel)}</b></span><span className="tnum">{D.LOSS_CAP} <b className={loss ? 'text-crit' : ''}>{inr(loss)}</b></span>
         {waits && <span className="tnum">{until ? D.WAITS(day(until)) : D.WAITS_TRANSFER}</span>}
@@ -110,7 +112,7 @@ export function SkuDecide({ uid, canEdit }: { uid: number; canEdit: boolean }) {
         {error && <OpwNote tone="crit" icon={<AlertTriangle />}>{error}</OpwNote>}
         {saved && <OpwNote tone="ok" icon={<CheckCircle2 />}>{saved}</OpwNote>}
         <div className="flex flex-wrap justify-end gap-2">
-          {override && Object.keys(changed).length > 0 && <Button disabled={busy} onClick={() => setChanged(Object.fromEntries(skus.map((s) => [s.sku, s.recommended])))}>{D.RESET}</Button>}
+          {picks.some((p) => p.o.choice !== p.s.recommended) && <Button disabled={busy} onClick={() => setChanged(Object.fromEntries(skus.map((s) => [s.sku, s.recommended])))}>{D.RESET}</Button>}
           <Button variant="primary" disabled={busy || send <= 0 || (override && (!reason || !remark.trim()))} onClick={() => void save()}>{busy ? F.SAVING : D.APPROVE(Math.max(1, call.length))}</Button>
         </div>
       </>}
