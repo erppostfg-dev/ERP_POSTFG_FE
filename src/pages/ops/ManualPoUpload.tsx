@@ -63,7 +63,7 @@ function UploadDialog({ fmt, onClose, onSaved }: { fmt: ManualPoFormat; onClose:
     } finally { setBusy('') }
   }
   const template = () => run('template', () => downloadExcel(T.TEMPLATE_FILE, [
-    { name: T.SHEET_FILL, header: fmt.columns.map((c) => c.label), rows: [], rules: templateRules(fmt), ruleRows: fmt.maxRows },
+    { name: T.SHEET_FILL, header: fmt.columns.map((c) => c.label), rows: [], rules: templateRules(fmt), ruleRows: fmt.maxRows, dateCols: fmt.columns.flatMap((c, i) => (c.key === 'poDate' ? [i] : [])) },
     { name: T.SHEET_HOW, header: ['Column', 'How to fill', 'Example'], rows: fmt.columns.map((c) => [c.label, c.help, c.example]) },
   ]))
   const pick = (f: File | undefined) => {
