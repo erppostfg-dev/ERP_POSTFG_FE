@@ -17,7 +17,6 @@ import {
 } from '../../constants/manualUpload'
 import { istDateTime } from '../../lib/time'
 import { errorText } from '../../lib/friendlyError'
-import { ManualPoUpload } from './ManualPoUpload'
 
 /*
  * Manual Upload (user, 2026-10-22): channel + one drop zone + Upload (the files are stored and copied to S3, nothing
@@ -221,8 +220,6 @@ export function ManualUpload({ canEdit, liveTick }: { canEdit: boolean; liveTick
       ) : (
         <div className="rounded-[var(--radius)] bg-alt px-3 py-2 text-[12.5px] text-ink-600">{T.VIEW_ONLY}</div>
       )}
-
-      <ManualPoUpload canEdit={canEdit} />
 
       {/* Queue */}
       <div className="overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface">

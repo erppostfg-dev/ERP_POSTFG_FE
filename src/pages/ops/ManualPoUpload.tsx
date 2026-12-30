@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, FileUp } from 'lucide-react'
+import { AlertTriangle, Download, FileUp } from 'lucide-react'
 import { ApiError } from '../../api/client'
 import { checkManualPos, manualPoFormat, manualPoFormatKey, saveManualPos, type ManualPoBody, type ManualPoCheck, type ManualPoFormat, type ManualPoPlan } from '../../api/manualPo'
 import { useAuth } from '../../auth/AuthContext'
+import { FloatingNote } from '../../components/ActionBar'
 import { SelectBox } from '../../components/pickers'
 import { Badge, Button, Modal } from '../../components/ui'
 import { ACCESS } from '../../constants/auth'
@@ -14,32 +15,22 @@ import { errorText } from '../../lib/friendlyError'
 import { readManualPoFile } from '../../lib/manualPoFile'
 
 /*
- * Manual Upload > PO format (2026-12-30): raw material and hand-made POs with the Excel the team uses in PEPIMS. The browser
+ * PO Overview > Upload PO (2026-12-30): raw material and hand-made POs with the Excel the team uses in PEPIMS. The browser
  * reads the file, the server checks every row (nothing saved), the person picks each PO's warehouse (the file has none)
- * and saves: all POs or none. Hidden when the admin switch is off.
+ * and saves: all POs or none. Only for people who can edit PO Overview; hidden when the admin switch is off.
  */
-export function ManualPoUpload({ canEdit }: { canEdit: boolean }) {
-  const overview = useAuth().accessFor(PATHS.PO_OVERVIEW) === ACCESS.EDITOR
-  const fmt = useQuery({ queryKey: manualPoFormatKey, queryFn: ({ signal }) => manualPoFormat(signal) })
+export function ManualPoUpload() {
+  const canEdit = useAuth().accessFor(PATHS.PO_OVERVIEW) === ACCESS.EDITOR
+  const fmt = useQuery({ queryKey: manualPoFormatKey, queryFn: ({ signal }) => manualPoFormat(signal), enabled: canEdit })
   const [open, setOpen] = useState(false)
   const [saved, setSaved] = useState('')
   if (!canEdit || !fmt.data?.enabled) return null
   return (
-    <div className="rounded-[var(--radius-card)] border border-line bg-surface p-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <FileSpreadsheet className="size-5 shrink-0 text-primary" />
-        <div className="min-w-[240px] flex-1">
-          <div className="text-[13.5px] font-semibold text-ink-900">{T.TITLE}</div>
-          <p className="text-[12px] text-ink-600">{overview ? T.SUB : T.NEED_OVERVIEW}</p>
-        </div>
-        <button type="button" disabled={!overview} onClick={() => { setSaved(''); setOpen(true) }}
-          className="pf-press inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-primary/40 px-4 text-[13px] font-semibold text-primary hover:bg-primary-soft disabled:cursor-not-allowed disabled:opacity-50">
-          <FileUp className="size-4" />{T.OPEN}
-        </button>
-      </div>
-      {saved && <div className="pf-tab-in mt-3 flex items-center gap-2 rounded-[var(--radius)] bg-ok-soft px-3 py-2 text-[12.5px] text-ok"><CheckCircle2 className="size-4" />{saved}</div>}
+    <>
+      <FloatingNote text={saved} onClose={() => setSaved('')} />
+      <Button variant="primary" icon={<FileUp className="size-4" />} onClick={() => { setSaved(''); setOpen(true) }}>{T.OPEN}</Button>
       {open && <UploadDialog fmt={fmt.data} onClose={() => setOpen(false)} onSaved={(m) => { setSaved(m); setOpen(false) }} />}
-    </div>
+    </>
   )
 }
 
@@ -80,7 +71,8 @@ function UploadDialog({ fmt, onClose, onSaved }: { fmt: ManualPoFormat; onClose:
   const save = () => run('save', async () => {
     if (!file) return
     const r = await saveManualPos({ ...file, facilities })
-    void qc.invalidateQueries({ queryKey: ['po-overview'] })
+    // both lists and the filter choices show the new POs at once
+    void qc.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith('po-overview') })
     onSaved(T.SAVED(r.pos.length))
   })
 
