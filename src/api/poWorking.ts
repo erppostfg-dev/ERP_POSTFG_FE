@@ -253,7 +253,9 @@ export interface OpwTransferRow {
   /** 2026-12-28: what covers it already (D2C transfer code or #request), and whether both warehouses are in one city. */
   coveredBy: string | null; sameCity: boolean
 }
-export interface OpwTransfers { today: string; run: { id: number; runDay: string | null; dataDay: string } | null; rows: OpwTransferRow[]; lanes: number }
+export interface OpwTransfers { today: string; run: { id: number; runDay: string | null; dataDay: string } | null; rows: OpwTransferRow[]; lanes: number
+  /** mayAsk = the warehouse team (View is enough); direct = no approval needed (Planning / an approver). */
+  mayAsk: boolean; direct: boolean }
 /** Rollout item 7: manufacturer requests (own table; the engine counts a 'requested' one as stock coming). */
 export interface OpwMfgRequest {
   id: number; warehouse: string; sku: string; productName?: string | null; qty: number; neededBy: string; manufacturer: string | null; poUids: number[]; note: string | null
@@ -322,6 +324,8 @@ export interface OpwGroupAnswer {
   action: string; preview: boolean; pos: number; units: number; rows: number; already: number; cancelUnits: number; loss: number; emails: boolean
   skipped: { uid: number; poNumber: string | null; why: string }[]
   transfers: { from: string; to: string; sameCity: boolean; sku: string; productName: string | null; qty: number; pos: number; saves: number }[]
+  /** transfer: drafts at once, else a request on Approvals. */
+  direct: boolean
   /** hold: the latest day a PO is held to. */
   holdTo: string | null
   lanes: { from: string; to: string; sameCity: boolean; units: number }[]

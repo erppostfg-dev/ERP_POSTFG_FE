@@ -18,13 +18,13 @@ import { OpwLoading, OpwNote } from './OpwUi'
 const inr = (v: number) => (v >= 1e5 ? `₹${(v / 1e5).toFixed(2)} L` : `₹${Math.round(v).toLocaleString('en-IN')}`)
 
 /** Raise transfers (PM design P3): same city and other city apart, with what each saves. */
-function Transfers({ list }: { list: OpwGroupAnswer['transfers'] }) {
+function Transfers({ list, direct }: { list: OpwGroupAnswer['transfers']; direct: boolean }) {
   return [true, false].map((same) => {
     const rows = list.filter((t) => t.sameCity === same)
     return rows.length > 0 && (
       <section key={String(same)} className="opw-box" style={{ maxHeight: 260 }}>
-        <div className={`flex flex-wrap justify-between gap-2 px-3 py-2 text-[12.5px] ${same ? 'opw-row-ok' : 'opw-row-warn'}`}>
-          <b>{same ? T.SAME_CITY : T.OTHER_CITY}</b><span className="tnum">{T.TOTAL(rows.length, inr(rows.reduce((x, r) => x + r.saves, 0)))}</span>
+        <div className={`flex flex-wrap justify-between gap-2 px-3 py-2 text-[12.5px] ${direct ? 'opw-row-ok' : 'opw-row-warn'}`}>
+          <b>{same ? T.SAME_CITY : T.OTHER_CITY}: {direct ? T.NOW : T.APPROVAL_FIRST}</b><span className="tnum">{T.TOTAL(rows.length, inr(rows.reduce((x, r) => x + r.saves, 0)))}</span>
         </div>
         <table className="opw-table">
           <thead><tr>{T.COLS.map((h, i) => <th key={h} className={i > 1 ? 'text-right' : 'text-left'}>{h}</th>)}</tr></thead>
@@ -95,7 +95,7 @@ export function GroupActionDialog({ action, label, uids, runId, today, onClose }
         ) : plan.error ? <OpwNote tone="crit" icon={<AlertTriangle />}>{errorText(plan.error)}</OpwNote> : !plan.data ? <OpwLoading rows={3} /> : (
           <>
             <Lines a={plan.data} />
-            <Transfers list={plan.data.transfers} />
+            <Transfers list={plan.data.transfers} direct={plan.data.direct} />
             {nothing ? <OpwNote>{T.NOTHING}</OpwNote> : <>
               <p className="text-[12.5px] text-ink-600">{T.NOTE[action]}</p>
               {action === 'copt' && (
