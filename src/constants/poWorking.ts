@@ -37,6 +37,9 @@ export const PO_WORKING_ENDPOINT = {
   FINAL_ACTIONS: `${BASE}/final-actions`,
   FINAL_ACCEPT: `${BASE}/final-actions/accept`,
   GROUP_ACTIONS: `${BASE}/group-actions`,
+  SKU_DECISION_PO: (uid: number) => `${BASE}/sku-decisions/pos/${uid}`,
+  SKU_DECISIONS: `${BASE}/sku-decisions`,
+  SKU_DECISION_SKU: `${BASE}/sku-decisions/sku`,
   FINAL_PO: (uid: number) => `${BASE}/final-actions/pos/${uid}`,
   FINAL_ACCURACY: `${BASE}/final-actions/accuracy`,
   CAPACITY: `${BASE}/capacity`,
@@ -636,7 +639,29 @@ export const OPW_PARTIAL_TEXT = {
   EMPTY_SUB: 'Every PO here has full stock, or is due later than 7 days from today.',
   SKU_NOTE: 'Available / required counts only the POs short of that SKU. "Spare" is stock beyond what that warehouse needs for its own open POs.',
   PER_PO: (n: number) => `${n.toLocaleString('en-IN')} POs (appointment, packing capacity) are decided per PO: see PO view.`,
-  SKU_ACTIONS: 'Actions are taken in PO view for now.',
+  SKU_ACTIONS: 'An SKU action applies to every PO listed under that SKU.',
+} as const
+/** Decide per SKU (PM design P2, 2026-12-30). No split: a PO goes to the channel once and is closed (user). */
+export type OpwSkuPick = 'ship' | 'hold' | 'transfer' | 'cancel'
+export const OPW_DECIDE = {
+  TITLE: 'Decide per SKU', SHOW: { CALL: 'call', RISK: 'risk', ALL: 'all' }, NEEDS: 'Needs a call', RISK: 'At risk', ALL: 'All SKUs',
+  HEAD: (n: number, risk: number) => `${n} SKU${n === 1 ? ' needs' : 's need'} a call${risk ? ` · ${risk} running out at the channel` : ''}`,
+  COLS: ['SKU', 'Required', 'Available', 'Fill now', 'Loss', 'Inward lands', 'Action'], ACTION_OF: (sku: string) => `Action for ${sku}`, NONE: 'No SKU here.',
+  SHIP_ALL: (n: string) => `Ship all ${n}`, SHIP_CANCEL: (n: string, c: string) => `Ship ${n}, cancel ${c}`, CANCEL_SHORT: (c: string) => `Cancel ${c}, none available`,
+  HOLD: (d: string) => `Hold until ${d}`, TRANSFER: (w: string) => `Wait for transfer from ${w}`, CANCEL_LINE: 'Cancel this SKU',
+  COVER: (d: number) => (d < 1 ? 'Channel runs out today' : `Channel runs out in ${d} d`),
+  COVER_HELP: (hand: string, way: string, drr: string) => `The channel has ${hand} units and ${way} on the way, and sells about ${drr} a day (last 7 days). A label only.`,
+  IF: 'If approved', SEND: 'Send', CANCEL: 'Cancel', LOSS: 'loss', LOSS_CAP: 'Loss', WAITS: (d: string) => `The whole PO waits until ${d}`, WAITS_TRANSFER: 'The whole PO waits for the transfer',
+  ONCE: 'The PO goes to the channel once, with what we can send, and is then closed. If one SKU waits, the whole PO waits. This is a record only: nothing changes in Uniware.',
+  WHY: 'Not the recommendation: give a reason and a remark', RESET: 'Back to recommended', APPROVE: (n: number) => `Approve ${n} SKU action${n === 1 ? '' : 's'}`, SAVED: (t: string) => `Saved. Final action: ${t}`,
+  SKU_LABEL: { ship: 'Ship what we have, cancel the rest', hold: 'Hold for inward', transfer: 'Wait for the transfer', cancel: 'Cancel this SKU' } as Record<OpwSkuPick, string>,
+  /** Buttons per cause of the SKU view. */
+  SKU_BUTTONS: { no_inward: ['ship', 'cancel'], inward_late: ['ship', 'cancel'], inward_in_time: ['hold', 'ship'], other_warehouse: ['transfer', 'ship'] } as Record<string, OpwSkuPick[]>,
+  SKU_SUB: (sku: string, n: number) => `${sku} · ${n.toLocaleString('en-IN')} PO${n === 1 ? '' : 's'}`,
+  SKU_NOTE: 'The other SKUs of these POs keep their own decision, or the recommendation. This is a record only: nothing changes in Uniware.',
+  EFFECT: (pos: string, send: string, cancel: string, loss: string) => `${pos} POs: send ${send} units of this SKU, cancel ${cancel} (loss ${loss})`,
+  LEFT_OUT: (n: number, why: string) => `${n.toLocaleString('en-IN')} PO${n === 1 ? '' : 's'} left out: ${why}`, CONFIRM: (n: number) => `Save for ${n.toLocaleString('en-IN')} PO${n === 1 ? '' : 's'}`,
+  DONE: 'Saved.', CLOSE: 'Close', BACK: 'Cancel',
 } as const
 /** Working Date: Today as a board by PO status (PM design W1b, 2026-12-29); the table stays the default. */
 export const OPW_TODAY = {

@@ -4,9 +4,10 @@ import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, ChevronDown, ChevronRight, Info, PackageCheck } from 'lucide-react'
 import { getOpwEnginePo, listOpwPartialLines, type OpwOpenPo } from '../../api/poWorking'
 import { Button } from '../../components/ui'
-import { OPW_BLOCKERS, OPW_CARD_TEXT as CARD, OPW_GROUP_TEXT as GT, OPW_PARTIAL as P, OPW_PARTIAL_TEXT as T, OPW_PO_STATUS, OPW_TODAY as TD, type OpwGroupAction } from '../../constants/poWorking'
+import { OPW_BLOCKERS, OPW_DECIDE as DC, type OpwSkuPick, OPW_CARD_TEXT as CARD, OPW_GROUP_TEXT as GT, OPW_PARTIAL as P, OPW_PARTIAL_TEXT as T, OPW_PO_STATUS, OPW_TODAY as TD, type OpwGroupAction } from '../../constants/poWorking'
 import { errorText } from '../../lib/friendlyError'
 import { skuRows, transferRoutes, type SkuGroupRow, type TransferRoute } from '../../lib/opwPartial'
+import { SkuActionDialog } from './OpwSkuDecide'
 import { OpwBadge as Badge, OpwEmpty, OpwLoading, OpwNote } from './OpwUi'
 
 /*
@@ -35,6 +36,7 @@ export function OpwPartial<R extends PartialRow>({ groups, by, look, runId, canE
   const lines = useQuery({ queryKey: ['po-working', 'partial-lines', runId], queryFn: ({ signal }) => listOpwPartialLines(signal), enabled: !!runId })
   const board = look === P.LOOK.BOARD
   const skus = useMemo(() => (lines.data ? skuRows(lines.data, groups.flatMap((g) => g.list.map((r) => ({ uid: r.uid, blocker: g.key })))) : []), [lines.data, groups])
+  const [act, setAct] = useState<{ s: SkuGroupRow; choice: OpwSkuPick } | null>(null)
   if (!groups.length) return <OpwEmpty icon={<PackageCheck className="size-5" />} title={T.EMPTY} sub={T.EMPTY_SUB} />
 
   if (by === P.BY.PO) {
@@ -65,18 +67,22 @@ export function OpwPartial<R extends PartialRow>({ groups, by, look, runId, canE
   const perPo = groups.filter((g) => P.PO_ONLY.includes(g.key)).reduce((a, g) => a + g.list.length, 0)
   const sections = Object.entries(OPW_BLOCKERS).map(([key, b]) => { const list = skus.filter((s) => s.cause === key); return { key, ...b, list, value: list.reduce((a, s) => a + s.value, 0) } })
     .filter((s) => s.list.length).sort((a, b) => b.value - a.value)
+  const skuButtons = (s: SkuGroupRow) => canEdit && !!runId && (
+    <span className="flex flex-wrap gap-1.5">{(DC.SKU_BUTTONS[s.cause] ?? []).map((c) => <Button key={c} onClick={() => setAct({ s, choice: c })}>{DC.SKU_LABEL[c]}</Button>)}</span>
+  )
   return (
     <div className="space-y-3">
+      {act && !!runId && <SkuActionDialog sku={act.s.sku} choice={act.choice} uids={act.s.pos.map((p) => p.uid)} runId={runId} onClose={() => setAct(null)} />}
       {!sections.length ? <OpwEmpty icon={<PackageCheck className="size-5" />} title={T.EMPTY} sub={T.EMPTY_SUB} />
         : board ? (
           <Board>
             {sections.map((s) => (
               <Column key={s.key} title={s.label} help={s.help} count={T.SKUS(s.list.length)} side={CARD.AT_RISK(inr(s.value))}>
-                <Cards items={s.list} id={(x) => x.sku} render={(x) => <SkuCard s={x} />} />
+                <Cards items={s.list} id={(x) => x.sku} render={(x) => <SkuCard s={x} actions={skuButtons(x)} />} />
               </Column>
             ))}
           </Board>
-        ) : <SkuList sections={sections} poOf={poOf} onOpen={onOpen} />}
+        ) : <SkuList sections={sections} poOf={poOf} onOpen={onOpen} buttons={skuButtons} />}
       <OpwNote icon={<Info />}>{T.SKU_NOTE} {perPo > 0 && T.PER_PO(perPo)} {T.SKU_ACTIONS}</OpwNote>
     </div>
   )
@@ -142,12 +148,13 @@ const Warehouses = ({ s }: { s: SkuGroupRow }) => (
   </span>
 )
 
-const SkuCard = ({ s }: { s: SkuGroupRow }) => (
+const SkuCard = ({ s, actions }: { s: SkuGroupRow; actions: ReactNode }) => (
   <div className="opw-card">
     <span className="flex items-start justify-between gap-2"><Mono>{s.sku}</Mono><span className="tnum shrink-0 font-semibold">{inr(s.value)}</span></span>
     <span className="flex items-start justify-between gap-2"><span className="text-ink-600">{s.name}</span><span className="tnum shrink-0 text-crit">{num(s.short)} short</span></span>
     <span className="block">{nextText(s)} · {CARD.POS(s.pos.length)}</span>
     <Warehouses s={s} />
+    {actions}
   </div>
 )
 
@@ -296,7 +303,7 @@ function PoLines({ uid, onOpen }: { uid: number; onOpen: () => void }) {
   )
 }
 
-function SkuList<R extends PartialRow>({ sections, poOf, onOpen }: { sections: { key: string; label: string; help: string; list: SkuGroupRow[]; value: number }[]; poOf: Map<number, R>; onOpen: (r: R) => void }) {
+function SkuList<R extends PartialRow>({ sections, poOf, onOpen, buttons }: { buttons: (s: SkuGroupRow) => ReactNode; sections: { key: string; label: string; help: string; list: SkuGroupRow[]; value: number }[]; poOf: Map<number, R>; onOpen: (r: R) => void }) {
   const { open, flip, bar } = useOpenSet(sections.map((s) => s.key), sections.slice(0, 1).map((s) => s.key))
   return (
     <div className="space-y-3">
@@ -306,7 +313,7 @@ function SkuList<R extends PartialRow>({ sections, poOf, onOpen }: { sections: {
           <Rows items={s.list} id={(x) => x.sku}
             head={[['SKU'], [T.SHORT, true], [T.VALUE, true], [T.NEXT], [T.AVAIL_REQ], ['POs', true]]}
             cells={(x) => [<span key="s"><Mono>{x.sku}</Mono><span className="block text-[12px] text-ink-600">{x.name}</span></span>, <b key="q" className="text-crit">{num(x.short)}</b>, <b key="v">{inr(x.value)}</b>, nextText(x), <Warehouses key="w" s={x} />, num(x.pos.length)]}
-            detail={(x) => <SkuPos s={x} poOf={poOf} onOpen={onOpen} />} />
+            detail={(x) => <div className="space-y-2">{buttons(x)}<SkuPos s={x} poOf={poOf} onOpen={onOpen} /></div>} />
         </GroupBox>
       ))}
     </div>
