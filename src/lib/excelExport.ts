@@ -18,6 +18,8 @@ export interface ExcelSheet {
    */
   rules?: ExcelRule[]
   ruleRows?: number
+  /** Empty cells of these columns show a typed date as 2026-12-29, whatever the computer's own order (rows as ruleRows). */
+  dateCols?: number[]
 }
 
 export interface ExcelRule {
@@ -75,6 +77,11 @@ export const downloadExcel = async (fileName: string, sheets: ExcelSheet[]) => {
     const ws = XLSX.utils.aoa_to_sheet([s.header, ...s.rows])
     // Column widths from the longest value, so the file opens readable.
     ws['!cols'] = s.header.map((h, i) => ({ wch: Math.min(60, Math.max(h.length, ...s.rows.map((r) => String(r[i] ?? '').length)) + 2) }))
+    for (const col of s.dateCols ?? []) {
+      const last = Math.max(s.rows.length, s.ruleRows ?? 0)
+      for (let r = s.rows.length + 1; r <= last; r++) ws[XLSX.utils.encode_cell({ r, c: col })] = { t: 'z', z: 'yyyy-mm-dd' }
+      ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: last, c: s.header.length - 1 } })
+    }
     XLSX.utils.book_append_sheet(book, ws, sheetName(s.name, used))
   }
   const name = `${fileName.replace(/[\\/:*?"<>|]+/g, ' ').trim()}.xlsx`
