@@ -10,7 +10,7 @@ import { errorText } from '../lib/friendlyError'
 import { istDateTime } from '../lib/time'
 
 /*
- * Approvals > Transfers (2026-12-28, POSTFG-64): stock transfers between two cities asked for in Open PO Working >
+ * Approvals > Transfers (2026-12-28, POSTFG-64): stock transfers asked for in Open PO Working >
  * Transfers. Approve = the D2C internal transfer DRAFT is made (nothing goes to Uniware yet); the server says who may.
  */
 

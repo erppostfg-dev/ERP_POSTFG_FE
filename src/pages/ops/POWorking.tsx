@@ -7,7 +7,7 @@ import { Button, Card, Drawer, PageTitle } from '../../components/ui'
 import { DataGrid, FilterPanel, SectionToolbar, applyFilters, exportRows, exportRowsExcel, inputCls, useSection, type FilterDef } from '../../components/kit'
 import { Reveal } from '../../components/shell'
 import { ActionBar, BarWarn, FloatingNote } from '../../components/ActionBar'
-import { type OpwGroupAction, OPW_GROUP_TEXT as GT, OPW_BLOCKERS, OPW_CARD_TEXT as CARD, OPW_CLASS, OPW_CLASS_TEXT as CT, OPW_DATE_TEXT as DT, OPW_DEADLINE_LABEL, OPW_OUTCOME_TEXT as OT, OPW_SCOPE_TEXT as ST, OPW_SKU_PIVOT_TEXT as PV, OPW_FINAL_TEXT as F, OPW_OPTION_LABEL, OPW_PACK_TEXT as PK, OPW_PO_STATUS, OPW_PO_STATUS_TEXT as PS, OPW_PICKLIST_TEXT, OPW_PO_TEXT as T, OPW_RECO_TEXT as RT, OPW_TAG, opwOptionText } from '../../constants/poWorking'
+import { type OpwGroupAction, OPW_DECIDE, OPW_PARTIAL as PP, OPW_TODAY as TD, OPW_PARTIAL_TEXT as PT, OPW_GROUP_TEXT as GT, OPW_BLOCKERS, OPW_CARD_TEXT as CARD, OPW_CLASS, OPW_CLASS_TEXT as CT, OPW_DATE_TEXT as DT, OPW_DEADLINE_LABEL, OPW_OUTCOME_TEXT as OT, OPW_SCOPE_TEXT as ST, OPW_SKU_PIVOT_TEXT as PV, OPW_FINAL_TEXT as F, OPW_OPTION_LABEL, OPW_PACK_TEXT as PK, OPW_PO_STATUS, OPW_PO_STATUS_TEXT as PS, OPW_PICKLIST_TEXT, OPW_PO_TEXT as T, OPW_RECO_TEXT as RT, OPW_TAG, opwOptionText } from '../../constants/poWorking'
 import { PATHS, PO_WORKING_TAB_LABEL, PO_WORKING_TAB_PARAM, PO_WORKING_TABS, type PoWorkingTab } from '../../constants/pages'
 import { errorText } from '../../lib/friendlyError'
 import { finalState, OPW_KEYS, useCanEditOpw } from '../../lib/opwFinal'
@@ -17,7 +17,9 @@ import { useUrlParam } from '../../lib/urlState'
 import { AccuracyCard, ActivityLog, FinalCell, FinalFact, TakeActionModal } from './OpwFinalAction'
 import OpwCapacity from './OpwCapacity'
 import { GroupActionDialog } from './OpwGroupAction'
+import { SkuDecide } from './OpwSkuDecide'
 import OpwComplete from './OpwComplete'
+import { OpwPartial, OpwTodayBoard, type PartialBy, type PartialLook } from './OpwPartial'
 import OpwMasters from './OpwMasters'
 import { PackagesPanel, PoStatusCell, ShipmentCell } from './OpwPackages'
 import OpwSkuShort from './OpwSkuShort'
@@ -25,7 +27,7 @@ import OpwTransfers from './OpwTransfers'
 import OpwPlanning from './OpwPlanning'
 import OpwStock from './OpwStock'
 import { PicklistDialog } from './OpwPicklist'
-import { OpwAttention, OpwBadge as Badge, OpwChipRow, OpwEmpty, OpwHeading, OpwHelp, OpwLoading, OpwNote, OpwSummary, OpwFade, OpwTabs, type OpwTone } from './OpwUi'
+import { OpwAttention, OpwBadge as Badge, OpwChipRow, OpwEmpty, OpwHeading, OpwHelp, OpwLoading, OpwNote, OpwSummary, OpwFade, OpwSeg, OpwTabs, type OpwTone } from './OpwUi'
 
 /** Days from the stock's data day to today (both YYYY-MM-DD). */
 const stockAgeDays = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
@@ -121,7 +123,11 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
   const [picking, setPicking] = useState<number[] | null>(null)
   const [grouping, setGrouping] = useState<{ action: OpwGroupAction; label: string; uids: number[] } | null>(null)
   const [bulkBusy, setBulkBusy] = useState(false)
+  // PM design 2026-12-29: Partial POs by PO or by SKU, as a board, a list or the full table (kept in the address)
+  const [by, setBy] = useUrlParam<PartialBy>(PATHS.PO_WORKING, PP.PARAM.BY, (v) => (Object.values(PP.BY) as string[]).includes(v), PP.BY.PO)
+  const [look, setLook] = useUrlParam<PartialLook>(PATHS.PO_WORKING, PP.PARAM.LOOK, (v) => (Object.values(PP.LOOK) as string[]).includes(v), PP.LOOK.BOARD)
   const [bulkNote, setBulkNote] = useState('')
+  const [todayLook, setTodayLook] = useUrlParam<'table' | 'board'>(PATHS.PO_WORKING, TD.PARAM, (v) => (Object.values(TD.LOOK) as string[]).includes(v), TD.LOOK.TABLE)
   const mothers = data.warehouses.filter((w) => w.isMother && w.code).map((w) => w.code)
   const canAct = (r: Row) => canEdit && !!data.engineRunId && !!r.engine && !NO_ACTION_TAGS.includes(r.engine.tag)
   const acceptTicked = async () => {
@@ -245,6 +251,11 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
   const groups = [...Object.entries(OPW_BLOCKERS).map(([key, b]) => ({ key, ...b })), { key: 'unknown', label: CARD.UNKNOWN, help: CARD.OLD_RUN, actions: null }]
     .map((b) => { const list = partialRows.filter((r) => r.blockText === b.label); return { ...b, list, loss: list.reduce((a, r) => a + (r.oLossPo ?? 0), 0) } })
     .filter((g) => g.list.length).sort((a, b) => b.loss - a.loss)
+  // the board and the list group exactly the POs the table would show (warehouse, channel, search, every filter)
+  const partialView = partialOn && look !== PP.LOOK.TABLE
+  const shownGroups = useMemo(() => [...Object.entries(OPW_BLOCKERS).map(([key, b]) => ({ key, ...b })), { key: 'unknown', label: CARD.UNKNOWN, help: CARD.OLD_RUN, actions: null }]
+    .map((b) => { const list = partialView ? f.filter((r) => r.blockText === b.label) : []; return { ...b, list, loss: list.reduce((a, r) => a + (r.oLossPo ?? 0), 0) } })
+    .filter((g) => g.list.length).sort((a, b) => b.loss - a.loss), [f, partialView])
   const working = f.filter((r) => WORKING_STATUSES.includes(r.status)).length
   const ran = f.some((r) => r.engine)
   const ready = f.filter((r) => r.engine?.tag === 'ready')
@@ -284,14 +295,13 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
         { key: 'critical', tone: 'crit', icon: <AlertTriangle />, value: num(criticalRows.length), count: criticalRows.length, label: CARD.CRITICAL, hint: CARD.CRITICAL_HINT, onClick: () => toggle(CRITICAL), active: isOn(CRITICAL) },
         { key: 'loss', tone: ran ? 'crit' : 'neutral', icon: <IndianRupee />, label: OT.HELP.LOSS_CARD, ...(ran ? { value: inrShort(lossSum), count: lossSum > 0 ? 1 : 0, hint: OT.HELP.LOSS_CARD_HINT(num(lossPos), inrShort(lossAfter)) } : notRun) },
       ]} />
-      {partialOn && groups.length > 0 && (
+      {partialOn && look === PP.LOOK.TABLE && groups.length > 0 && (
         <section className="opw-box opw-list text-[12.5px]" aria-label={CARD.GROUPS}>
           <div className="flex items-center justify-between px-3 py-2 font-semibold"><span>{CARD.GROUPS}</span>
             {!isOn(PARTIAL) && <Button onClick={() => sec.setFilters({ ...sec.filters, ...PARTIAL })}>{CARD.GROUP_ALL}</Button>}
           </div>
           {groups.map((g) => {
             const only = picked.length === 1 && picked[0] === g.label
-            const select = () => { sec.setFilters({ ...sec.filters, workingDateTo: until, blockText: [g.label] }); setTicked(new Set(g.list.map((r) => String(r.uid)))) }
             return (
               <div key={g.key} className={`flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2.5 ${only ? 'opw-hl' : ''}`}>
                 <button type="button" className="min-w-0 flex-1 text-left" aria-pressed={only} onClick={() => sec.setFilters({ ...sec.filters, blockText: only ? PARTIAL_TEXTS : [g.label] })}>
@@ -299,7 +309,6 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
                 </button>
                 <span className="tnum">{CARD.POS(g.list.length)}</span>
                 <span className="tnum w-32 text-right font-semibold text-crit">{CARD.AT_RISK(inrShort(g.loss))}</span>
-                {canEdit && g.actions?.length === 0 && <Button onClick={select}>{GT.SELECT}</Button>}
                 {canEdit && !!data.engineRunId && g.actions?.map((a) => <Button key={a} onClick={() => setGrouping({ action: a, label: g.label, uids: g.list.map((r) => r.uid) })}>{GT.LABEL[a]}</Button>)}
               </div>
             )
@@ -345,7 +354,22 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
 
       {grouping && !!data.engineRunId && <GroupActionDialog {...grouping} runId={data.engineRunId} today={today} onClose={() => setGrouping(null)} />}
       {picking && <PicklistDialog uids={picking} onClose={() => setPicking(null)} onDone={() => setTicked(new Set())} />}
-      {all.length === 0 ? <OpwEmpty icon={<Inbox className="size-5" />} title={T.EMPTY_TITLE} sub={T.EMPTY_SUB} /> : (
+      {partialOn && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {partialView && <OpwSeg value={by} onChange={setBy} options={[{ key: PP.BY.PO, label: PT.PO }, { key: PP.BY.SKU, label: PT.SKU }]} />}
+          <OpwSeg value={look} onChange={setLook} options={[{ key: PP.LOOK.BOARD, label: PT.BOARD }, { key: PP.LOOK.LIST, label: PT.LIST }, { key: PP.LOOK.TABLE, label: PT.TABLE }]} />
+        </div>
+      )}
+      {isOn(TODAY) && (
+        <div className="flex justify-end"><OpwSeg value={todayLook} onChange={setTodayLook} options={[{ key: TD.LOOK.TABLE, label: PT.TABLE }, { key: TD.LOOK.BOARD, label: PT.BOARD }]} /></div>
+      )}
+      {isOn(TODAY) && todayLook === TD.LOOK.BOARD ? (
+        <OpwTodayBoard<Row> rows={f} ticked={ticked} onOpen={setSel}
+          onTick={canEdit && data.engineRunId ? (uid) => setTicked((t) => { const n = new Set(t); if (!n.delete(uid)) n.add(uid); return n }) : undefined} />
+      ) : partialView ? (
+        <OpwPartial<Row> groups={shownGroups} by={by} look={look} runId={data.engineRunId} canEdit={canEdit} onOpen={setSel}
+          onAction={(action, g) => setGrouping({ action, label: g.label, uids: g.list.map((r) => r.uid) })} />
+      ) : all.length === 0 ? <OpwEmpty icon={<Inbox className="size-5" />} title={T.EMPTY_TITLE} sub={T.EMPTY_SUB} /> : (
         <OpwFade dep={`${whKey}|${chKey}|${JSON.stringify(sec.filters)}`}><DataGrid<Row>
           pageSizeKey="opw-open-pos" cols={cols} rows={f} rowKey={(r) => String(r.uid)} sticky={5} stickyWidths={OPEN_WIDTHS} onRowClick={setSel}
           selected={canEdit && data.engineRunId ? ticked : undefined} onSelectedChange={canEdit && data.engineRunId ? setTicked : undefined}
@@ -389,6 +413,7 @@ function POLevel({ data, openUid, onClosePo }: { data: OpwOpenPos; openUid: stri
   )
 }
 
+const DECIDE_TITLE = OPW_DECIDE.TITLE
 // ---- PO drawer --------------------------------------------------------------------------------------------------------
 function PODrawer({ r, today, onClose, onAct }: { r: Row; today: string; onClose: () => void; onAct?: () => void }) {
   const dates: [string, string, string | null][] = [
@@ -424,6 +449,10 @@ function PODrawer({ r, today, onClose, onAct }: { r: Row; today: string; onClose
       {r.projectedNote && <div className="mt-3"><OpwNote tone="warn" icon={<Clock />}>{r.projectedNote}</OpwNote></div>}
       <EscalateBox r={r} />
       {(r.final?.stale || r.final?.holdPassed) && <div className="mt-3"><OpwNote tone="warn" icon={<AlertTriangle />}>{r.final.stale ? F.STALE : F.HOLD_PASSED}</OpwNote></div>}
+
+      {!!r.engine && !NO_ACTION_TAGS.includes(r.engine.tag) && (
+        <section className="mt-7"><SectionTitle>{DECIDE_TITLE}</SectionTitle><SkuDecide key={r.uid} uid={r.uid} canEdit={!!onAct} /></section>
+      )}
 
       <EnginePanel r={r} />
 

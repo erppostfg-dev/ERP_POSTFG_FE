@@ -1,5 +1,5 @@
 import { api } from './client'
-import { PO_WORKING_ENDPOINT as E } from '../constants/poWorking'
+import { PO_WORKING_ENDPOINT as E, type OpwSkuPick } from '../constants/poWorking'
 
 /* Open PO Working step 1 (2026-12-02): masters + settings (backend routes/po-working.routes.ts, API #161-171). */
 
@@ -32,7 +32,7 @@ export interface OpwBulkRow { row: number; key: string; status: 'new' | 'update'
 export interface OpwBulkResult { rows: OpwBulkRow[]; counts: Record<OpwBulkRow['status'], number> }
 
 export interface OpwSettings {
-  b2bMinShelfMonths: number; b2cReplenishDays: number; replenishDaysMwhToCwh: number; replenishDaysMarketplace: number; recallCostPerUnit: number; transferDays: number; ftlMinKg: number; dailyRunTime: string
+  b2bMinShelfMonths: number; b2cReplenishDays: number; replenishDaysMwhToCwh: number; replenishDaysMarketplace: number; recallCostPerUnit: number; holdMinSavePct?: number; holdMinSaveValue?: number; deliveryTargetDays?: number; transferDays: number; ftlMinKg: number; dailyRunTime: string
   /** Step 6: option order on the same loss, comma-separated (hold,transfer,appointment_change,cancel_short). */
   tieOrderB2b: string; tieOrderB2c: string
   /** Step 7: reasons for an override, ';'-separated. */
@@ -117,7 +117,7 @@ export interface OpwDatePlan {
   workingDate: string | null; dispatchDate: string | null; calcWorking: string | null; calcDispatch: string | null
   workingEdit: OpwDateEdit | null; dispatchEdit: OpwDateEdit | null
   pickup: boolean; mode: string | null; modeDays: number | null; needsApproval: boolean; noMode: boolean; noLane: boolean
-  /** Why Critical: dispatch_today / air_only / appointment_at_risk (empty = not critical). */
+  /** Why Critical: dispatch_today / air_only / appointment_at_risk / channel_out (empty = not critical). */
   critical: string[]
   poClass: 'critical' | 'priority' | 'normal'; classReason: string
 }
@@ -203,6 +203,16 @@ export const getOpwEngineStatus = (signal?: AbortSignal) => api<OpwEngineStatus>
 export const runOpwEngine = () => send<{ runId: number; summary: OpwEngineSummary }>(E.ENGINE_RUN, 'POST', {})
 export const getOpwEnginePo = (uid: number, signal?: AbortSignal) => api<OpwEnginePo>(E.ENGINE_PO(uid), { signal })
 
+/* Partial POs board (2026-12-29, API #248): the newest run's short lines, stock on its way no PO uses yet, spare stock. */
+export interface OpwPartialLine {
+  uid: number; warehouse: string; sku: string; remaining: number; now: number; unitPrice: number; coming: number; transfers: { from: string; qty: number }[]
+}
+export interface OpwPartialLines {
+  run: { id: number; dataDay: string } | null; lines: OpwPartialLine[]; names: Record<string, string>
+  inward: { warehouse: string; sku: string; day: string; qty: number; left: number }[]; spare: { warehouse: string; sku: string; qty: number }[]
+}
+export const listOpwPartialLines = (signal?: AbortSignal) => api<OpwPartialLines>(E.PARTIAL_LINES, { signal })
+
 /* SKU short (step 5, 2026-12-07, API #179-180): per mother warehouse x SKU from the engine's newest run. */
 export interface OpwSkuShortRow {
   warehouse: string; sku: string; productName: string | null; pos: number; firstDispatch: string | null
@@ -243,7 +253,9 @@ export interface OpwTransferRow {
   /** 2026-12-28: what covers it already (D2C transfer code or #request), and whether both warehouses are in one city. */
   coveredBy: string | null; sameCity: boolean
 }
-export interface OpwTransfers { today: string; run: { id: number; runDay: string | null; dataDay: string } | null; rows: OpwTransferRow[]; lanes: number }
+export interface OpwTransfers { today: string; run: { id: number; runDay: string | null; dataDay: string } | null; rows: OpwTransferRow[]; lanes: number
+  /** mayAsk = the warehouse team (View is enough); direct = no approval needed (Planning / an approver). */
+  mayAsk: boolean; direct: boolean }
 /** Rollout item 7: manufacturer requests (own table; the engine counts a 'requested' one as stock coming). */
 export interface OpwMfgRequest {
   id: number; warehouse: string; sku: string; productName?: string | null; qty: number; neededBy: string; manufacturer: string | null; poUids: number[]; note: string | null
@@ -311,11 +323,28 @@ export const takeOpwFinalAction = (body: OpwFinalBody) => send<{ final: OpwFinal
 export interface OpwGroupAnswer {
   action: string; preview: boolean; pos: number; units: number; rows: number; already: number; cancelUnits: number; loss: number; emails: boolean
   skipped: { uid: number; poNumber: string | null; why: string }[]
+  transfers: { from: string; to: string; sameCity: boolean; sku: string; productName: string | null; qty: number; pos: number; saves: number }[]
+  /** transfer: drafts at once, else a request on Approvals. */
+  direct: boolean
+  /** hold: the latest day a PO is held to. */
+  holdTo: string | null
   lanes: { from: string; to: string; sameCity: boolean; units: number }[]
   results: OpwTransferDraftResult[]
 }
 export const opwGroupAction = (body: { action: string; runId: number; uids: number[]; date?: string; remark?: string; preview?: boolean }) =>
   send<OpwGroupAnswer>(E.GROUP_ACTIONS, 'POST', body)
+/* Decide per SKU (2026-12-30, API #249-251): one dispatch per PO, no split. */
+export interface OpwSkuChoice { choice: OpwSkuPick; send: number; cancel: number; loss: number; until: string | null; from: string | null }
+export interface OpwSkuPlan {
+  sku: string; name: string; required: number; now: number; unitPrice: number; options: OpwSkuChoice[]; recommended: OpwSkuPick; saved: OpwSkuPick | null
+  /** Days the channel's own stock lasts; null = not known. */
+  cover: { days: number; drr: number; onHand: number; onWay: number } | null
+}
+export interface OpwSkuDecision { runId: number; uid: number; recommended: string | null; coverDays: number; skus: OpwSkuPlan[] }
+export interface OpwSkuActionAnswer { sku: string; choice: OpwSkuPick; preview: boolean; pos: number; send: number; cancel: number; loss: number; until: string | null; skipped: { uid: number; poNumber: string | null; why: string }[] }
+export const getOpwSkuDecision = (uid: number, signal?: AbortSignal) => api<OpwSkuDecision>(E.SKU_DECISION_PO(uid), { signal })
+export const decideOpwSkus = (body: { uid: number; runId: number; skus: { sku: string; choice: OpwSkuPick }[]; reason?: string; remark?: string }) => send<{ final: OpwFinalBrief | null }>(E.SKU_DECISIONS, 'POST', body)
+export const decideOpwOneSku = (body: { runId: number; sku: string; choice: OpwSkuPick; uids: number[]; remark?: string; preview?: boolean }) => send<OpwSkuActionAnswer>(E.SKU_DECISION_SKU, 'POST', body)
 export const acceptOpwRecommended = (runId: number, uids: number[]) =>
   send<{ saved: number; skipped: { uid: number; poNumber: string | null; why: string }[] }>(E.FINAL_ACCEPT, 'POST', { runId, uids })
 export const getOpwFinalLog = (uid: number, signal?: AbortSignal) => api<OpwFinalLog>(E.FINAL_PO(uid), { signal })
@@ -362,12 +391,15 @@ export interface OpwPicklistRow {
   uid: number; poNumber: string; channel: string; warehouse: string; saleOrderCode: string | null
   state: 'ready' | 'needs_package' | 'picked' | 'not_allocated' | 'not_in_uniware' | 'no_code' | 'other_warehouse' | 'error'
   reason: string | null; packages: string[]; items: string[]; units: number; made?: string; error?: string
+  /** No stock allocated yet: what 'allocate first' would ask Uniware for. */
+  toAllocate?: { items: string[]; units: number }
 }
 export interface OpwPicklistPreview {
   enabled: boolean; warehouse: string | null
   /** The warehouse's default, else the general one ('warehouse' | 'default'); the person may pick another for this press. */
   destination: OpwPicklistDestination; destinationSource: 'warehouse' | 'default'; destinations: OpwPicklistDestination[]
   rows: OpwPicklistRow[]; canGo: number; units: number
+  allocateEnabled: boolean; canAllocate: number; allocateUnits: number
 }
 export interface OpwPicklistRun {
   id: number; warehouse?: string; facilityCode?: string; destination: string; status: 'running' | 'created' | 'failed'
@@ -377,8 +409,8 @@ export interface OpwPicklistRun {
 export const getOpwPicklists = (signal?: AbortSignal) =>
   api<{ enabled: boolean; settings: OpwPicklistSettings; destinations: OpwPicklistDestination[]; warehouses: string[]; runs: OpwPicklistRun[] }>(E.PICKLISTS, { signal })
 export const previewOpwPicklist = (poUids: number[]) => send<OpwPicklistPreview>(E.PICKLIST_PREVIEW, 'POST', { poUids })
-export const createOpwPicklist = (poUids: number[], destination?: OpwPicklistDestination) =>
-  send<{ run: OpwPicklistRun }>(E.PICKLISTS, 'POST', { poUids, ...(destination ? { destination } : {}) })
+export const createOpwPicklist = (poUids: number[], destination?: OpwPicklistDestination, allocate = false) =>
+  send<{ run: OpwPicklistRun }>(E.PICKLISTS, 'POST', { poUids, ...(destination ? { destination } : {}), ...(allocate ? { allocate } : {}) })
 /** warehouses: only the ones named change; null = back to the general default. */
 export const saveOpwPicklistSettings = (body: { destination?: OpwPicklistDestination; maxPos?: number; warehouses?: Record<string, OpwPicklistDestination | null> }) =>
   send<OpwPicklistSettings>(E.PICKLIST_SETTINGS, 'PUT', body)

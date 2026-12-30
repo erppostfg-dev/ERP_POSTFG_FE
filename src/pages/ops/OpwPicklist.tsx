@@ -28,7 +28,8 @@ const TONE: Record<OpwPicklistRow['state'], OpwTone> = {
 }
 const goes = (r: OpwPicklistRow) => r.state === 'ready' || r.state === 'needs_package'
 
-function Rows({ rows }: { rows: OpwPicklistRow[] }) {
+function Rows({ rows, allocate = false }: { rows: OpwPicklistRow[]; allocate?: boolean }) {
+  const first = (r: OpwPicklistRow) => allocate && !!r.toAllocate
   const th = 'px-2 py-1.5 text-left text-[11.5px] font-semibold text-ink-600'
   const td = 'px-2 py-1.5 align-top text-[12.5px]'
   return (
@@ -40,13 +41,13 @@ function Rows({ rows }: { rows: OpwPicklistRow[] }) {
         </tr></thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.uid} className={`border-t border-line ${goes(r) ? '' : 'opacity-70'}`}>
+            <tr key={r.uid} className={`border-t border-line ${goes(r) || first(r) ? '' : 'opacity-70'}`}>
               <td className={`${td} font-mono`}>{r.poNumber}</td>
               <td className={td}>{r.channel}</td>
               <td className={`${td} font-mono text-[12px]`}>{r.saleOrderCode ?? '—'}</td>
-              <td className={td}><Badge tone={r.error ? 'crit' : TONE[r.state]}>{r.error ? T.ROW_FAILED : (T.STATE[r.state] ?? r.state)}</Badge></td>
+              <td className={td}><Badge tone={r.error ? 'crit' : first(r) ? 'primary' : TONE[r.state]}>{r.error ? T.ROW_FAILED : first(r) ? T.WILL_ALLOCATE : (T.STATE[r.state] ?? r.state)}</Badge></td>
               <td className={`${td} text-ink-600`}>{r.error ?? r.reason ?? ([...r.packages, ...(r.made && !r.packages.includes(r.made) ? [r.made] : [])].join(', ') || '—')}</td>
-              <td className={`${td} tnum text-right`}>{goes(r) ? num(r.units) : '—'}</td>
+              <td className={`${td} tnum text-right`}>{goes(r) ? num(r.units) : first(r) ? num(r.toAllocate!.units) : '—'}</td>
             </tr>
           ))}
         </tbody>
@@ -64,6 +65,8 @@ export function PicklistDialog({ uids, onClose, onDone }: { uids: number[]; onCl
   const [confirm, setConfirm] = useState(false)
   // 2026-12-24: destination per press, pre-filled with the warehouse's default (else the general one)
   const [dest, setDest] = useState<OpwPicklistDestination | null>(null)
+  // 2026-12-29: allocate the stock first (own server switch; never ticked by itself)
+  const [allocate, setAllocate] = useState(false)
   useEffect(() => {
     let live = true
     previewOpwPicklist(uids).then((p) => { if (live) { setPreview(p); setDest(p.destination) } }).catch((e: unknown) => { if (live) setErr(errorText(e)) })
@@ -71,18 +74,22 @@ export function PicklistDialog({ uids, onClose, onDone }: { uids: number[]; onCl
   }, [uids])
   const create = () => {
     setBusy(true); setErr('')
-    createOpwPicklist(uids, dest ?? undefined).then((r) => { setRun(r.run); setConfirm(false); onDone() }).catch((e: unknown) => setErr(errorText(e))).finally(() => setBusy(false))
+    createOpwPicklist(uids, dest ?? undefined, allocate).then((r) => { setRun(r.run); setConfirm(false); onDone() }).catch((e: unknown) => setErr(errorText(e))).finally(() => setBusy(false))
   }
-  const ready = !!preview && preview.enabled && canCreate && preview.canGo > 0 && !run
+  const canAllocate = !!preview && preview.enabled && preview.allocateEnabled && canCreate && preview.canAllocate > 0
+  const go = (preview?.canGo ?? 0) + (allocate ? preview?.canAllocate ?? 0 : 0)
+  const goUnits = (preview?.units ?? 0) + (allocate ? preview?.allocateUnits ?? 0 : 0)
+  const ready = !!preview && preview.enabled && canCreate && go > 0 && !run
+  const createText = allocate ? T.ALLOCATE_CREATE : T.CREATE
   return (
     <Modal open wide onClose={onClose} title={<span className="inline-flex items-center gap-2"><ClipboardList className="size-4" />{T.TITLE}{preview?.warehouse && <span className="font-mono text-[13px] text-ink-600">· {preview.warehouse}</span>}</span>} sub={T.SUB}
       footer={(close) => (
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {confirm && !run && <span className="mr-auto max-w-xl text-[12px] text-warn">{T.CONFIRM}</span>}
+          {confirm && !run && <span className="mr-auto max-w-xl text-[12px] text-warn">{allocate ? T.ALLOCATE_CONFIRM : T.CONFIRM}</span>}
           <Button onClick={close}>Close</Button>
           {ready && (confirm
-            ? <Button variant="primary" disabled={busy} onClick={create}>{busy ? T.CREATING : T.CREATE}</Button>
-            : <Button variant="primary" onClick={() => setConfirm(true)}>{T.CREATE}</Button>)}
+            ? <Button variant="primary" disabled={busy} onClick={create}>{busy ? T.CREATING : createText}</Button>
+            : <Button variant="primary" onClick={() => setConfirm(true)}>{createText}</Button>)}
         </div>
       )}>
       <div className="space-y-3">
@@ -102,12 +109,18 @@ export function PicklistDialog({ uids, onClose, onDone }: { uids: number[]; onCl
                 </select>
               </label>
               <span className="text-[11.5px] text-ink-400">{dest && dest !== preview.destination ? T.DEST_CHANGED : T.DEST_FROM(preview.destinationSource, preview.warehouse)}</span>
-              <span className="ml-auto font-medium text-ink-900">{preview.canGo ? T.CAN_GO(preview.canGo, num(preview.units)) : T.NONE}</span>
+              <span className="ml-auto font-medium text-ink-900">{go ? T.CAN_GO(go, num(goUnits)) : T.NONE}</span>
             </div>
+            {canAllocate && !run && (
+              <label className="flex items-start gap-2 text-[12.5px] text-ink-900">
+                <input type="checkbox" className="mt-0.5" checked={allocate} disabled={busy} onChange={(e) => { setAllocate(e.target.checked); setConfirm(false) }} />
+                <span>{T.ALLOCATE(preview.canAllocate, num(preview.allocateUnits))}<span className="block text-[11.5px] text-ink-600">{T.ALLOCATE_HELP}</span></span>
+              </label>
+            )}
             {!preview.enabled && <OpwNote icon={<Info />}>{T.OFF}</OpwNote>}
             {preview.enabled && !canCreate && <OpwNote tone="warn" icon={<Info />}>{T.NO_RIGHT}</OpwNote>}
             {!run && preview.rows.some((r) => r.state === 'error') && <OpwNote tone="crit" icon={<AlertTriangle />}>{T.READ_ERRORS(preview.rows.filter((r) => r.state === 'error').length)}</OpwNote>}
-            <Rows rows={run?.lines ?? preview.rows} />
+            <Rows rows={run?.lines ?? preview.rows} allocate={allocate && !run} />
           </>
         )}
       </div>

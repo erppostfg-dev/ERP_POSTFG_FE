@@ -151,7 +151,7 @@ export const approveMarginRequest = (id: string, remark?: string) =>
 export const rejectMarginRequest = (id: string, remark: string) =>
   api<MarginRequest>(`${MARGIN}/${encodeURIComponent(id)}/reject`, { method: 'POST', body: JSON.stringify({ remark }) })
 
-/** Approvals > Transfers (2026-12-28): Open PO Working transfers between two cities. */
+/** Approvals > Transfers (2026-12-28): Open PO Working transfers waiting for Planning. */
 export type TransferRequestStatus = 'open' | 'created' | 'rejected'
 export interface TransferRequest {
   id: number; from: string; to: string; sameCity: boolean; skus: { sku: string; productName: string | null; qty: number; pos: number }[]; units: number; valueSaved: number

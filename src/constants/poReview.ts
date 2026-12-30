@@ -717,14 +717,14 @@ export const BULK_ENDED_TEXT = {
   RESULT: (done: number, skipped: number, what: string) => `${done} ${what}${skipped ? `, ${skipped} not: ` : ''}`,
 } as const
 
-/** Approvals > Transfers (2026-12-28, POSTFG-64): transfers between two cities from Open PO Working. */
+/** Approvals > Transfers (2026-12-28, POSTFG-64): transfers from Open PO Working asked for by people who are not Planning. */
 export const TRANSFER_REQUEST_ENDPOINT = '/approvals/transfer-requests'
 export const TRANSFER_APPROVAL_TABS: { key: 'open' | 'created' | 'rejected'; label: string }[] = [
   { key: 'open', label: 'Waiting' }, { key: 'created', label: 'Draft made' }, { key: 'rejected', label: 'Rejected' },
 ]
 export const TRANSFER_APPROVAL_TEXT = {
   VIEW: 'Transfers',
-  SUB: 'Stock transfers between two cities, asked for in Open PO Working. Approving makes the draft in D2C Internal Transfers; the sale order is still created there.',
+  SUB: 'Stock transfers asked for in Open PO Working by the warehouse or another team. Approving makes the draft in D2C Internal Transfers; the sale order is still created there.',
   EMPTY: 'Nothing here.',
   STATUS: { pending: 'Waiting for approval', creating: 'Making the draft', created: 'Draft made', rejected: 'Rejected', failed: 'Draft refused' } as Record<string, string>,
   DRAFT: 'D2C draft', DECIDED_BY: 'Decided by', REMARK: 'Remark (needed to reject)', REMARK_NEEDED: 'Write why you reject it', APPROVE: 'Approve and make the draft', REJECT: 'Reject',
