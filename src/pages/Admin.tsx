@@ -16,6 +16,7 @@ import { oneOf, useUrlParam } from '../lib/urlState'
 import type { ColKind } from '../lib/ops'
 import { Toggle, VerifySettings } from './ops/VerifySettings'
 import { NoticeSettings } from './admin/NoticeSettings'
+import { ManualPoSettings } from './admin/ManualPoSettings'
 import { BulkOrderSettings } from './admin/BulkOrderSettings'
 import { OpwPlanningSettings } from './admin/OpwPlanningSettings'
 import { PicklistSettingsCard } from './ops/OpwPicklist'
@@ -83,7 +84,7 @@ function SettingsTab() {
       <div key={section} className="pf-tab-in">
         {section === 'po-verify' && <VerifySettings />}
         {section === 'review-rules' && <ReviewRulesDummy />}
-        {section === 'po-intake' && <IntakeSettings />}
+        {section === 'po-intake' && <div className="space-y-3"><IntakeSettings /><ManualPoSettings /></div>}
         {section === 'notices' && <NoticeSettings />}
         {section === 'bulk-orders' && <BulkOrderSettings />}
         {section === 'open-po-working' && <div className="space-y-3"><OpwPlanningSettings /><PicklistSettingsCard /></div>}
