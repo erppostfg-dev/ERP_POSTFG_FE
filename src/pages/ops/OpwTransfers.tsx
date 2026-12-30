@@ -17,7 +17,7 @@ import { OpwAttention, OpwBadge as Badge, OpwChipRow, OpwEmpty, OpwFade, OpwHelp
  * Open PO Working > Transfers (rollout item 8, 2026-12-16): every transfer the engine's newest run suggests, one row per
  * route (from -> to) x SKU (GET /po-working/transfers): units, POs covered, value saved (PO price, GMV below), arrives by
  * against the earliest PO's last dispatch day, what the source keeps. Tick rows -> 'Create transfer drafts' (2026-12-28,
- * POSTFG-64): one D2C draft per route; same city at once, another city through Approvals. The warehouse picks (?wh=) match a row by its
+ * POSTFG-64): one D2C draft per route; Planning's at once, the warehouse team's through Approvals (PM 2026-12-30). The warehouse picks (?wh=) match a row by its
  * source OR destination. Click = the POs it covers; a PO opens on the PO level.
  */
 
@@ -36,7 +36,7 @@ export default function OpwTransfers({ onOpenPo }: { onOpenPo: (uid: number) => 
   const whKey = scope.warehouses.join('~')
   const [search, setSearch] = useState('')
   const [open, setOpen] = useState<Row | null>(null)
-  const canEdit = useCanEditOpw()
+  const editor = useCanEditOpw()
   const qc = useQueryClient()
   const [ticked, setTicked] = useState<Set<string>>(new Set())
   const [asking, setAsking] = useState(false)
@@ -58,12 +58,12 @@ export default function OpwTransfers({ onOpenPo }: { onOpenPo: (uid: number) => 
   if (q.error) return <OpwNote tone="crit">{errorText(q.error)}</OpwNote>
   if (!q.data) return <OpwLoading />
   const d = q.data
+  const canAsk = editor || d.mayAsk
   if (!d.run) return <OpwEmpty icon={<Truck className="size-5" />} title={T.NOT_RUN_TITLE} sub={T.NOT_RUN_SUB} />
 
   // only what is still free and shown can be ticked into a draft
   const chosen = rows.filter((r) => r.status === 'suggested' && ticked.has(keyOf(r)))
-  const lanes = new Map(chosen.map((r) => [r.route, r.sameCity]))
-  const same = [...lanes.values()].filter(Boolean).length
+  const lanes = new Set(chosen.map((r) => r.route))
   const create = async () => {
     setBusy(true)
     setError('')
@@ -118,16 +118,16 @@ export default function OpwTransfers({ onOpenPo }: { onOpenPo: (uid: number) => 
       <OpwChipRow label={ST.WAREHOUSE} items={[...whCount].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([code, count]) => ({ key: code, label: code, count }))}
         value={scope.warehouses} onChange={scope.setWarehouses} allCount={all.length} />
       <div className="flex flex-wrap items-center gap-2">
-        {canEdit && (asking && chosen.length ? (
+        {canAsk && (asking && chosen.length ? (
           <>
             <Button variant="primary" disabled={busy} onClick={() => void create()}>{T.CONFIRM_YES}</Button>
             <Button disabled={busy} onClick={() => setAsking(false)}>{T.CONFIRM_NO}</Button>
-            <span className="text-[12px] text-ink-700">{T.CONFIRM(same, lanes.size - same)}</span>
+            <span className="text-[12px] text-ink-700">{T.CONFIRM(lanes.size, d.direct)}</span>
           </>
         ) : (
           <>
-            <Button variant="primary" icon={<Truck className="size-3.5" />} disabled={!chosen.length} onClick={() => { setMade(null); setAsking(true) }}>{T.CREATE(chosen.length)}</Button>
-            <span className="max-w-[34rem] text-[11.5px] text-ink-400">{T.CREATE_HINT}</span>
+            <Button variant="primary" icon={<Truck className="size-3.5" />} disabled={!chosen.length} onClick={() => { setMade(null); setAsking(true) }}>{T.CREATE(chosen.length, d.direct)}</Button>
+            <span className="max-w-[34rem] text-[11.5px] text-ink-400">{T.CREATE_HINT(d.direct)}</span>
           </>
         ))}
         <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={T.SEARCH} className={`${inputCls} ml-auto max-w-[14rem]`} />
@@ -148,7 +148,7 @@ export default function OpwTransfers({ onOpenPo }: { onOpenPo: (uid: number) => 
       {all.length === 0 ? <OpwEmpty icon={<Inbox className="size-5" />} title={T.EMPTY_TITLE} sub={T.EMPTY_SUB} /> : (
         <OpwFade dep={`${whKey}|${focus}`}><DataGrid<Row>
           pageSizeKey="opw-transfers" cols={cols} rows={rows} rowKey={keyOf} sticky={2}
-          selected={canEdit ? ticked : undefined} onSelectedChange={canEdit ? setTicked : undefined} onRowClick={setOpen}
+          selected={canAsk ? ticked : undefined} onSelectedChange={canAsk ? setTicked : undefined} onRowClick={setOpen}
           renderCell={{
             route: (r) => <span className="inline-flex items-center gap-1 font-mono text-[12px]">{r.from}<ArrowRight className="size-3 text-ink-400" />{r.to}</span>,
             valueSaved: (r) => <span className="tnum" title={`GMV ${inrShort(r.gmvSaved)}`}>{inrShort(r.valueSaved)}<span className="block text-[11px] text-ink-400">GMV {inrShort(r.gmvSaved)}</span></span>,
