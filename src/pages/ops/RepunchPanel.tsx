@@ -11,6 +11,7 @@ import { REPUNCH_TEXT as T, SO_STAGE_TEXT as SS, SO_TEXT as S } from '../../cons
 import { SoStageLine } from '../../components/SoStageLine'
 import { istDateTime } from '../../lib/time'
 import { SkuPicker } from './SkuPicker'
+import { ChannelSelect } from './ChannelSelect'
 import { useAuth } from '../../auth/AuthContext'
 import { canDecideSo } from '../../lib/soActions'
 
@@ -21,7 +22,7 @@ import { canDecideSo } from '../../lib/soActions'
  * same checks as review on the changes (nothing saved; issues at the top, acceptable ones with a remark); Send for
  * approval puts it on the Approvals page (kind Re-punch).
  * 2026-12-16: the same panel also cancels the sale order (Cancel tab: a PO Overview cancel status + note); both go to COPT.
- * Bulk orders: re-punch = code only (lines / location locked).
+ * Bulk orders: re-punch = the code, and the Uniware channel (2026-12-31); lines / location locked.
  */
 
 type Edit = { pep?: string; qty?: string; rate?: string; mrp?: string }
@@ -52,6 +53,8 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
   const [checked, setChecked] = useState<{ key: string; result: RepunchCheck } | null>(null)
   const [busy, setBusy] = useState<'check' | 'send' | null>(null)
   const [mode, setMode] = useState<'repunch' | 'cancel'>(initialMode)
+  // 2026-12-31: a bulk order's Uniware channel (null = as it is)
+  const [channel, setChannel] = useState<string | null>(null)
   const [cancelStatus, setCancelStatus] = useState('')
   const [cancelReason, setCancelReason] = useState('')
   // smooth close (2026-12-16 polish): fade / shrink out, then close
@@ -110,11 +113,12 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
       note: note.trim(),
       location: locationId && locationId !== currentLoc ? { detailsChannelId: locationId } : undefined,
       facility: facility && facility !== stays ? { code: facility } : undefined,
+      uniwareChannel: channel?.trim() && channel.trim() !== data.uniwareChannel ? channel.trim() : undefined,
       lines,
       removeLines: [...removed].filter((n) => !data.lines.find((l) => l.lineNo === n)?.removed),
       accept: issues.filter((i) => i.canAccept && accept.get(issueKey(i))?.trim()).map((i) => ({ type: i.type, lineNo: i.lineNo, field: i.field, remark: accept.get(issueKey(i))!.trim() })),
     }
-  }, [data, edits, removed, reason, note, locationId, currentLoc, facility, stays, accept, checked])
+  }, [data, edits, removed, reason, note, locationId, currentLoc, facility, stays, accept, checked, channel])
   const bodyKey = JSON.stringify(body)
   const fresh = checked?.key === bodyKey
   // re-punch v2 (2026-12-23): a remark on every request
@@ -283,6 +287,10 @@ export function RepunchPanel({ uploadId, canEdit, initialMode = 'repunch', onClo
                         className={`${textareaCls} ${noteMissing && reason ? '!border-crit' : ''}`} />
                       {noteMissing && !!reason && <div className="text-[11px] text-crit">{T.NOTE_REQUIRED}</div>}
                     </div>
+                    {!!data.uniwareChannel && (<div className="flex flex-col gap-1 sm:col-span-2">
+                      <div className={label}>{T.UNIWARE_CHANNEL}</div>
+                      {canEdit && !lockedBy ? <ChannelSelect value={channel ?? data.uniwareChannel} options={data.channelOptions ?? []} onChange={setChannel} /> : <span className="font-mono text-[13px]">{data.uniwareChannel}</span>}
+                    </div>)}
                     {!data.bulk && (<div className="sm:col-span-2">
                       <div className={label}>{T.LOCATION}</div>
                       <SelectBox value={locLabel(data.locations.find((l) => l.detailsChannelId === (locationId || currentLoc)) ?? { detailsChannelId: '', locationCode: null, customerCode: null, facilityCode: null, address: null, pincode: null })}

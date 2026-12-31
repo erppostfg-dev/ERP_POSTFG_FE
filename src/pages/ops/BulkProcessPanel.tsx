@@ -5,6 +5,7 @@ import { GroupedSelect } from '../../components/pickers'
 import { getBulkProcessOptions, hideBulkCustomer, processBulkOrder, type BulkCodeDiffers, type BulkCustomerMatch, type BulkOrderFull, type BulkReceiverOption } from '../../api/bulkOrders'
 import { BULK_CODE_DIFFERS, BULK_FIXED_PRICE, BULK_LIMIT, BULK_PAYMENT, BULK_TEXT, BULK_UNIWARE_TEXT } from '../../constants/bulkOrders'
 import { ApiError } from '../../api/client'
+import { ChannelSelect } from './ChannelSelect'
 import { copyText } from '../../lib/clipboard'
 import { rupees } from '../../lib/bulkPrice'
 import { errorText } from '../../lib/friendlyError'
@@ -48,10 +49,13 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
   const auto = customers[0]?.matchedBy === 'address' ? customers[0] : null
   // 2026-12-02: no saved address -> the Uniware channel of the order's type + brand (still editable)
   const depChannel = opts.data?.typeChannel ?? ''
-  const f: Pick = picked ?? (auto ? { uniwareChannel: auto.uniwareChannel ?? depChannel, customerCode: auto.customerCode ?? '', fromId: auto.id } : { uniwareChannel: depChannel, customerCode: '', fromId: null })
+  // a saved address may carry a channel Uniware never took (typed wrong once): not suggested again
+  const channels = opts.data?.channels ?? []
+  const savedChannel = (c: BulkCustomerMatch) => (c.uniwareChannel && (!channels.length || channels.includes(c.uniwareChannel)) ? c.uniwareChannel : depChannel)
+  const f: Pick = picked ?? (auto ? { uniwareChannel: savedChannel(auto), customerCode: auto.customerCode ?? '', fromId: auto.id } : { uniwareChannel: depChannel, customerCode: '', fromId: null })
   const from = customers.find((c) => c.id === f.fromId) ?? null
   // still the saved values (with a saved code) -> the person must tick that they checked them
-  const fromSaved = from !== null && !!from.customerCode && (from.uniwareChannel ?? depChannel) === f.uniwareChannel.trim() && from.customerCode === f.customerCode.trim()
+  const fromSaved = from !== null && !!from.customerCode && savedChannel(from) === f.uniwareChannel.trim() && from.customerCode === f.customerCode.trim()
   const [checkedFor, setCheckedFor] = useState<string | null>(null)
   const checked = fromSaved && checkedFor === `${from.id}|${f.uniwareChannel}|${f.customerCode}`
   const [askHide, setAskHide] = useState<string | null>(null)
@@ -153,7 +157,7 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
                 ) : (
                   <span className="flex items-center gap-1.5">
                     <button type="button" onClick={() => setAskHide(c.id)} className="rounded-md px-2 py-1 text-ink-400 hover:bg-alt hover:text-ink-900">{BULK_TEXT.HIDE}</button>
-                    <button type="button" onClick={() => setPicked({ uniwareChannel: c.uniwareChannel ?? depChannel, customerCode: c.customerCode ?? '', fromId: c.id })}
+                    <button type="button" onClick={() => setPicked({ uniwareChannel: savedChannel(c), customerCode: c.customerCode ?? '', fromId: c.id })}
                       className="rounded-md border border-line px-2.5 py-1 font-semibold text-primary hover:bg-primary-soft">{BULK_TEXT.USE}</button>
                   </span>
                 )}
@@ -170,11 +174,11 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
           <GroupedSelect value={facilityCode} onChange={setFacility} groups={warehouses} emptyLabel={BULK_TEXT.WH_NONE} placeholder={opts.isLoading ? BULK_TEXT.LOADING : BULK_TEXT.PICK_WAREHOUSE} />
           {group && !several && <span className="text-[11px] text-ink-400">{group === 'mother' ? BULK_TEXT.KIND_B2B : BULK_TEXT.KIND_ADDRESS}</span>}
         </div>
-        <label className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1">
           <span className="text-[12px] font-medium text-ink-600">{BULK_TEXT.UNIWARE_CHANNEL}</span>
-          <input className={`${input} font-mono`} maxLength={100} value={f.uniwareChannel} onChange={(e) => type('uniwareChannel', e.target.value)} />
+          <ChannelSelect value={f.uniwareChannel} options={channels} onChange={(v) => type('uniwareChannel', v)} />
           {!!depChannel && !f.fromId && f.uniwareChannel === depChannel && <span className="text-[11px] text-ink-400">{BULK_TEXT.CHANNEL_FROM_TYPE}</span>}
-        </label>
+        </div>
         {!several && (
           <label className="flex flex-col gap-1">
             <span className="text-[12px] font-medium text-ink-600">{BULK_TEXT.CUSTOMER_CODE}{!needsCode && <span className="ml-1 font-normal text-ink-400">{BULK_TEXT.OPTIONAL}</span>}</span>

@@ -465,6 +465,9 @@ export type RepunchView = RepunchResult & {
   uniware: { seen: boolean; status: string | null; cancelled: boolean; dispatched: boolean }
   cancelStatuses: string[]
   bulk: boolean
+  /** A one-receiver bulk order's Uniware channel (null = cannot be changed here) + the ones to pick from (2026-12-31). */
+  uniwareChannel?: string | null
+  channelOptions?: string[]
   pendingSubmissionId: string | null
   reasons: { value: string; label: string }[]
   /** Re-punch v2: the cancel's own reason list + the order's stage now (null when blocked: `blocked` says why). */
@@ -489,6 +492,7 @@ export type RepunchBody = {
   note: string
   location?: { detailsChannelId: string }
   facility?: { code: string }
+  uniwareChannel?: string
   lines?: { lineNo: string; pepCode?: string; qty?: number; rate?: number; mrp?: number }[]
   removeLines?: string[]
   accept?: { type: string; lineNo: string | null; field: string | null; remark: string }[]
