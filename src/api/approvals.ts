@@ -69,6 +69,8 @@ export type ReviewFixes = {
     removedLines: { lineNo: string; channelSku: string | null; description: string | null }[]; codeOnly: boolean
     /** Re-punch v2 step 2: a bulk order's lines lowered / removed (asked from the Bulk portal); to null = removed. */
     bulkChange?: { lineNo: number; pepCode: string; from: number; to: number | null }[]
+    /** 2026-12-31: a bulk order's Uniware channel old -> new. */
+    channelChange?: { from: string; to: string }
     /** Re-punch v2 step 3: only the warehouse changes on an order still CREATED = same code moved in Uniware. */
     switchFacility?: { from: string; to: string; result?: 'switched' | 'fallback'; why?: string | null; at?: string }
   }

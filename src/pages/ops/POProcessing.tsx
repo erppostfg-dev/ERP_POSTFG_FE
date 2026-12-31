@@ -44,9 +44,9 @@ import { PriceDifferences } from './PriceDifferences'
 import { PRICE_DIFF_TEXT } from '../../constants/priceDifferences'
 import { RejectedFailed } from './RejectedFailed'
 import { ENDED_TEXT, PO_PANEL_TEXT, REPUNCH_TEXT, SO_TEXT } from '../../constants/poReview'
-import { SO_CHIP, SO_CHIP_BTN, SO_TICK_BTN, canDecideSo, soButtonLabel, soWaiting, useSoSettings } from '../../lib/soActions'
+import { SO_CHIP, SO_CHIP_BTN, SO_TICK_BTN, SO_SETTINGS_KEY, canDecideSo, createOffOf, soButtonLabel, soWaiting, useSoSettings } from '../../lib/soActions'
 import { soCancelledByHand, type SoRecord } from '../../api/poReview'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BulkOrdersTab } from './BulkOrdersTab'
 import { listTeamBulkOrders } from '../../api/bulkOrders'
 import { BULK_TEXT, BULK_TYPES } from '../../constants/bulkOrders'
@@ -70,7 +70,12 @@ export default function POProcessing() {
   const [reviewCount, setReviewCount] = useState<number | undefined>()
   // Live (2026-10-15): when anyone submits, approves, rejects, or a new PO arrives, both lists reload quietly.
   const [liveTick, setLiveTick] = useState(0)
-  const live = useLiveReview(REVIEW_LIVE.PO_REVIEW_BASE, useCallback(() => setLiveTick((n) => n + 1), []))
+  const qcLive = useQueryClient()
+  const live = useLiveReview(REVIEW_LIVE.PO_REVIEW_BASE, useCallback(() => {
+    setLiveTick((n) => n + 1)
+    // the Create in Uniware switch reaches open screens this way
+    void qcLive.invalidateQueries({ queryKey: SO_SETTINGS_KEY })
+  }, [qcLive]))
   const canEditRoot = useAuth().accessFor(PATHS.PO_REVIEW) === ACCESS.EDITOR
   // the Bulk Orders count on the tab even before it is opened: one small request (1 row + the waiting counts)
   const [bulkCount, setBulkCount] = useState<number | undefined>()
@@ -306,13 +311,17 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
   // Bulk: the ticked POs as ONE combined CSV, or marked uploaded (only the downloaded, not-yet-uploaded ones).
   const markable = picked.filter((r) => stateOf(r.handoff) === UNIWARE_STATE.DOWNLOADED)
   // Create in Uniware (2026-11-09): the latest request of every PO not in Uniware yet; checked again while some are working.
-  const [creates, setCreates] = useState<{ enabled: boolean; byId: Map<string, UniwareCreateState> }>({ enabled: false, byId: new Map() })
+  const [creates, setCreates] = useState<{ enabled: boolean; csvLoses: Set<string>; byId: Map<string, UniwareCreateState> }>({ enabled: false, csvLoses: new Set(), byId: new Map() })
+  // 2026-12-31: switched off in Settings > Sale orders = the button stays, greyed, and says to use the CSV upload
+  const soSettings = useSoSettings().data
+  const createOff = createOffOf(soSettings)
+  const canCreate = soSettings ? soSettings.createOnServer && soSettings.createEnabled : creates.enabled
   const [confirmCreate, setConfirmCreate] = useState(false)
   const notInUniware = useMemo(() => rows.filter((r) => stateOf(r.handoff) !== UNIWARE_STATE.UPLOADED).map((r) => r.id).slice(0, 500).join(','), [rows])
   const loadCreates = useCallback(async () => {
     try {
       const r = await uniwareCreateStates(notInUniware ? notInUniware.split(',') : [])
-      setCreates({ enabled: r.enabled, byId: new Map(r.items.map((i) => [i.uploadId, i])) })
+      setCreates({ enabled: r.enabled, csvLoses: new Set(r.csvLoses), byId: new Map(r.items.map((i) => [i.uploadId, i])) })
     } catch {
       // the button stays as it was; the list itself shows its own errors
     }
@@ -329,6 +338,8 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
     return !!c && (c.status === UNIWARE_CREATE_STATUS.QUEUED || c.status === UNIWARE_CREATE_STATUS.CREATING)
   }
   const creatable = picked.filter((r) => stateOf(r.handoff) !== UNIWARE_STATE.UPLOADED && !toVerify(r) && !isWorking(r))
+  const mustWait = creatable.filter((r) => creates.csvLoses.has(r.id)).length
+  const offText = createOff === null ? '' : [mustWait < creatable.length || !mustWait ? UNIWARE_CREATE_TEXT.OFF(createOff) : '', mustWait ? UNIWARE_CREATE_TEXT.OFF_WAIT(mustWait) : ''].filter(Boolean).join(' ')
   const runCreate = async () => {
     setConfirmCreate(false)
     setBulkBusy(true)
@@ -454,9 +465,12 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
         </div>
       )}
       <FloatingNote text={note?.text} tone={note?.tone === 'ok' ? 'ok' : 'crit'} onClose={() => setNote(null)} />
+      {canEdit && createOff !== null && (
+        <div className="rounded-[var(--radius)] bg-warn-soft px-3 py-2 text-[12.5px] text-warn">{UNIWARE_CREATE_TEXT.OFF(createOff)}{mustWait > 0 && <span className="font-semibold"> {UNIWARE_CREATE_TEXT.OFF_WAIT(mustWait)}</span>}</div>
+      )}
       {canEdit && (
         <ActionBar count={picked.length} showCount={false} onClear={() => { setSelected(new Set()); setConfirmCreate(false) }}>
-          {confirmCreate && creatable.length > 0 ? (
+          {confirmCreate && canCreate && creatable.length > 0 ? (
             <>
               <span className="font-semibold text-ink-900">{UNIWARE_CREATE_TEXT.CONFIRM_TITLE(creatable.length)}</span>
               <span className="max-w-[460px] truncate text-ink-600" title={UNIWARE_CREATE_TEXT.CONFIRM_BODY}>{UNIWARE_CREATE_TEXT.CONFIRM_BODY}</span>
@@ -468,7 +482,14 @@ function Processed({ onCount, liveTick }: { onCount: (n: number) => void; liveTi
             {<button onClick={() => void bulk('csv')} disabled={bulkBusy || unverifiedPicked > 0} title={unverifiedPicked ? VERIFY_TEXT.BLOCKED(unverifiedPicked) : undefined} className="pf-press inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] bg-primary px-3 text-[13px] font-semibold text-white hover:opacity-90 disabled:opacity-60">
               <DownloadIcon className="size-4" />{UNIWARE_TEXT.BULK_DOWNLOAD(picked.length)}
             </button>}
-            {creates.enabled && creatable.length > 0 && (
+            {createOff !== null && creatable.length > 0 && (
+              <span title={offText}>
+                <button type="button" disabled className="pointer-events-none inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-line px-3 text-[13px] font-semibold text-ink-400 opacity-70">
+                  <UploadIcon className="size-4" />{UNIWARE_CREATE_TEXT.BUTTON(creatable.length)}
+                </button>
+              </span>
+            )}
+            {canCreate && creatable.length > 0 && (
               <button onClick={() => setConfirmCreate(true)} disabled={bulkBusy || creatable.length > UNIWARE_CREATE_TEXT.MAX}
                 title={creatable.length > UNIWARE_CREATE_TEXT.MAX ? UNIWARE_CREATE_TEXT.TOO_MANY(UNIWARE_CREATE_TEXT.MAX) : UNIWARE_CREATE_TEXT.BUTTON_HINT}
                 className="pf-press inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-primary px-3 text-[13px] font-semibold text-primary hover:bg-primary/10 disabled:opacity-60">

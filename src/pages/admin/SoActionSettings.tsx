@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Ban, Bell, RotateCcw, Store, Zap } from 'lucide-react'
-import type { ReactNode } from 'react'
-import { getSoSettings, saveSoSettings, type SoSettingKey } from '../../api/poReview'
+import { Ban, Bell, RotateCcw, Store, UploadCloud, Zap } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { getSoSettings, saveSoSettings, type SoSettingKey, type SoSettings } from '../../api/poReview'
 import { SO_SETTINGS_TEXT as T } from '../../constants/poReview'
 import { SO_SETTINGS_KEY } from '../../lib/soActions'
 import { istDateTime } from '../../lib/time'
@@ -40,11 +40,46 @@ function Group({ icon, title, sub, on, approval, onKey, approvalKey, busy, save 
   )
 }
 
+/** Create in Uniware ON / OFF (2026-12-31): switching off first asks for the reason the team will see. */
+function CreateSwitch({ s, busy, save }: { s: SoSettings; busy: boolean; save: (on: boolean, reason?: string) => void }) {
+  const [asking, setAsking] = useState(false)
+  const [why, setWhy] = useState('')
+  const on = s.createEnabled
+  return (
+    <div className="rounded-[var(--radius-card)] border border-line bg-surface p-4">
+      <div className="flex items-start gap-3">
+        <div className={`grid size-9 shrink-0 place-items-center rounded-full ${on ? 'bg-primary-soft text-primary' : 'bg-alt text-ink-400'}`}><UploadCloud className="size-4" /></div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-3">
+            <div className="text-[14px] font-semibold text-ink-900">{T.CREATE}</div>
+            <Toggle on={on} busy={busy} onChange={(v) => { if (v) save(true); else { setWhy(''); setAsking(true) } }} />
+          </div>
+          <p className="mt-1 text-[12.5px] text-ink-600">{T.CREATE_SUB}</p>
+          {!s.createOnServer && <p className="mt-1 text-[12.5px] text-warn">{T.CREATE_NOT_HERE}</p>}
+          {!on && s.createReason && <p className="mt-1 text-[12.5px] font-semibold text-warn">{T.CREATE_REASON(s.createReason)}</p>}
+          {asking && on && (
+            <div className="mt-3 space-y-2 rounded-[var(--radius)] bg-alt/60 px-3 py-2 text-[12.5px]">
+              <label className="block font-semibold text-ink-900">{T.CREATE_WHY}
+                <input value={why} maxLength={200} onChange={(e) => setWhy(e.target.value)} placeholder={T.CREATE_WHY_PLACEHOLDER}
+                  className="mt-1 h-9 w-full rounded-[var(--radius)] border border-line bg-surface px-3 font-normal text-ink-900 outline-none focus:border-primary" />
+              </label>
+              <div className="flex gap-2">
+                <button type="button" disabled={busy} onClick={() => { save(false, why.trim()); setAsking(false) }} className="pf-press h-8 rounded-[var(--radius)] bg-primary px-3 font-semibold text-white hover:opacity-90 disabled:opacity-50">{T.CREATE_SWITCH_OFF}</button>
+                <button type="button" onClick={() => setAsking(false)} className="h-8 rounded-[var(--radius)] px-3 text-ink-600 hover:bg-alt">{T.CREATE_CANCEL}</button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function SoActionSettings() {
   const qc = useQueryClient()
   const q = useQuery({ queryKey: SO_SETTINGS_KEY, queryFn: ({ signal }) => getSoSettings(signal) })
   const m = useMutation({
-    mutationFn: (x: { k: SoSettingKey; v: boolean }) => saveSoSettings({ [x.k]: x.v }),
+    mutationFn: (x: { k: SoSettingKey; v: boolean; reason?: string }) => saveSoSettings({ [x.k]: x.v, ...(x.reason ? { createReason: x.reason } : {}) }),
     onSuccess: (s) => qc.setQueryData(SO_SETTINGS_KEY, s),
   })
   const s = q.data
@@ -52,6 +87,7 @@ export function SoActionSettings() {
   return (
     <div className="space-y-3">
       <p className="max-w-3xl text-[12.5px] text-ink-600">{T.SUB}</p>
+      {s && <CreateSwitch s={s} busy={m.isPending} save={(v, reason) => m.mutate({ k: 'createEnabled', v, reason })} />}
       {s && (
         <div className="grid gap-3 lg:grid-cols-2">
           <Group icon={<RotateCcw className="size-4" />} title={T.REPUNCH} sub={T.REPUNCH_SUB} on={s.repunchEnabled} approval={s.repunchApproval}
@@ -104,7 +140,7 @@ export function SoActionSettings() {
           {s.updatedAt ? T.LAST(s.updatedBy ?? '', istDateTime(s.updatedAt)) : T.DEFAULTS}
           {s.history.length > 0 && (
             <ul className="mt-1 space-y-0.5">
-              {s.history.slice(0, 6).map((h, i) => <li key={`${h.at}-${h.field}-${i}`}>{istDateTime(h.at)} · {h.by} · {T.FIELD[h.field]} {h.to ? T.TURNED_ON : T.TURNED_OFF}</li>)}
+              {s.history.slice(0, 6).map((h, i) => <li key={`${h.at}-${h.field}-${i}`}>{istDateTime(h.at)} · {h.by} · {T.FIELD[h.field]} {h.to ? T.TURNED_ON : T.TURNED_OFF}{h.reason ? ` (${h.reason})` : ''}</li>)}
             </ul>
           )}
         </div>

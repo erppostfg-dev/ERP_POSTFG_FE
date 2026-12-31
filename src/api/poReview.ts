@@ -272,7 +272,8 @@ export function createInUniware(uploadIds: string[]) {
   return api<{ queued: string[]; refused: { uploadId: string; reason: string }[] }>(UNIWARE_ENDPOINT.CREATE, { method: 'POST', body: JSON.stringify({ uploadIds }) })
 }
 export function uniwareCreateStates(uploadIds: string[]) {
-  return api<{ enabled: boolean; items: UniwareCreateState[] }>(UNIWARE_ENDPOINT.CREATE_STATES, { method: 'POST', body: JSON.stringify({ uploadIds }) })
+  /** csvLoses = bulk orders on a channel where a CSV line keeps only 1 unit. */
+  return api<{ enabled: boolean; csvLoses: string[]; items: UniwareCreateState[] }>(UNIWARE_ENDPOINT.CREATE_STATES, { method: 'POST', body: JSON.stringify({ uploadIds }) })
 }
 
 /* POST /po-review/uniware-uploaded: mark POs uploaded into Uniware (or undo); they then show in PO Overview. */
@@ -416,9 +417,11 @@ export type SoRecord = {
   requestedAt: string; cancelledAt: string | null
 }
 /** Settings > Sale orders (2026-12-16): Re-punch / Cancel on-off and whether each needs approval (B2B + bulk). */
-export type SoSettingKey = 'repunchEnabled' | 'repunchApproval' | 'cancelEnabled' | 'cancelApproval' | 'notifyBell' | 'notifyEmail' | 'portalRequests' | 'autoCreateRepunch'
+export type SoSettingKey = 'repunchEnabled' | 'repunchApproval' | 'cancelEnabled' | 'cancelApproval' | 'notifyBell' | 'notifyEmail' | 'portalRequests' | 'autoCreateRepunch' | 'createEnabled'
 export type SoSettings = Record<SoSettingKey, boolean> & {
-  updatedBy: string | null; updatedAt: string | null; history: { field: SoSettingKey; to: boolean; by: string; at: string }[]
+  /** Create in Uniware (2026-12-31): why it is off; whether this server may create at all. */
+  createReason: string | null; createOnServer: boolean
+  updatedBy: string | null; updatedAt: string | null; history: { field: SoSettingKey; to: boolean; by: string; at: string; reason?: string }[]
 }
 /** Facility selection (2026-12-24): the per-channel switch. */
 export type FacilityPickSettings = {
@@ -445,7 +448,7 @@ export type PoPanel = {
 }
 export const getPoPanel = (uploadId: string, signal?: AbortSignal) => api<PoPanel>(`${PO_REVIEW_ENDPOINT}/${encodeURIComponent(uploadId)}/panel`, { signal })
 export const getSoSettings = (signal?: AbortSignal) => api<SoSettings>(`${PO_REVIEW_ENDPOINT}/so-settings`, { signal })
-export const saveSoSettings = (body: Partial<Record<SoSettingKey, boolean>>) =>
+export const saveSoSettings = (body: Partial<Record<SoSettingKey, boolean>> & { createReason?: string }) =>
   api<SoSettings>(`${PO_REVIEW_ENDPOINT}/so-settings`, { method: 'PUT', body: JSON.stringify(body) })
 /** Re-punch v2 step 1 (2026-12-23): the order's stage in Uniware at the request (who approves) or why it is blocked. */
 export type SoStageInfo = {
@@ -462,6 +465,9 @@ export type RepunchView = RepunchResult & {
   uniware: { seen: boolean; status: string | null; cancelled: boolean; dispatched: boolean }
   cancelStatuses: string[]
   bulk: boolean
+  /** A one-receiver bulk order's Uniware channel (null = cannot be changed here) + the ones to pick from (2026-12-31). */
+  uniwareChannel?: string | null
+  channelOptions?: string[]
   pendingSubmissionId: string | null
   reasons: { value: string; label: string }[]
   /** Re-punch v2: the cancel's own reason list + the order's stage now (null when blocked: `blocked` says why). */
@@ -486,6 +492,7 @@ export type RepunchBody = {
   note: string
   location?: { detailsChannelId: string }
   facility?: { code: string }
+  uniwareChannel?: string
   lines?: { lineNo: string; pepCode?: string; qty?: number; rate?: number; mrp?: number }[]
   removeLines?: string[]
   accept?: { type: string; lineNo: string | null; field: string | null; remark: string }[]

@@ -272,6 +272,9 @@ export const BULK_UNIWARE_TEXT = {
 } as const
 
 export const BULK_TEXT = {
+  // 2026-12-31: the channel is picked, not typed
+  CHANNEL_PICK: 'Pick the Uniware channel', CHANNEL_OTHER: 'Other (type it)…', CHANNEL_BACK: 'Back to the list',
+  CHANNEL_OTHER_HINT: 'It must exist in Uniware with exactly this spelling, else Uniware refuses the order.',
   APP: 'Bulk orders',
   BRAND: 'Post FG',
   NAV_ORDERS: 'Orders',
