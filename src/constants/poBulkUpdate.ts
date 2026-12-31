@@ -1,7 +1,7 @@
 /* PO Overview > a team's tab > Bulk update (2026-12-31; POST_FG constants/po-bulk-update.ts). */
 export const PO_BULK_ENDPOINT = '/po-bulk-update'
-/** Never by file (the sale order codes). */
-export const PO_BULK_NOT_BY_FILE: readonly string[] = ['orderNo1', 'orderNo2', 'orderNo3']
+/** The sale order code: one made by POST FG is not replaced by file. */
+export const PO_BULK_CODE_FIELD = 'orderNo1'
 /** Changing this date needs a remark from the list, in its own column of the file. */
 export const PO_BULK_APPOINTMENT_FIELD = 'currentAppointmentDate'
 export const PO_BULK_REMARK_COLUMN = { key: 'appointmentRemark', label: 'Appointment Change Remark' }
@@ -22,6 +22,7 @@ export const PO_BULK_TEXT = {
   HOW_LIST: 'Pick from the sheet "Allowed values". Empty = no change.',
   HOW_NUMBER: 'Number. Empty = no change.',
   HOW_TEXT: 'Text. Empty = no change.',
+  HOW_CODE: 'Sale order code. Only for POs without a code made by POST FG (erp_…). Empty = no change.',
   HOW_REMARK: 'Required when Current Appointment Date is changed. Pick from the sheet "Allowed values".',
   PICK: 'Choose the filled file', PICK_AGAIN: 'Choose another file', CHECKING: 'Checking…',
   NOT_EXCEL: (n: string) => `${n}: only Excel (.xlsx, .xls) or CSV`,

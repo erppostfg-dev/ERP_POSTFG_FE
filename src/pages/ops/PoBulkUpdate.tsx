@@ -6,7 +6,7 @@ import { checkBulkUpdate, saveBulkUpdate, type BulkUpdateBody, type BulkUpdateCh
 import { getEditOptions, type ColumnDef, type TeamColumns } from '../../api/poOverview'
 import { FloatingNote } from '../../components/ActionBar'
 import { Button, Modal } from '../../components/ui'
-import { PO_BULK_APPOINTMENT_FIELD, PO_BULK_DATE_TEXT, PO_BULK_NOT_BY_FILE, PO_BULK_REMARK_COLUMN, PO_BULK_TEXT as T } from '../../constants/poBulkUpdate'
+import { PO_BULK_APPOINTMENT_FIELD, PO_BULK_CODE_FIELD, PO_BULK_DATE_TEXT, PO_BULK_REMARK_COLUMN, PO_BULK_TEXT as T } from '../../constants/poBulkUpdate'
 import { downloadExcel } from '../../lib/excelExport'
 import { errorText } from '../../lib/friendlyError'
 import { readManualPoFile } from '../../lib/manualPoFile'
@@ -27,10 +27,11 @@ export function PoBulkUpdate({ team }: { team: TeamColumns }) {
   )
 }
 
-const col = (key: string, label: string) => ({ key, label, also: [] as string[], help: '', example: '' })
+/** The code's column may also be named as people say it. */
+const col = (key: string, label: string) => ({ key, label, also: key === PO_BULK_CODE_FIELD ? ['Sale Order Code', 'Sale Order No', 'SO Code'] : [], help: '', example: '' })
 const isList = (c: ColumnDef) => c.kind === 'status' || c.field === 'statusActive' || /Transporter$/.test(c.field)
 const howTo = (c: ColumnDef) =>
-  isList(c) ? T.HOW_LIST : c.kind === 'date' || PO_BULK_DATE_TEXT.includes(c.field) ? T.HOW_DATE : c.kind === 'num' || c.kind === 'money' ? T.HOW_NUMBER : T.HOW_TEXT
+  c.field === PO_BULK_CODE_FIELD ? T.HOW_CODE : isList(c) ? T.HOW_LIST : c.kind === 'date' || PO_BULK_DATE_TEXT.includes(c.field) ? T.HOW_DATE : c.kind === 'num' || c.kind === 'money' ? T.HOW_NUMBER : T.HOW_TEXT
 
 function Dialog({ team, onClose, onSaved }: { team: TeamColumns; onClose: () => void; onSaved: (message: string) => void }) {
   const qc = useQueryClient()
@@ -42,7 +43,7 @@ function Dialog({ team, onClose, onSaved }: { team: TeamColumns; onClose: () => 
   const [error, setError] = useState('')
   const [partly, setPartly] = useState('')
 
-  const own = team.columns.filter((c) => !c.locked && !PO_BULK_NOT_BY_FILE.includes(c.field))
+  const own = team.columns.filter((c) => !c.locked)
   const withRemark = own.some((c) => c.field === PO_BULK_APPOINTMENT_FIELD)
   const columns = [col('poNumber', 'PO Number'), col('uid', 'UID'), ...own.flatMap((c) => [col(c.field, c.label), ...(c.field === PO_BULK_APPOINTMENT_FIELD ? [col(PO_BULK_REMARK_COLUMN.key, PO_BULK_REMARK_COLUMN.label)] : [])])]
 
