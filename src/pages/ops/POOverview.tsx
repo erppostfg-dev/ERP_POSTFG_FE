@@ -15,6 +15,7 @@ import { readPageSize } from '../../lib/pageSize'
 import { LiveDot } from '../../components/LiveDot'
 import { ManualPoUpload } from './ManualPoUpload'
 import { PartialPicklistUpload } from './PartialPicklistUpload'
+import { PoBulkUpdate } from './PoBulkUpdate'
 import { PARTIAL_PICKLISTS_FIELD } from '../../constants/partialPicklists'
 import { ShipmentDrawer } from './ShipmentDrawer'
 import { HistoryDrawer } from './ShipmentHistory'
@@ -346,6 +347,7 @@ function ShipmentTab({ options, columns, onTotal, tableHeight, flash, active }: 
   const parts = useMemo(() => (columns ? partsOf(columns, tab) : []), [columns, tab])
   const cols = useMemo(() => parts.flatMap((p) => asCols(p.cols)), [parts])
   const groups = useMemo(() => parts.filter((p) => p.cols.length).map((p) => ({ label: p.label, span: p.cols.length, edit: p.edit })), [parts])
+  const ownTeam = columns?.teams.find((t) => t.key === tab && t.access === 'edit')
   const editable = useMemo(() => new Set(parts.flatMap((p) => p.cols.map((c) => c.field).filter((f) => p.edit || p.editFields?.has(f)))), [parts])
   const fixedCols = columns?.keyColumns.length ?? 1
   // The row drawer follows the tab: a team tab shows only that team's columns, Overview shows every group.
@@ -367,8 +369,13 @@ function ShipmentTab({ options, columns, onTotal, tableHeight, flash, active }: 
       <Reveal open={s.open}><FilterPanel defs={defs} value={s.filters} onApply={(f) => { s.setFilters(f); s.setOpen(false) }} onClose={() => s.setOpen(false)} /></Reveal>
       {columns && <TeamTabs teams={teams} value={tab} onChange={setTab} uniware={!!columns.uniwareColumns?.length} />}
       {columns?.facilityScoped && <FacilityNote mine={columns.facilities} filters={s.filters} setFilters={s.setFilters} editHere={editable.size > 0} />}
-      {/* partial picklists (2026-12-31): on the team tab that owns Pick List No, for people who may edit it */}
-      {columns?.teams.some((t) => t.key === tab && t.access === 'edit' && t.columns.some((c) => c.field === PARTIAL_PICKLISTS_FIELD)) && <div className="flex justify-end"><PartialPicklistUpload /></div>}
+      {/* on a team's tab, for people who may edit its columns: many POs from a file (2026-12-31); the partial picklists where Pick List No is */}
+      {ownTeam && (
+        <div className="flex flex-wrap justify-end gap-2">
+          <PoBulkUpdate key={ownTeam.key} team={ownTeam} />
+          {ownTeam.columns.some((c) => c.field === PARTIAL_PICKLISTS_FIELD) && <PartialPicklistUpload />}
+        </div>
+      )}
       <ListStatus s={s} entity="shipments" />
       {/* key = the team tab: the grid fades in with the new columns on every team switch */}
       <div key={tab} className="pf-tab-in">
