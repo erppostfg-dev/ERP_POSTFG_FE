@@ -14,6 +14,8 @@ import { useLiveShipments } from '../../lib/liveShipments'
 import { readPageSize } from '../../lib/pageSize'
 import { LiveDot } from '../../components/LiveDot'
 import { ManualPoUpload } from './ManualPoUpload'
+import { PartialPicklistUpload } from './PartialPicklistUpload'
+import { PARTIAL_PICKLISTS_FIELD } from '../../constants/partialPicklists'
 import { ShipmentDrawer } from './ShipmentDrawer'
 import { HistoryDrawer } from './ShipmentHistory'
 import { NOT_AVAILABLE_YET } from '../../constants/masters'
@@ -365,6 +367,8 @@ function ShipmentTab({ options, columns, onTotal, tableHeight, flash, active }: 
       <Reveal open={s.open}><FilterPanel defs={defs} value={s.filters} onApply={(f) => { s.setFilters(f); s.setOpen(false) }} onClose={() => s.setOpen(false)} /></Reveal>
       {columns && <TeamTabs teams={teams} value={tab} onChange={setTab} uniware={!!columns.uniwareColumns?.length} />}
       {columns?.facilityScoped && <FacilityNote mine={columns.facilities} filters={s.filters} setFilters={s.setFilters} editHere={editable.size > 0} />}
+      {/* partial picklists (2026-12-31): on the team tab that owns Pick List No, for people who may edit it */}
+      {columns?.teams.some((t) => t.key === tab && t.access === 'edit' && t.columns.some((c) => c.field === PARTIAL_PICKLISTS_FIELD)) && <div className="flex justify-end"><PartialPicklistUpload /></div>}
       <ListStatus s={s} entity="shipments" />
       {/* key = the team tab: the grid fades in with the new columns on every team switch */}
       <div key={tab} className="pf-tab-in">
