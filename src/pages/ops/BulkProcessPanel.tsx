@@ -8,6 +8,8 @@ import { ApiError } from '../../api/client'
 import { copyText } from '../../lib/clipboard'
 import { rupees } from '../../lib/bulkPrice'
 import { errorText } from '../../lib/friendlyError'
+import { createOffOf, useSoSettings } from '../../lib/soActions'
+import { LOSES_QUANTITY_CHANNELS, UNIWARE_CREATE_TEXT } from '../../constants/poReview'
 
 /*
  * Bulk Orders step 3b (2026-11-12, POST_FG PO Processing & Review > Bulk Orders, PO review editors): an APPROVED
@@ -68,7 +70,8 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
   const [recDiffers, setRecDiffers] = useState<BulkCodeDiffers[] | null>(null)
   const [copiedNo, setCopiedNo] = useState<number | null>(null)
   // 2026-12-03 (user): straight into Uniware from here (only when Create in Uniware is switched on); ticked by default
-  const canUniware = !!d.uniware?.createEnabled
+  const createOff = createOffOf(useSoSettings().data)
+  const canUniware = !!d.uniware?.createEnabled && createOff === null
   const [toUniware, setToUniware] = useState(true)
 
   const go = useMutation({
@@ -260,6 +263,9 @@ export function BulkProcessPanel({ d, onDone }: { d: BulkOrderFull; onDone: (r: 
             {BULK_TEXT.CHECKED}
           </label>
         </div>
+      )}
+      {createOff !== null && (
+        <p className="mt-3 rounded-md bg-warn-soft px-3 py-1.5 text-[12px] text-warn">{LOSES_QUANTITY_CHANNELS.includes(f.uniwareChannel.trim()) ? UNIWARE_CREATE_TEXT.OFF_WAIT(1) : UNIWARE_CREATE_TEXT.OFF(createOff)}</p>
       )}
       {canUniware && (
         <label className="mt-3 flex cursor-pointer items-start gap-2 text-[12px] text-ink-900">

@@ -490,7 +490,7 @@ export const SO_SETTINGS_TEXT = {
   LAST: (by: string, at: string) => `Last changed by ${by} · ${at}`,
   DEFAULTS: 'Not changed yet: everything on, approval needed.',
   TURNED_ON: 'turned on', TURNED_OFF: 'turned off',
-  FIELD: { repunchEnabled: 'Re-punch', repunchApproval: 'Re-punch approval', cancelEnabled: 'Cancel', cancelApproval: 'Cancel approval', notifyBell: 'Bell messages', notifyEmail: 'Email messages', portalRequests: 'Bulk portal requests', autoCreateRepunch: 'Auto-create re-punched orders' } as Record<string, string>,
+  FIELD: { repunchEnabled: 'Re-punch', repunchApproval: 'Re-punch approval', cancelEnabled: 'Cancel', cancelApproval: 'Cancel approval', notifyBell: 'Bell messages', notifyEmail: 'Email messages', portalRequests: 'Bulk portal requests', autoCreateRepunch: 'Auto-create re-punched orders', createEnabled: 'Create in Uniware' } as Record<string, string>,
   /** Re-punch v2 step 2 (2026-12-23). */
   MESSAGES: 'Messages',
   MESSAGES_SUB: 'Who hears about a cancel / re-punch: the approvers when asked (and a reminder after 24 h), the requester at each step, COPT and Operations Managers when decided.',
@@ -498,6 +498,12 @@ export const SO_SETTINGS_TEXT = {
   /** PRD piece 7 (2026-12-24). */
   AUTO_CREATE: 'Create re-punched orders in Uniware automatically',
   AUTO_CREATE_SUB: 'Once the old code is confirmed cancelled in Uniware (or was never there), the new code is sent to Create in Uniware by itself. Needs Create in Uniware on; the same checks apply (verified, not marked uploaded). Off = the team downloads the CSV or presses Create as today. Keep it off for channels the team still punches by CSV.',
+  /** 2026-12-31 (user). */
+  CREATE: 'Create in Uniware',
+  CREATE_SUB: 'Sends sale orders straight into Uniware (channel POs, bulk orders, re-punched orders; not D2C transfers). Off = the button is greyed out, waiting orders are taken out, and the team is told to use the CSV upload. Nothing goes out by itself when it is on again.',
+  CREATE_WHY: 'Reason shown to the team (optional)', CREATE_WHY_PLACEHOLDER: 'Uniware is down, back by 4 PM',
+  CREATE_SWITCH_OFF: 'Switch off', CREATE_CANCEL: 'Cancel', CREATE_REASON: (r: string) => `Reason: ${r}`,
+  CREATE_NOT_HERE: 'Not allowed on this server (test / laptop): this switch has no effect here.',
   PORTAL: 'Bulk portal: Request cancellation / change',
   PORTAL_SUB: 'The team that placed a bulk order (or its approver) asks here after the sale order is made; it comes to Approvals like a request from POST FG.',
 } as const
@@ -638,6 +644,8 @@ export const UNIWARE_TEXT = {
 /** POST_FG UNIWARE_CREATE_STATUS. */
 export const UNIWARE_CREATE_STATUS = { QUEUED: 'queued', CREATING: 'creating', CREATED: 'created', EXISTS: 'exists', FAILED: 'failed' } as const
 export type UniwareCreateStatus = (typeof UNIWARE_CREATE_STATUS)[keyof typeof UNIWARE_CREATE_STATUS]
+/** POST_FG LOSES_QUANTITY_CHANNELS: a CSV line with a quantity keeps only 1 unit there. */
+export const LOSES_QUANTITY_CHANNELS: readonly string[] = ['Marketing', 'HYP_Marketing', 'DND_MARKETING']
 export const UNIWARE_CREATE_TEXT = {
   BUTTON: (n: number) => `Create in Uniware (${n})`,
   BUTTON_HINT: 'Creates the sale orders in Uniware through its API: no CSV download / upload. Only verified POs not in Uniware yet.',
@@ -652,6 +660,10 @@ export const UNIWARE_CREATE_TEXT = {
   /** Max POs in one click (POST_FG UNIWARE_CREATE.MAX_IDS). */
   MAX: 50,
   TOO_MANY: (max: number) => `Tick at most ${max} POs to create in Uniware at once.`,
+  /** Switched off in Settings > Sale orders (2026-12-31, user): what to do instead. */
+  OFF: (why: string) => `Create in Uniware is off right now. Please use the upload option: download the CSV, upload it in Uniware, then mark it uploaded.${why ? ` Reason: ${why}` : ''}`,
+  /** Bulk marketing orders on a channel where a CSV line keeps only 1 unit. */
+  OFF_WAIT: (n: number) => `${n === 1 ? '1 bulk order' : `${n} bulk orders`}: please wait until Create in Uniware is on. Don't upload the CSV: on this Uniware channel only 1 unit of a line is kept.`,
   /** How often the screen checks while some are being created. */
   POLL_MS: 4000,
 } as const

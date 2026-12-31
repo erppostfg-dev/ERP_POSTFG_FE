@@ -18,6 +18,8 @@ export const SO_TICK_BTN = 'pf-press grid size-6 shrink-0 place-items-center rou
 /** Settings > Sale orders (2026-12-16), shared by every screen (one fetch, kept a minute; Settings saves refresh it). */
 export const SO_SETTINGS_KEY = ['po-review', 'so-settings'] as const
 export const useSoSettings = () => useQuery({ queryKey: SO_SETTINGS_KEY, queryFn: ({ signal }) => getSoSettings(signal), staleTime: 60_000 })
+/** Create in Uniware switched off in Settings (2026-12-31): the reason typed ('' = none); null = not switched off. */
+export const createOffOf = (s: SoSettings | undefined): string | null => (s && s.createOnServer && !s.createEnabled ? s.createReason ?? '' : null)
 /** The action button's text for what is switched on; null = both off (no button). Not loaded yet = both. */
 export const soButtonLabel = (s: SoSettings | undefined): string | null =>
   !s || (s.repunchEnabled && s.cancelEnabled) ? SO_TEXT.BUTTON : s.repunchEnabled ? SO_TEXT.BUTTON_REPUNCH : s.cancelEnabled ? SO_TEXT.BUTTON_CANCEL : null
