@@ -549,6 +549,7 @@ function ApprovalBody({ a }: { a: ApprovalDetail }) {
         <Section title={APPROVAL_KIND_LABEL.repunch}>
           <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
             <Info label="Sale order code" value={<OldNew from={fixes.repunch.fromCode} to={fixes.repunch.toCode} />} mono />
+            {fixes.repunch.channelChange && <Info label="Uniware channel" value={<OldNew from={fixes.repunch.channelChange.from} to={fixes.repunch.channelChange.to} />} mono />}
             <Info label="Reason" value={fixes.repunch.reasonLabel} />
             <Info label="Lines removed" value={String(fixes.repunch.removedLines.length)} />
             <Info label="Verification" value={fixes.repunch.codeOnly ? 'Kept (code only)' : 'Again after approval'} />
@@ -568,7 +569,7 @@ function ApprovalBody({ a }: { a: ApprovalDetail }) {
       )}
 
       <Section title={fixes?.repunch ? 'What changes in the sale order' : 'What the reviewer changed'}>
-        {!fixes || (!fixes.location && !fixes.facility && !fixes.lines.length) ? <p className="text-[12.5px] text-ink-400">{fixes?.repunch ? 'No line, location or warehouse changed (new code only).' : 'No field changed (issues accepted only).'}</p> : (
+        {!fixes || (!fixes.location && !fixes.facility && !fixes.lines.length) ? <p className="text-[12.5px] text-ink-400">{fixes?.repunch ? `No line, location or warehouse changed (${fixes.repunch.channelChange ? 'new code and Uniware channel' : 'new code only'}).` : 'No field changed (issues accepted only).'}</p> : (
           <div className="overflow-hidden rounded-[var(--radius)] border border-line">
             <table className="w-full text-[12.5px]">
               <thead className="bg-alt"><tr>{['Where', 'Field', 'Change'].map((h) => <th key={h} className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-ink-600">{h}</th>)}</tr></thead>

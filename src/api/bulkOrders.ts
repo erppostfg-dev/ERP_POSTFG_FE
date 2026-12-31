@@ -102,6 +102,8 @@ export interface BulkProcessOptions {
   customers: BulkCustomerMatch[]
   /** 2026-12-02: the Uniware channel of the order's type + brand (Marketing / Head office); null = none (Institutional). */
   typeChannel: string | null
+  /** The Uniware channels to pick from (2026-12-31). */
+  channels: string[]
   /**
    * 2026-12-03: several receivers = one sale order EACH; every receiver with its address + the customer code saved for
    * that address (null = none yet). [] on a one-receiver order.

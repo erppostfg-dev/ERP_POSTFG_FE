@@ -456,7 +456,7 @@ export const SO_TEXT = {
   UNIWARE_LINE: (u: { seen: boolean; status: string | null; cancelled: boolean; dispatched: boolean }) =>
     !u.seen ? 'Uniware: not seen yet' : u.dispatched ? `Uniware: ${u.status ?? ''}, dispatched` : `Uniware: ${u.status ?? 'found'}`,
   REPUNCH_RULE: 'The old code is cancelled in Uniware first; the new code unlocks once that is done.',
-  BULK_NOTE: 'Bulk order: the re-punch keeps the same lines and address, only the code changes.',
+  BULK_NOTE: 'Bulk order: the re-punch keeps the same lines and address, only the code (and the Uniware channel, if you pick another) changes.',
   CLOSED: 'Cancelled',
   CLOSED_HINT: (code: string) => `Sale order ${code} was cancelled from POST FG`,
   WAITING_CANCEL: 'Waiting for Uniware cancel',
@@ -528,7 +528,7 @@ export const REPUNCH_TEXT = {
   NOTE: 'Remark (required)',
   NOTE_PLACEHOLDER: 'What Uniware said (paste the error), what you changed…',
   NOTE_REQUIRED: 'A remark is required',
-  LOCATION: 'Delivery location',
+  LOCATION: 'Delivery location', UNIWARE_CHANNEL: 'Uniware channel',
   FACILITY: 'Ship from (warehouse)',
   FACILITY_NOW: (code: string) => `${code} (now)`,
   FACILITY_MASTER: (code: string) => `The master's warehouse for this location is ${code}`,
