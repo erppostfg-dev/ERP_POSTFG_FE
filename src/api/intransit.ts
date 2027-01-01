@@ -367,6 +367,8 @@ export const getFacilityCheck = (signal?: AbortSignal) => pv() ? Promise.resolve
 export const addCheckedFacility = (code: string, group: string) => facilityAction('add', { code, group })
 export const ignoreCheckedFacility = (code: string) => facilityAction('ignore', { code })
 export const stopCheckedFacility = (code: string) => facilityAction('stop', { code })
+/** Run the Uniware facility check now (Masters > Warehouses, 2027-01-01): the same answer as getFacilityCheck. */
+export const runFacilityCheckNow = () => api<FacilityCheck>(`${E}/facility-check/run`, { method: 'POST' })
 
 /** Fetch a protected file (the session cookie goes along) and hand it to the browser as a download. */
 /**

@@ -272,6 +272,12 @@ export const FACILITY_CHECK_TEXT = {
   ].filter(Boolean).join('; '),
   FAILED: (error: string) => `The last Uniware facility check failed: ${error}`,
   CHECKED: (when: string) => `checked ${when}`,
+  /** Masters > Warehouses "Check now" (2027-01-01). */
+  ALL_SET: 'Every enabled Uniware facility is set up here',
+  NEVER_CHECKED: 'Uniware facilities not checked yet',
+  CHECK_NOW: 'Check Uniware facilities now',
+  CHECKING: 'Checking Uniware…',
+  CHECK_NOW_HINT: 'Runs the weekly Uniware facility check (Mondays 09:00 IST) right now, for a facility just made in Uniware.',
   REVIEW: 'Review',
   TITLE: 'Uniware facility check',
   VIEW_ONLY: 'You can see the list; an editor of In-transit Stock or Warehouses adds or stops facilities.',
