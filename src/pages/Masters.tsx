@@ -258,7 +258,7 @@ function MasterPage({ tab }: { tab: string }) {
             <span title={NOT_AVAILABLE_YET}><Button disabled icon={<RefreshCw className="size-3.5" />}>Sync now</Button></span></>
           : <><span className="hidden text-[11px] text-ink-400 sm:inline">Synced from Uniware · 2 min ago</span><Button icon={<RefreshCw className="size-3.5" />}>Sync now</Button></>}
       />
-      {id === 'pepWh' && <FacilityCheckBanner canEdit={canEditFacilities} onChanged={() => void queryClient.invalidateQueries({ queryKey: mastersKey('pepWh') })} />}
+      {id === 'pepWh' && <FacilityCheckBanner canEdit={canEditFacilities} checkNow onChanged={() => void queryClient.invalidateQueries({ queryKey: mastersKey('pepWh') })} />}
       {fromApi && state.error ? (
         <div className="flex items-center gap-3 rounded-[var(--radius)] border border-crit/30 bg-crit-soft px-4 py-3 text-[13px] text-crit">
           <AlertTriangle className="size-4" /> Could not load {CFG[id].entity}: {state.error}
